@@ -233,6 +233,116 @@ check(keepsEvidence.length === 1 && keepsEvidence[0]!.stage !== "discovered"
 const reconsolidated = mergeCompanyContacts(variants, [], { companyWebsite: site }).contacts;
 check(JSON.stringify(reconsolidated) === JSON.stringify(variants), "重新整理已合并数据保持幂等");
 
+// ── 6c. 2026-11-28 第二轮回归 ─────────────────────────────────────────────────────
+// 问题 1：同一人职位描述变化（同一职能内的升职/改写）不应被判为疑似重复
+const promoted = mergeCompanyContacts([
+  person({ name: "Andrew Rick", title: "Director of Key Accounts and OE Sales", source: "cli_acquisition" }),
+  person({ name: "Todd Weber", title: "Chief Sales Officer", source: "cli_acquisition" })
+], [
+  person({ name: "Andrew Rick", title: "Senior Vice President of Strategic Accounts", source: "lfind" }),
+  person({ name: "Todd Weber", title: "EVP Sales and Operations", source: "lfind" })
+], { companyWebsite: site }).contacts;
+check(promoted.length === 2 && promoted.every((item) => !item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED"))
+  && promoted.every((item) => (item.alternateTitles || []).length === 1),
+  "同一职能内职位描述变化 → 同一人，另一职位另存，不挂疑似重复");
+const differentFunction = mergeCompanyContacts([
+  person({ name: "Sam Lee", title: "Sales Manager" })
+], [
+  person({ name: "Sam Lee", title: "Plant Manager" })
+], { companyWebsite: site }).contacts;
+check(differentFunction.length === 2 && differentFunction.every((item) => item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED")),
+  "职能完全不同的同名记录仍不合并，标记待核查（不凭姓名强行合并）");
+
+// 问题 2：姓名变体
+const names = mergeCompanyContacts([
+  person({ name: "Joseph M. Pehanick", title: "President" }),
+  person({ name: "Gary Lambert", title: "Director of Purchasing, Inventory and Information Technology" }),
+  person({ name: "Tracy Champ", title: "Regional Manufacturing Manager" })
+], [
+  person({ name: "Joseph J. Pehanick", title: "Director" }),
+  person({ name: "Joseph Michael Pehanick", title: "President" }),
+  person({ name: "Gary Lambert Jr.", title: "Vice President of Purchasing" }),
+  person({ name: "Gary Lambert Sr.", title: "Director of Purchasing, Inventory and Information Technology" }),
+  person({ name: "Tracy W. Champ", title: "Manufacturing Manager" })
+], { companyWebsite: site }).contacts;
+const nm = (pattern: RegExp) => names.filter((item) => pattern.test(item.name));
+check(nm(/Pehanick/).length === 2 && nm(/Pehanick/).every((item) => !item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED")),
+  "中间名首字母不同（J. ≠ M.）是不同的人；中间名全称与缩写（Michael ≈ M.）是同一人");
+check(nm(/Lambert/).length === 2,
+  "缺后缀的 Gary Lambert 只与职位相容的 Gary Lambert Sr. 合并；与职位不相容的 Jr. 不合并（防止父子并成一人）");
+check(nm(/Lambert Jr/).every((item) => item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED"))
+  || nm(/Lambert/).some((item) => /Jr/.test(item.name)),
+  "后缀不确定的记录保留并可核查");
+check(nm(/Champ/).length === 1, "Tracy W. Champ 与 Tracy Champ（职位相容）是同一人");
+const family = mergeCompanyContacts([
+  person({ name: "Joseph Pehanick", title: "President" })
+], [
+  person({ name: "Joseph J. Pehanick", title: "Chief Executive Officer" }),
+  person({ name: "Mark Aubin", title: "Commercial Sales Director" }),
+  person({ name: "Mark St. Aubin", title: "Commercial Sales Director" })
+], { companyWebsite: site }).contacts;
+check(family.filter((item) => /Pehanick/.test(item.name)).length === 2
+  && family.filter((item) => /Pehanick/.test(item.name)).every((item) => item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED")),
+  "一方缺中间名、职位冲突（President vs CEO）：不凭同职能合并，保留两条待核查（家族企业多人同名）");
+check(family.filter((item) => /Aubin/.test(item.name)).length === 1, "职位一致的姓名写法差异（Mark Aubin / Mark St. Aubin）合并为同一人");
+
+// 问题 3：公共信箱不得认定为个人邮箱
+const mailboxes = mergeCompanyContacts([
+  { kind: "company", name: "Mailbox Co", title: "Public company contact", emails: ["info@detroit-like.example"], phones: ["707-437-4700"], whatsapp: [], source: "website_probe", evidenceUrl: site }
+], [
+  person({ name: "Joseph Pehanick", title: "President", emails: ["info@detroit-like.example", "jpehanick@detroit-like.example"], phones: ["707-437-4700"], evidenceQuote: "Joseph Pehanick President 707-437-4700", source: "lfind" }),
+  person({ name: "Rae Lopez", title: "Sales Representative", emails: ["sales@detroit-like.example", "support@detroit-like.example", "contact@detroit-like.example"], source: "lfind" })
+], { companyWebsite: site, companyName: "Mailbox Co" }).contacts;
+const joseph = mailboxes.find((item) => item.name === "Joseph Pehanick")!;
+const rae = mailboxes.find((item) => item.name === "Rae Lopez")!;
+const company = mailboxes.filter((item) => item.kind === "company");
+check(joseph.emails.join(",") === "jpehanick@detroit-like.example" && rae.emails.length === 0,
+  "info@ / sales@ / support@ / contact@ 从个人记录移出");
+check(company.length === 1 && ["info@detroit-like.example", "sales@detroit-like.example", "support@detroit-like.example", "contact@detroit-like.example"]
+  .every((email) => company[0]!.emails.includes(email)),
+  "公共信箱并入公司公开渠道，不丢失");
+check(joseph.reasonCodes?.includes("GENERIC_MAILBOX_DETACHED") === true, "移出公共信箱留痕");
+check(joseph.stage === "discovered" && joseph.engineReasons?.includes("PHONE_SHARED_SWITCHBOARD"),
+  "公司公开渠道上的号码是总机，不能验证个人");
+const mailboxesAgain = mergeCompanyContacts(mailboxes, [], { companyWebsite: site, companyName: "Mailbox Co" }).contacts;
+check(JSON.stringify(mailboxesAgain) === JSON.stringify(mailboxes), "公共信箱剥离幂等");
+
+// ── 6d. 收敛与幂等（2026-11-28 Lfind 重复同步实测）──────────────────────────────────
+const transitiveExisting: ExtractedWebsiteContact[] = [
+  { kind: "company", name: "East Bay Tire", title: "Public company contact", emails: [], phones: ["800-831-8473", "707-437-4800", "707-437-4700"], whatsapp: [], source: "website_probe", evidenceUrl: site, observedAt: "2026-11-28T09:02:10.687Z" },
+  person({ name: "Joseph Pehanick", title: "President", emails: ["info@detroit-like.example", "jpehanick@detroit-like.example"], source: "lfind" })
+];
+const transitiveIncoming: ExtractedWebsiteContact[] = [
+  { kind: "company", name: "East Bay Tire Co.", title: "公司公开联系", emails: ["info@detroit-like.example"], phones: ["707-437-4700"], whatsapp: [], source: "lfind", evidenceUrl: site, observedAt: "2026-11-28T09:39:19.000Z" },
+  person({ name: "Rick Briceno", title: "Corporate Logistics Manager", source: "cli_acquisition", observedAt: "2026-11-28T09:39:19.000Z" })
+];
+const pass1 = mergeCompanyContacts(transitiveExisting, transitiveIncoming, { companyWebsite: site, companyName: "East Bay Tire Co." }).contacts;
+check(pass1.filter((item) => item.kind === "company").length === 1,
+  "共用号码 + 共用信箱的传递关系一次合并到位（公司渠道只剩一条）");
+const pass2 = mergeCompanyContacts(pass1, transitiveIncoming, { companyWebsite: site, companyName: "East Bay Tire Co." }).contacts;
+const pass3 = mergeCompanyContacts(pass2, transitiveIncoming, { companyWebsite: site, companyName: "East Bay Tire Co." }).contacts;
+check(JSON.stringify(pass2) === JSON.stringify(pass1) && JSON.stringify(pass3) === JSON.stringify(pass2),
+  "同一份结果连续同步三次，第二、三次完全无变化（来源清单、观测时间、变更记录都不再变化）");
+check(pass1.every((item) => (item.corroboratedSources || []).length >= 1), "每条记录都有来源清单（规范形式）");
+
+// ── 6e. 经由无中间名记录的间接合并（2026-11-28 East Bay 实测）─────────────────────────
+const indirect1 = mergeCompanyContacts([
+  person({ name: "Joseph Pehanick", title: "President", source: "cli_acquisition" })
+], [
+  person({ name: "Joseph M. Pehanick", title: "President", emails: ["jpehanick@detroit-like.example"], source: "lfind" })
+], { companyWebsite: site }).contacts;
+check(indirect1.filter((item) => /Pehanick/.test(item.name)).length === 1
+  && indirect1[0]!.nameVariants?.includes("Joseph M. Pehanick"),
+  "Joseph M. 并入无中间名的 Joseph（职位一致），并记住吸收过的写法");
+const indirect2 = mergeCompanyContacts(indirect1, [
+  person({ name: "Joseph J. Pehanick", title: "Chief Executive Officer", emails: ["jpehanick@detroit-like.example"], source: "cli_acquisition" })
+], { companyWebsite: site }).contacts;
+const josephs = indirect2.filter((item) => /Pehanick/.test(item.name));
+check(josephs.length === 2 && josephs.every((item) => item.engineReasons?.includes("DUPLICATE_REVIEW_NEEDED")),
+  "Joseph J. 即使共用邮箱，也不能经由已吸收 Joseph M. 的记录间接合并；两条保留并待核查");
+check(josephs.every((item) => item.emails.includes("jpehanick@detroit-like.example")),
+  "共用邮箱在两条记录上都保留，不丢失");
+
 // ── 7. 上限 ───────────────────────────────────────────────────────────────────
 const many = Array.from({ length: 40 }, (_, index) =>
   person({ name: `Person ${String.fromCharCode(65 + (index % 26))}${index}`, title: index < 5 ? "Purchasing Manager" : "Sales Representative" }));

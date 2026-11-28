@@ -47,6 +47,13 @@ assert.deepEqual(
   extractJsonObject('```json\n{"done":false}\n```'),
   { done: false }
 );
+// 2026-11-28 Lfind 实测回归：深处一个键名缺开头引号，不能退回内层对象把整份结果丢掉
+{
+  const broken = '{"version":"goodjob-lfind-v1","summary":{"target":"t"},"opportunities":[{"company":"A","sources":[{"url":"https://a.example","title":"A",authenticity":"official"}]}]}';
+  const parsed = extractJsonObject(broken) as { version?: string; opportunities?: Array<{ sources: Array<{ authenticity: string }> }> };
+  assert.equal(parsed.version, "goodjob-lfind-v1", "必须返回最外层对象，而不是内层的 summary");
+  assert.equal(parsed.opportunities?.[0]?.sources[0]?.authenticity, "official", "缺开头引号的键名被修复");
+}
 // 模型手误容错（只在原样解析失败后启用修复）：全角标点 / 字符串里的裸换行 / 尾随逗号
 assert.deepEqual(
   extractJsonObject('｛"done"：true，｝'),

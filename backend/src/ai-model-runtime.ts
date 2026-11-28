@@ -466,6 +466,11 @@ export async function readAiJson<T>(
  *
  * 只做这些确定性修复：不猜内容、不给缺失的引号补引号、不尝试「大致理解」。
  */
+/** 修复键名缺开头引号：`,authenticity":` → `,"authenticity":`（只匹配 `{`/`,` 后紧跟的标识符） */
+export function repairMissingKeyQuotes(text: string) {
+  return text.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)"(\s*:)/gu, '$1"$2"$3');
+}
+
 export function repairJsonText(text: string) {
   const outsideReplacements: Record<string, string> = {
     "｛": "{", "｝": "}", "［": "[", "］": "]", "：": ":", "，": ",",
@@ -566,6 +571,16 @@ export function extractJsonObject(content: string) {
     .replace(/^```\s*/i, "")
     .replace(/```$/i, "")
     .trim();
+  // 先尝试最外层整体对象（原样 → 修复后）：模型偶尔在深处写坏一处（如键名少了开头引号
+  // `,authenticity":`），逐个扫描会退到某个能解析的**内层**对象，把整份结果静默丢掉
+  // （2026-11-28 Lfind 第三轮实测：返回 61 位联系人，入库 0 条却显示同步成功）。
+  const first = source.indexOf("{");
+  const last = source.lastIndexOf("}");
+  if (first >= 0 && last > first) {
+    const whole = source.slice(first, last + 1);
+    try { return JSON.parse(whole) as Record<string, unknown>; } catch { /* 继续尝试修复 */ }
+    try { return JSON.parse(repairMissingKeyQuotes(repairJsonText(whole))) as Record<string, unknown>; } catch { /* 退回逐段扫描 */ }
+  }
   const direct = scanJsonObject(source);
   if (direct) return direct;
   // 原样解析不出来时，再试一次「修复标点 / 转义裸换行 / 去尾随逗号」的版本。

@@ -1984,6 +1984,8 @@ export interface ExtractedWebsiteContact {
   engineReasons?: string[];
   /** 同一人在其它来源出现过的不同职位（不覆盖主职位） */
   alternateTitles?: string[];
+  /** 已合并进本记录的其它姓名写法（如 Joseph M. Pehanick）：后续合并要与全部写法比对，防止经由无中间名的记录把 J. 与 M. 间接合并 */
+  nameVariants?: string[];
   /** 合并变更记录：只在真正有变化时追加（保证幂等），最多 20 条 */
   mergeLog?: Array<{ at: string; source: string; change: string }>;
 }

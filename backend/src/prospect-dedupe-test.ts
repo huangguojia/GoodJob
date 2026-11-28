@@ -136,6 +136,47 @@ check(!isSameProviderOpportunity(
   check(existing.extractedContacts?.length === 3
     && existing.extractedContacts?.some((item) => item.name === "C"),
     "人工维护过的候选重复获客时也会合并新联系人");
+
+  // 2026-11-28 回归：后来的入口（Lfind）不得覆盖首个获客来源；全部来源证据保留
+  const evidence = (providerId: string) => ({
+    providerId, providerRecordId: `${providerId}-1`, officialWebsite: "https://source.example",
+    sourceUrl: "https://source.example/team", recordType: "company", fetchedAt: "2026-11-28T00:00:00.000Z",
+    payloadHash: `${providerId}-hash`, evidenceSummary: "test", matchedFields: ["company"],
+    adapterVersion: "1", catalogPolicyVersion: "1", sourceLevel: "public_web", retentionPolicyRef: "default"
+  });
+  const cliFirst = candidate({
+    id: "c_cli_first", company: "Source Co", website: "https://source.example", country: "Germany",
+    status: "preview", source: "cli_acquisition", sourceLabel: "本机 CLI 获客",
+    sourceEvidence: [evidence("cli_acquisition")] as never,
+    extractedContacts: extracted("D", "d@source.example")
+  });
+  memory.websiteOpportunities.push(cliFirst);
+  persistProviderOpportunities([candidate({
+    id: "c_lfind_later", company: "Source Co", website: "https://source.example", country: "Germany",
+    status: "preview", source: "lfind", sourceLabel: "Lfind",
+    sourceEvidence: [evidence("lfind")] as never,
+    extractedContacts: extracted("E", "e@source.example")
+  })], { rawCount: 1, deduplicatedCount: 0 });
+  check(cliFirst.source === "cli_acquisition" && cliFirst.sourceLabel === "本机 CLI 获客",
+    "Lfind 合并进已有候选时不覆盖首个获客来源标签");
+  check((cliFirst.sourceEvidence || []).map((item) => item.providerId).sort().join(",") === "cli_acquisition,lfind",
+    "两个获客来源的证据都保留");
+  // 2026-11-28 回归：后来的入口不得覆盖已有公司名、业务、描述、官网写法
+  cliFirst.business = "Wholesale tire distributor";
+  cliFirst.description = "CLI 获客的原始描述";
+  persistProviderOpportunities([candidate({
+    id: "c_provider_later", company: "Source Co Wholesale Distributor & Fleet Solutions", website: "https://source.example/",
+    country: "united states", business: "Page title text", description: "Page meta description",
+    status: "preview", source: "anysearch", sourceLabel: "AnySearch",
+    sourceEvidence: [evidence("anysearch")] as never
+  })], { rawCount: 1, deduplicatedCount: 0 });
+  check(cliFirst.company === "Source Co" && cliFirst.business === "Wholesale tire distributor"
+    && cliFirst.description === "CLI 获客的原始描述" && cliFirst.website === "https://source.example"
+    && cliFirst.country === "Germany",
+    "数据源搜索命中已有候选时不覆盖公司名、业务、描述、官网、国家");
+  check(cliFirst.extractedContacts?.some((item) => item.name === "D") === true
+    && cliFirst.extractedContacts?.some((item) => item.name === "E") === true,
+    "两个入口的联系人都保留");
   setStore(original);
 }
 

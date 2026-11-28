@@ -19,7 +19,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import mysql from "mysql2/promise";
 import { extractAcquisitionFindings, extractEngineJson } from "../src/ai-engine-prompts.js";
-import { mergeCompanyContacts, normalizeContactName, normalizeContactPhones, suspiciousConcatenatedPhone } from "../src/contact-engine.js";
+import { extractJsonObject } from "../src/ai-model-runtime.js";
+import { compareContactNames, mergeCompanyContacts, normalizeContactName, normalizeContactPhones, suspiciousConcatenatedPhone } from "../src/contact-engine.js";
 import type { ExtractedWebsiteContact } from "../src/types.js";
 
 const projectRoot = resolve(import.meta.dirname, "../..");
@@ -83,6 +84,107 @@ function rawPhoneIndex(texts: string[]) {
 }
 
 interface PhoneRepair { name: string; from: string; to: string[]; raw: string }
+
+interface RawPerson {
+  company: string;
+  name: string;
+  title: string;
+  email: string;
+  phone: string;
+  evidence: string;
+  sourceUrl: string;
+  source: "cli_acquisition" | "lfind";
+  observedAt: string;
+}
+
+/** 原始来源里的具名联系人（AI 获客最终 JSON + Lfind 结果），用于拆分旧规则错误合并的记录 */
+function rawPeople(aiTexts: Array<{ text: string; at: string }>, lfindTexts: Array<{ text: string; at: string }>) {
+  const people: RawPerson[] = [];
+  const push = (company: unknown, contact: Record<string, unknown>, source: RawPerson["source"], at: string) => {
+    people.push({
+      company: String(company || "").toLowerCase(),
+      name: String(contact.name || "").trim(),
+      title: String(contact.title || "").trim(),
+      email: String(contact.email || "").trim().toLowerCase(),
+      phone: String(contact.phone || "").trim(),
+      evidence: String(contact.evidence || "").trim(),
+      sourceUrl: String(contact.sourceUrl || "").trim(),
+      source,
+      observedAt: at
+    });
+  };
+  for (const { text, at } of aiTexts) {
+    const parsed = extractEngineJson(text) as { companies?: Array<{ company?: string; contacts?: Array<Record<string, unknown>> }> } | null;
+    for (const company of parsed?.companies || []) for (const contact of company.contacts || []) push(company.company, contact, "cli_acquisition", at);
+  }
+  for (const { text, at } of lfindTexts) {
+    let parsed: { opportunities?: Array<{ company?: string; contacts?: Array<Record<string, unknown>> }> } | null = null;
+    try { parsed = extractJsonObject(text) as typeof parsed; } catch { parsed = null; }
+    for (const op of parsed?.opportunities || []) for (const contact of op.contacts || []) push(op.company, contact, "lfind", at);
+  }
+  return people;
+}
+
+interface SplitRecord { from: string; alternateTitle: string; restored: string; source: string }
+
+/**
+ * 拆分旧规则错误合并的记录：某人的 alternateTitles 来自另一个原始来源记录，
+ * 而按当前规则这两条不会合并（例如「Joseph Pehanick / President」吸收了「Joseph J. Pehanick / CEO」）。
+ * 只依据原始来源重建被吸收的那个人（姓名、职位、来源、证据、原文联系方式），不删除任何信息。
+ */
+function splitWrongMerges(
+  contacts: ExtractedWebsiteContact[],
+  company: string,
+  website: string,
+  raws: RawPerson[],
+  splits: SplitRecord[]
+) {
+  const companyKey = company.toLowerCase();
+  const mine = raws.filter((raw) => raw.company && (companyKey.includes(raw.company) || raw.company.includes(companyKey.split(" ")[0]!)));
+  const out: ExtractedWebsiteContact[] = [];
+  for (const contact of contacts) {
+    if (contact.kind !== "person" || !contact.alternateTitles?.length) { out.push(contact); continue; }
+    let keep = contact;
+    for (const alternate of contact.alternateTitles) {
+      const source = mine.find((raw) => raw.title.toLowerCase() === alternate.toLowerCase()
+        && compareContactNames(raw.name, contact.name) !== "different"
+        && raw.name.toLowerCase() !== contact.name.toLowerCase());
+      if (!source) continue;
+      const restored: ExtractedWebsiteContact = {
+        kind: "person",
+        name: source.name,
+        title: source.title,
+        emails: source.email ? [source.email] : [],
+        phones: source.phone ? [source.phone] : [],
+        whatsapp: [],
+        source: source.source,
+        sourceLabel: source.source === "lfind" ? "Lfind" : "本机 CLI 获客",
+        observedAt: source.observedAt,
+        reasonCodes: ["RESTORED_FROM_WRONG_MERGE"],
+        ...(source.evidence ? { evidenceQuote: source.evidence } : {}),
+        evidenceUrl: source.sourceUrl || website,
+        ...(source.sourceUrl ? {} : { evidenceUrlFallback: true })
+      };
+      // 模拟：按当前规则，这个原始来源记录会不会并入当前记录？会 → 不是错误合并，保持不动。
+      // 旧数据没有记录吸收过的姓名写法：用原始来源里与主职位相同的姓名写法补齐（如 Joseph M. Pehanick / President）
+      const variants = mine.filter((raw) => raw.title.toLowerCase() === keep.title.toLowerCase()
+        && compareContactNames(raw.name, keep.name) !== "different").map((raw) => raw.name);
+      const core = {
+        ...keep,
+        alternateTitles: (keep.alternateTitles || []).filter((title) => title !== alternate),
+        nameVariants: [...new Set([...(keep.nameVariants || []), ...variants])].filter((name) => name !== keep.name)
+      };
+      const simulated = mergeCompanyContacts([core], [restored], { companyWebsite: website, companyName: company }).contacts
+        .filter((item) => item.kind === "person");
+      if (simulated.length < 2) continue;
+      keep = core;
+      out.push(restored);
+      splits.push({ from: `${contact.name}（${contact.title}）`, alternateTitle: alternate, restored: `${source.name}（${source.title}）`, source: source.source });
+    }
+    out.push(keep);
+  }
+  return out;
+}
 
 /**
  * 电话还原（只依据原始 AI 输出）：
@@ -156,11 +258,20 @@ try {
     "SELECT e.message FROM integration_local_runner_task_events e JOIN ai_engine_jobs j ON j.cli_task_id = e.task_id WHERE j.kind = 'search' AND e.message LIKE '%@@FOUND@@%'"
   ) as unknown as [Array<{ message: string }>];
   const phoneIndex = rawPhoneIndex([...jobs.map((row) => row.result_text || ""), ...events.map((row) => row.message || "")]);
+  const [aiRows] = await connection.query(
+    "SELECT t.result_text, t.finished_at FROM ai_engine_jobs j JOIN integration_local_runner_tasks t ON t.id = j.cli_task_id WHERE j.kind = 'search'"
+  ) as unknown as [Array<{ result_text: string | null; finished_at: Date | null }>];
+  const [lfindRows] = await connection.query(
+    "SELECT result_text, finished_at FROM integration_local_runner_tasks WHERE prompt_text LIKE '%$lfind%' AND task_status = 'succeeded'"
+  ) as unknown as [Array<{ result_text: string | null; finished_at: Date | null }>];
+  const toText = (rows: Array<{ result_text: string | null; finished_at: Date | null }>) =>
+    rows.map((row) => ({ text: row.result_text || "", at: row.finished_at ? new Date(row.finished_at).toISOString() : "" }));
+  const raws = rawPeople(toText(aiRows), toText(lfindRows));
   void extractAcquisitionFindings;
 
   const [rows] = await connection.query(
-    "SELECT id, company, website, extracted_contacts_json FROM website_opportunities"
-  ) as unknown as [Array<{ id: string; company: string; website: string; extracted_contacts_json: unknown }>];
+    "SELECT id, company, website, source, source_label, source_evidence_json, extracted_contacts_json FROM website_opportunities"
+  ) as unknown as [Array<{ id: string; company: string; website: string; source: string; source_label: string; source_evidence_json: unknown; extracted_contacts_json: unknown }>];
   const parse = (value: unknown): ExtractedWebsiteContact[] => {
     if (!value) return [];
     if (typeof value === "string") return JSON.parse(value) as ExtractedWebsiteContact[];
@@ -183,7 +294,15 @@ try {
     const phoneRepairs: PhoneRepair[] = [];
     const repairedInput = before.map((contact) =>
       repairPhones(contact, rawByName?.get(normalizeContactName(contact.name)), phoneRepairs));
-    const after = mergeCompanyContacts(repairedInput, [], { companyWebsite: row.website }).contacts;
+    const splits: SplitRecord[] = [];
+    const splitInput = splitWrongMerges(repairedInput, row.company, row.website, raws, splits);
+    const after = mergeCompanyContacts(splitInput, [], { companyWebsite: row.website, companyName: row.company }).contacts;
+    // 来源标签还原：CLI 获客创建的候选（id 前缀 web_cli_）被后来的入口改写了 source，且来源证据里确有 cli_acquisition
+    const evidence = (typeof row.source_evidence_json === "string" ? JSON.parse(row.source_evidence_json || "[]") : row.source_evidence_json || []) as Array<{ providerId?: string }>;
+    const sourceFix = row.id.startsWith("web_cli_") && row.source !== "cli_acquisition"
+      && evidence.some((item) => item.providerId === "cli_acquisition")
+      ? { from: { source: row.source, sourceLabel: row.source_label }, to: { source: "cli_acquisition", sourceLabel: "本机 CLI 获客" } }
+      : null;
     const byName = (list: ExtractedWebsiteContact[]) => new Map(list.map((item) => [`${item.kind}|${normalizeContactName(item.name)}|${item.title}`, item]));
     const beforeMap = byName(before);
     const changes = after.flatMap((item) => {
@@ -207,9 +326,12 @@ try {
       before: summarize(before),
       after: summarize(after),
       phoneRepairs,
+      splits,
       changes,
       // MySQL 会重排 JSON 对象的键顺序：按规范化（键排序、去掉 undefined）后的内容比较
-      unchanged: canonicalJson(before) === canonicalJson(after),
+      unchanged: canonicalJson(before) === canonicalJson(after) && !sourceFix,
+      contactsUnchanged: canonicalJson(before) === canonicalJson(after),
+      sourceFix,
       beforeJson: before,
       afterJson: after
     });
@@ -225,7 +347,8 @@ try {
     console.log(`\n■ ${item.company}（${item.id}）原始 AI 输出：${item.rawSourceFound ? "已找到" : "未找到"}`);
     console.log("  修复前", JSON.stringify(item.before));
     console.log("  修复后", JSON.stringify(item.after));
-    console.log(`  电话还原 ${(item.phoneRepairs as PhoneRepair[]).length} 个；字段变化 ${(item.changes as unknown[]).length} 人；${item.unchanged ? "无变化" : "有变化"}`);
+    for (const split of (item.splits as SplitRecord[])) console.log(`   ✂ 拆分错误合并：${split.from} 的另存职位「${split.alternateTitle}」→ 恢复为独立联系人 ${split.restored}（来源 ${split.source}）`);
+    console.log(`  电话还原 ${(item.phoneRepairs as PhoneRepair[]).length} 个；拆分 ${(item.splits as SplitRecord[]).length} 条；字段变化 ${(item.changes as unknown[]).length} 人；${item.sourceFix ? `来源标签还原 ${JSON.stringify(item.sourceFix)}；` : ""}${item.unchanged ? "无变化" : "有变化"}`);
     for (const change of (item.changes as Array<{ name: string; change: string }>)) console.log(`   - ${change.name}: ${change.change}`);
   }
   console.log(`\n其它候选中疑似拼接号码（仅报告，不修改）：${scanOthers.length ? JSON.stringify(scanOthers) : "无"}`);
@@ -234,6 +357,15 @@ try {
     let updated = 0;
     for (const item of report) {
       if (item.unchanged) continue;
+      if (item.sourceFix) {
+        const fix = item.sourceFix as { from: { source: string }; to: { source: string; sourceLabel: string } };
+        const [sourceResult] = await connection.query(
+          "UPDATE website_opportunities SET source = ?, source_label = ? WHERE id = ? AND source = ?",
+          [fix.to.source, fix.to.sourceLabel, item.id, fix.from.source]
+        ) as unknown as [{ affectedRows: number }];
+        if (sourceResult.affectedRows !== 1) throw new Error(`乐观锁失败：${item.company} 的来源在预览后被修改`);
+      }
+      if (item.contactsUnchanged) { updated += 1; continue; }
       const [result] = await connection.query(
         "UPDATE website_opportunities SET extracted_contacts_json = ? WHERE id = ? AND JSON_CONTAINS(extracted_contacts_json, CAST(? AS JSON)) AND JSON_LENGTH(extracted_contacts_json) = ?",
         [JSON.stringify(item.afterJson), item.id, JSON.stringify(item.beforeJson), (item.beforeJson as unknown[]).length]

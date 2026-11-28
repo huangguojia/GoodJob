@@ -3037,7 +3037,7 @@ async function syncAcquisitionCandidates(
   // 统一联系人引擎给出最终阶段/评分：统计与落库用同一份结果，不能各算各的
   const unifiedContacts = new Map(accepted.map((record) => [record, finalizeCompanyContacts(
     acquisitionExtractedContacts(record, observedAt),
-    { companyWebsite: record.website }
+    { companyWebsite: record.website, companyName: record.company }
   )]));
   const opportunities: WebsiteOpportunity[] = accepted.map((record) => {
     const primary = acquisitionPrimaryContact(record);
@@ -5306,7 +5306,7 @@ async function executeNativeContactResearch(
       context.candidate.extractedContacts = mergeProspectContactEvidence(
         context.candidate.extractedContacts || [],
         parsed.contacts,
-        { companyWebsite: context.candidate.website }
+        { companyWebsite: context.candidate.website, companyName: context.candidate.company }
       );
       const preferred = parsed.contacts[0];
       if (preferred && !context.candidate.contactInfo) {
@@ -5480,7 +5480,7 @@ async function executeRunnerContactResearch(
       context.candidate.extractedContacts = mergeProspectContactEvidence(
         context.candidate.extractedContacts || [],
         parsed.contacts,
-        { companyWebsite: context.candidate.website }
+        { companyWebsite: context.candidate.website, companyName: context.candidate.company }
       );
       const preferred = parsed.contacts[0];
       if (preferred && !context.candidate.contactInfo) {
@@ -5679,7 +5679,7 @@ async function executeContactEnrichment(
     latestCandidate.extractedContacts = mergeProspectContactEvidence(
       latestCandidate.extractedContacts || [],
       contacts,
-      { companyWebsite: latestCandidate.website }
+      { companyWebsite: latestCandidate.website, companyName: latestCandidate.company }
     );
     if (enriched) {
       latestCandidate.sourceEvidence = mergeProviderEvidence(
@@ -6111,6 +6111,18 @@ function providerOpportunityDetailsChanged(
   );
 }
 
+const CANDIDATE_PLACEHOLDER_TEXT = /^(待维护|待确认|未知|unknown|n\/a|-|—|公开来源候选，待核实。|本机 CLI 获客候选，待业务员核实。|公开来源候选，待业务员核实。)$/iu;
+
+/**
+ * 已有候选的公司资料不被后来的入口覆盖：已有值非空且不是占位文本就保留，后来的入口只补空值。
+ * 2026-11-28 验收实测：数据源搜索按域名命中 East Bay Tire Co. 后，把公司名改成了网页标题
+ * 「East Bay Tire Wholesale Distributor & Fleet Solutions」，业务、描述、官网写法也被一并覆盖。
+ */
+function preferExistingCandidateText(existing: string | undefined, incoming: string | undefined) {
+  const current = String(existing || "").trim();
+  return current && !CANDIDATE_PLACEHOLDER_TEXT.test(current) ? existing! : incoming || existing || "";
+}
+
 /**
  * 候选带来的联系人：结构化 extractedContacts 优先；只有 contact / contactInfo 文本字段的入口
  * （数据源搜索、官网抓取工具、超级搜索）用来源记录规则转成结构化联系人，再进统一引擎。
@@ -6143,7 +6155,7 @@ export function persistProviderOpportunities(
     if (!existing) {
       // 新候选同样走统一联系人引擎（单次上限、评分、阶段），不让「首次入库」绕过规则
       item.extractedContacts = mergeProspectContactEvidence([], candidateIncomingContacts(item), {
-        companyWebsite: item.website
+        companyWebsite: item.website, companyName: item.company
       });
       store.websiteOpportunities.unshift(item);
       incrementalStats.newCount += 1;
@@ -6211,7 +6223,7 @@ export function persistProviderOpportunities(
       existing.extractedContacts = mergeProspectContactEvidence(
         existing.extractedContacts || [],
         candidateIncomingContacts(item),
-        { companyWebsite: existing.website || item.website }
+        { companyWebsite: existing.website || item.website, companyName: existing.company }
       );
       existing.sourceEvidence = sourceEvidence;
       existing.confidence = confidence;
@@ -6225,10 +6237,19 @@ export function persistProviderOpportunities(
     const mergedExtractedContacts = mergeProspectContactEvidence(
       existing.extractedContacts || [],
       candidateIncomingContacts(item),
-      { companyWebsite: existing.website || item.website }
+      { companyWebsite: existing.website || item.website, companyName: existing.company }
     );
     Object.assign(existing, item, {
       id: existing.id,
+      // 首个获客来源不被后来的入口覆盖（2026-11-28：Lfind 曾把 CLI 获客候选的 source 改成 lfind）；
+      // 全部来源及其证据保存在 sourceEvidence（mergeProviderEvidence 合并，不丢历史）
+      source: existing.source || item.source,
+      sourceLabel: existing.sourceLabel || item.sourceLabel,
+      company: preferExistingCandidateText(existing.company, item.company),
+      business: preferExistingCandidateText(existing.business, item.business),
+      country: preferExistingCandidateText(existing.country, item.country),
+      website: preferExistingCandidateText(existing.website, item.website),
+      description: preferExistingCandidateText(existing.description, item.description),
       status: existing.status,
       customerId: existing.customerId,
       dealId: existing.dealId,

@@ -22,5 +22,6 @@ assert.match(server, /scheduleContactEnrichment\(user, candidateId, runId\)/, "L
 assert.match(server, /lfindSearchReportSchema/, "Lfind must accept row-level search reports for CRM display");
 assert.match(server, /lfindOpportunityHasSourceBackedContact/, "Lfind sync must reject candidates without source-backed contacts");
 assert.match(server, /reason: "no_contact"/, "Lfind contactless candidates must be returned with a concrete filter reason");
+assert.match(server, /LFIND_RESULT_JSON_CORRUPTED/, "Lfind must fail loudly instead of reporting a 0-row success when the JSON is corrupted");
 
 console.log(JSON.stringify({ ok: true, checked: "lfind-runner-contract" }, null, 2));

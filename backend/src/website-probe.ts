@@ -1301,7 +1301,7 @@ async function executeAttempt(
       const built = builtContacts;
       if (built.length) {
         candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built, {
-          companyWebsite: candidate.website
+          companyWebsite: candidate.website, companyName: candidate.company
         });
         const person = built.find((contact) => contact.kind === "person" && contact.name);
         if (person && (!candidate.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(candidate.contact.trim()))) {
@@ -1510,7 +1510,7 @@ export async function queueWebsiteProbe(
       const built = buildExtractedContacts(attempt.evidence, target.domain);
       if (built.length) {
         candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built, {
-          companyWebsite: candidate.website
+          companyWebsite: candidate.website, companyName: candidate.company
         });
         const person = built.find((contact) => contact.kind === "person" && contact.name);
         if (person && (!candidate.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(candidate.contact.trim()))) {

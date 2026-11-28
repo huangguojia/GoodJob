@@ -547,7 +547,8 @@ function lfindSourceCarriesContact(
 
 function lfindContactEvidence(
   opportunity: LfindResult["opportunities"][number],
-  sourceLabel: string
+  sourceLabel: string,
+  observedAt = new Date().toISOString()
 ): ExtractedWebsiteContact[] {
   if (!opportunity.contactInfo) return [];
   const channels = contactChannelsFromText(opportunity.contactInfo);
@@ -568,7 +569,7 @@ function lfindContactEvidence(
     sourceKind: "local_runner",
     confidence: Math.max(50, Math.min(80, opportunity.confidence)),
     verificationStatus: "source_confirmed",
-    observedAt: new Date().toISOString(),
+    observedAt,
     reasonCodes: ["LFIND_PUBLIC_SOURCE_CONTACT"],
     evidenceExcerpt: contactSource.evidence,
     corroboratedSources: [{
@@ -586,7 +587,8 @@ function lfindContactEvidence(
  */
 export function lfindPeopleEvidence(
   opportunity: LfindResult["opportunities"][number],
-  sourceLabel: string
+  sourceLabel: string,
+  observedAt = new Date().toISOString()
 ): ExtractedWebsiteContact[] {
   if (!opportunity.contacts?.length) return [];
   const [record] = normalizeAcquisitionCompanies({ companies: [{
@@ -596,7 +598,7 @@ export function lfindPeopleEvidence(
     contacts: opportunity.contacts
   }] });
   if (!record) return [];
-  return acquisitionExtractedContacts(record, new Date().toISOString(), {
+  return acquisitionExtractedContacts(record, observedAt, {
     source: "lfind",
     sourceLabel,
     sourceKind: "local_runner"
@@ -676,7 +678,9 @@ function lfindOpportunitiesFromResult(
   parsed: LfindResult,
   taskId: string,
   user: SessionUser,
-  sourceLabel: string
+  sourceLabel: string,
+  /** 观测时间取任务完成时间：同一份结果重复同步时联系人观测时间不变（幂等） */
+  observedAt = new Date().toISOString()
 ) {
   return parsed.opportunities.flatMap((item, index): WebsiteOpportunity[] => {
     if (!item.sources.length) return [];
@@ -704,7 +708,7 @@ function lfindOpportunitiesFromResult(
       source: "lfind",
       sourceLabel,
       sourceEvidence,
-      extractedContacts: [...lfindContactEvidence(item, sourceLabel), ...lfindPeopleEvidence(item, sourceLabel)],
+      extractedContacts: [...lfindContactEvidence(item, sourceLabel, observedAt), ...lfindPeopleEvidence(item, sourceLabel, observedAt)],
       searchReport: lfindSearchReportFromResultOpportunity(item, sourceLabel),
       confidence: item.confidence
     })];
@@ -733,6 +737,14 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     };
   }
   const parsed = lfindResultSchema.parse(extractJsonObject(detail.task.resultText));
+  // 原文明明有候选、解析结果却是空的：说明 JSON 损坏到无法修复，必须报错，不能显示「同步成功、0 条」
+  if (!parsed.opportunities.length && /"opportunities"\s*:\s*\[\s*\{/u.test(detail.task.resultText)) {
+    throw Object.assign(new Error("Lfind 返回的 JSON 已损坏，无法完整解析，本次未入库"), {
+      status: 422,
+      code: "LFIND_RESULT_JSON_CORRUPTED",
+      suggestion: "请重新运行 Lfind 任务；已入库数据不受影响。"
+    });
+  }
   const sourceLabel = `Lfind Skill · ${detail.task.id.slice(-8)}`;
   const contactReadyOpportunities = parsed.opportunities.filter((item) =>
     lfindOpportunityHasSourceBackedContact(item, sourceLabel)
@@ -758,7 +770,10 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
         : parsed.summary.noResultReason || "没有找到带公开联系方式来源的可跟进候选"
     }
   };
-  const rawOpportunities = lfindOpportunitiesFromResult(normalizedLfind, detail.task.id, user, sourceLabel);
+  const rawOpportunities = lfindOpportunitiesFromResult(
+    normalizedLfind, detail.task.id, user, sourceLabel,
+    detail.task.finishedAt || detail.task.createdAt || new Date().toISOString()
+  );
   const store = getStore();
   const existingFilter = filterExistingCrmOpportunities(rawOpportunities, store, user.teamId);
   await store.reloadProspectCandidates?.();
@@ -950,7 +965,7 @@ export function registerLeadFinderRoutes(app: Express) {
           sourceLabel: getProvider(item.source)?.name || item.source,
           sourceEvidence: [item.evidence],
           createdAt: new Date().toISOString()
-        })), { companyWebsite: normalizeWebsite(record.officialWebsite || record.website || "") })
+        })), { companyWebsite: normalizeWebsite(record.officialWebsite || record.website || ""), companyName: record.company })
       })
     );
     await store.reloadProspectCandidates?.();

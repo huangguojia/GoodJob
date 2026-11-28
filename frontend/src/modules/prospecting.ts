@@ -1644,6 +1644,20 @@ export function renderWebsiteProbePanel(
     </section>`;
 }
 
+const PROSPECT_SOURCE_LABELS: Record<string, string> = {
+  cli_acquisition: "本机 CLI 获客",
+  lfind: "Lfind 公开来源获客",
+  website_probe: "境外企业官网",
+  native_web_search: "AI 联网搜索",
+  codex_runner: "Codex Runner"
+};
+
+/** 候选的全部获客来源：首个来源 + 来源证据里的全部 provider（后来的入口不覆盖首个来源） */
+export function prospectAllSources(item: WebsiteOpportunity) {
+  const ids = [item.source || "", ...(item.sourceEvidence || []).map((evidence) => evidence.providerId)].filter(Boolean);
+  return [...new Set(ids)].map((id) => PROSPECT_SOURCE_LABELS[id] || (id === item.source ? item.sourceLabel || id : id));
+}
+
 export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
   const contacts = sortExtractedContacts(item.extractedContacts || []);
   const contactSummary = extractedContactsSummary(contacts);
@@ -1975,6 +1989,7 @@ export function renderProspectDetail(item?: WebsiteOpportunity | null) {
       <div class="form-field"><label>联系方式</label><input id="prospectEditContactInfo" value="${escapeHtml(item.contactInfo)}" ${readonly}></div>
       <div class="prospect-field"><span>归属业务员</span><b>${escapeHtml(owner?.name || (item.ownerId === state.user?.id ? state.user?.name || "本人" : item.ownerId || "待分配"))}</b></div>
       <div class="prospect-field"><span>来源</span><b>${escapeHtml(item.sourceLabel || item.source || "自动获客")}</b></div>
+      ${prospectAllSources(item).length > 1 ? `<div class="prospect-field"><span>全部获客来源</span><b>${escapeHtml(prospectAllSources(item).join("、"))}</b></div>` : ""}
       <div class="prospect-field"><span>最近开发信</span><b>${item.lastDevelopmentEmailAt ? `${formatTime(item.lastDevelopmentEmailAt)} · ${escapeHtml(item.lastDevelopmentEmailSubject || "开发信")}` : "尚未发送"}</b></div>
       <div class="prospect-field"><span>最近触达</span><b>${item.lastTouchpointAt ? `${formatTime(item.lastTouchpointAt)} · ${escapeHtml(PROSPECT_CHANNEL_LABELS[item.lastTouchpointChannel || "email"])}` : "尚未记录"}</b></div>
       <div class="prospect-field"><span>最近回复</span><b>${item.lastReplyClassification ? escapeHtml(PROSPECT_REPLY_LABELS[item.lastReplyClassification]) : "尚未记录"}</b></div>

@@ -100,7 +100,7 @@ export function mergeWebsiteProbeCandidateProgress(
   latest.extractedContacts = mergeProspectContactEvidence(
     latest.extractedContacts || [],
     incoming.extractedContacts || [],
-    { companyWebsite: latest.website || incoming.website, perRunLimit: Number.POSITIVE_INFINITY }
+    { companyWebsite: latest.website || incoming.website, companyName: latest.company, perRunLimit: Number.POSITIVE_INFINITY }
   );
   if (!latest.contactInfo && incoming.contactInfo) latest.contactInfo = incoming.contactInfo;
   if ((!latest.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(latest.contact.trim()))
@@ -245,7 +245,7 @@ export function createContactEnrichmentAttempt(input: {
   input.candidate.extractedContacts = mergeProspectContactEvidence(
     input.candidate.extractedContacts || [],
     sourceContacts,
-    { companyWebsite: input.candidate.website }
+    { companyWebsite: input.candidate.website, companyName: input.candidate.company }
   );
   const sources: ProspectContactEnrichmentSourceResult[] = [{
     id: `ces_${randomUUID()}`,

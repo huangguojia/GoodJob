@@ -496,7 +496,7 @@ function mergeCandidateContacts(target: WebsiteOpportunity, incoming: WebsiteOpp
   target.extractedContacts = mergeProspectContactEvidence(
     target.extractedContacts || [],
     incomingContacts,
-    { companyWebsite: target.website || incoming.website }
+    { companyWebsite: target.website || incoming.website, companyName: target.company }
   );
 }
 
@@ -558,6 +558,14 @@ function mergeCandidate(
   }
   Object.assign(existing, incoming, {
     id: existing.id,
+    // 首个获客来源不被覆盖；全部来源与证据在 sourceEvidence 中合并保留
+    source: existing.source || incoming.source,
+    sourceLabel: existing.sourceLabel || incoming.sourceLabel,
+    // 已有公司资料不被后来的入口覆盖，只补空值或占位值
+    company: preferCandidateValue(existing.company, incoming.company, 240),
+    business: /^(待维护|未知)$/u.test(existing.business || "") ? incoming.business : existing.business || incoming.business,
+    country: /^(待维护|未知)$/u.test(existing.country || "") ? incoming.country : existing.country || incoming.country,
+    description: existing.description && !/待业务员核实|待核实/u.test(existing.description) ? existing.description : incoming.description || existing.description,
     createdAt: existing.createdAt,
     status: existing.status,
     customerId: existing.customerId,

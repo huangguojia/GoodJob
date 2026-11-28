@@ -54,8 +54,12 @@ const merged = mergeProspectContactEvidence(sourceContacts, providerContacts);
 assert.equal(merged.length, 2, "部门信箱不是个人身份：公司渠道与具名个人分开保留");
 const alex = merged.find((item) => item.name === "Alex Morgan");
 assert.equal(alex?.kind, "person", "具名联系人保留为个人");
-assert.deepEqual(alex?.emails, ["sales@acme.example"], "个人记录保留来源给出的邮箱原值");
-assert.equal(merged.find((item) => item.kind === "company")?.phones[0], "+14155550123", "公司渠道的电话不丢失");
+// 2026-11-28：公共信箱（sales@）不得认定为个人邮箱——从个人记录移到公司公开渠道，不丢失
+assert.deepEqual(alex?.emails, [], "公共信箱不作为个人邮箱");
+assert.ok(alex?.reasonCodes?.includes("GENERIC_MAILBOX_DETACHED"), "移出公共信箱留痕");
+const companyChannel = merged.find((item) => item.kind === "company");
+assert.equal(companyChannel?.phones[0], "+14155550123", "公司渠道的电话不丢失");
+assert.ok(companyChannel?.emails.includes("sales@acme.example"), "公共信箱保留在公司渠道");
 assert.equal(recommendProspectContact(merged)?.channel.value, "sales@acme.example");
 const mergedAgain = mergeProspectContactEvidence(merged, providerContacts);
 assert.equal(mergedAgain.length, 2, "同一份结果重复合并不得产生重复联系人（幂等）");

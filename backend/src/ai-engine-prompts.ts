@@ -479,7 +479,7 @@ const SUPPLY_CHAIN_TITLE_PATTERN = /(supply chain|logistics|import manager|wareh
 const TECHNICAL_TITLE_PATTERN = /(engineer|technical|technician|r\s*&\s*d|quality|inspector|\bqa\b|\bqc\b|工程师|技术|质检|研发|工艺)/iu;
 const PRODUCTION_TITLE_PATTERN = /(production|manufactur|plant manager|factory manager|workshop|生产|制造|工厂|车间|厂长)/iu;
 const OPERATIONS_TITLE_PATTERN = /(operations|operation manager|business operations|facilit|shipping|receiving|dispatch|运营|营运)/iu;
-const COMMERCIAL_TITLE_PATTERN = /(sales|marketing|business development|account manager|account executive|key account|client advisor|wholesale|commercial|商务|销售|市场)/iu;
+const COMMERCIAL_TITLE_PATTERN = /(sales|marketing|business development|account manager|account executive|key accounts?|strategic accounts?|national accounts?|major accounts?|global accounts?|client advisor|wholesale|commercial|商务|销售|市场)/iu;
 
 // ---------------------------------------------------------------------------
 // 全岗位多联系人（2026-11-28 用户最高优先级要求）
@@ -673,7 +673,11 @@ export function acquisitionEvidencePhones(evidence: string, phones: string[]) {
  * 总机规则：同一公司 2 人以上共用、且不带分机的号码是公司总机，不算个人联系方式，
  * 不能把人升到「验证」——否则整页员工都会因为页脚总机被标成已验证（2026-11-28 实测）。
  */
-export function applyAcquisitionContactStages(contacts: EngineAcquisitionContact[]) {
+export function applyAcquisitionContactStages(
+  contacts: EngineAcquisitionContact[],
+  /** 公司公开渠道上的号码（无分机）同样是公司总机，不能验证个人 */
+  companyLines: Iterable<string> = []
+) {
   const holders = new Map<string, Set<string>>();
   for (const contact of contacts) {
     for (const phone of contact.phones) {
@@ -683,7 +687,10 @@ export function applyAcquisitionContactStages(contacts: EngineAcquisitionContact
       holders.set(phone, set);
     }
   }
-  const switchboards = new Set([...holders].filter(([, names]) => names.size >= 2).map(([phone]) => phone));
+  const switchboards = new Set([
+    ...[...holders].filter(([, names]) => names.size >= 2).map(([phone]) => phone),
+    ...[...companyLines].filter((phone) => !phone.includes(" x"))
+  ]);
   return contacts.map((contact) => {
     const personalPhones = contact.evidencePhones.filter((phone) => phone.includes(" x") || !switchboards.has(phone));
     const sharedOnly = contact.phones.length > 0 && contact.phones.every((phone) => !phone.includes(" x") && switchboards.has(phone));
@@ -713,7 +720,13 @@ const GENERIC_MAILBOXES = new Set([
   "info", "sales", "contact", "contacts", "hello", "support", "admin", "office",
   "enquiry", "enquiries", "inquiry", "inquiries", "export", "import", "service", "services",
   "marketing", "hr", "jobs", "job", "career", "careers", "webmaster", "noreply", "no-reply",
-  "purchasing", "purchase", "procurement", "sourcing", "buying"
+  "purchasing", "purchase", "procurement", "sourcing", "buying",
+  // 2026-11-28：更多公共信箱（客服、订单、媒体、经销商、财务等）同样不是个人邮箱
+  "desk", "team", "general", "mail", "email", "help", "helpdesk", "customerservice", "customer.service",
+  "customer-service", "cs", "care", "orders", "order", "quotes", "quote", "rfq", "media", "press", "pr",
+  "accounts", "accounting", "billing", "invoices", "ap", "ar", "finance", "warranty", "dealer", "dealers",
+  "parts", "reception", "frontdesk", "front.desk", "operations", "ops", "logistics", "shipping", "wholesale",
+  "retail", "online", "web", "website", "privacy", "legal", "compliance"
 ]);
 
 /** 邮箱只做「语法 + 非部门信箱」校验；是否真实存在由提示词的「必须亲眼看到」约束保证 */
