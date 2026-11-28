@@ -765,9 +765,19 @@ async function main() {
   ], [
     { kind: "person", name: "Tia Both", title: "Engineering Manager", emails: ["tia@wheelco.example"], phones: [], whatsapp: [], source: "cli_acquisition", evidenceUrl: site, roles: ["purchasing"], stage: "discovered", confidence: 99 }
   ]);
-  check(unionMerge.length === 1 && unionMerge[0]!.roles?.includes("technical") && unionMerge[0]!.roles?.includes("purchasing")
-    && unionMerge[0]!.stage === "verified",
-    "同一人多来源合并时角色取并集、阶段不降级");
+  // 统一引擎：角色只从职位原文推导、阶段只由证据决定——存量「verified」标签没有证据就不保留，
+  // 来源自带的角色声明不能绕过职位原文（扩大覆盖面，不降低真实性）
+  check(unionMerge.length === 1 && unionMerge[0]!.roles?.join(",") === "technical"
+    && unionMerge[0]!.stage === "discovered",
+    "同一人多来源合并：角色按职位原文、阶段按证据重算，无证据的旧验证标签不保留");
+  const evidencedMerge = mergeProspectContactEvidence([
+    { kind: "person", name: "Tia Both", title: "Engineering Manager", emails: ["tia@wheelco.example"], phones: [], whatsapp: [], source: "website_probe", evidenceUrl: `${site}/team`, evidenceQuote: "Tia Both, Engineering Manager, tia@wheelco.example" }
+  ], [
+    { kind: "person", name: "Tia Both", title: "Engineering Manager", emails: ["TIA@wheelco.example"], phones: [], whatsapp: [], source: "cli_acquisition", evidenceUrl: site }
+  ], { companyWebsite: site });
+  check(evidencedMerge.length === 1 && evidencedMerge[0]!.stage === "recommended"
+    && evidencedMerge[0]!.evidenceQuote?.includes("Tia Both"),
+    "邮箱大小写不同仍是同一人；任一来源的逐字证据在合并后保留并据此验证");
 
 
   // ── 2026-11-28 实测回归：电话分机、多号码、公司总机、未识别职位 ─────────────────

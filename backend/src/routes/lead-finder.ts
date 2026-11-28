@@ -24,7 +24,8 @@ import { assertProviderBaseUrlAllowed } from "../provider-http-client.js";
 import { providerRequestFingerprint } from "../provider-request-logging.js";
 import { launchLeadFinder, launchLeadFinderSchema } from "../lead-finder-launch.js";
 import { createProviderExecutionContext, executeProviderHealth, executeProviderPreflight, executeProviderSearch, providerRequiresKey } from "../provider-runtime.js";
-import { contactChannelsFromText } from "../prospect-contact-enrichment.js";
+import { contactChannelsFromText, mergeProspectContactEvidence, sourceRecordContactEvidence } from "../prospect-contact-enrichment.js";
+import { acquisitionContactLimit, acquisitionExtractedContacts, normalizeAcquisitionCompanies } from "../ai-engine-prompts.js";
 import { prospectRunIdempotencyKeySchema } from "../prospect-runs.js";
 import { withProspectVerificationReport } from "../prospect-verification.js";
 import {
@@ -339,7 +340,9 @@ export const lfindResultSchema = z.object({
     qualification: z.enum(["worth_following", "review_needed", "low_fit"]).default("review_needed"),
     uncertainPoints: z.array(z.string().trim().max(400)).max(12).default([]),
     searchReport: lfindSearchReportSchema.optional(),
-    sources: z.array(lfindSourceSchema).max(20).default([])
+    sources: z.array(lfindSourceSchema).max(20).default([]),
+    // 全岗位多联系人（2026-11-28）：同一家公司的多位具名联系人；字段与 CLI 获客的 contacts 契约一致
+    contacts: z.array(z.record(z.string(), z.unknown())).max(60).default([])
   }).passthrough()).max(100).default([]),
   // ⚠️ CLI 经常把「被跳过条数」直接写成数字（summary.skipped 就是数字），这里必须容忍：
   // 以前严格要求数组，模型一写数字就 422 把整份已跑出来的结果全判死，
@@ -424,6 +427,9 @@ function lfindPrompt(input: z.infer<typeof leadSearchSchema>, user: SessionUser)
     "- Keep only overseas companies with credible public source evidence.",
     "- Do not invent official domains or contacts.",
     "- Accepted candidates must include a source-backed email, phone, or WhatsApp value in contactInfo.",
+    "- People coverage: for every accepted company also return \"contacts\": ALL real named people with business value you confirmed on public pages — purchasing/procurement, sales/business development, supply chain, operations, production/plant, engineering/technical/quality and management. Keep several people per department; do not stop after finding the CEO or owner.",
+    "- Each contact: {\"name\",\"title\",\"department\",\"email\",\"phone\",\"sourceUrl\",\"evidence\"}. Only report an email or phone you actually saw next to that person; never guess email patterns; a company switchboard is not a personal phone. A person with name + title but no personal channel is still valid (leave email/phone empty). 'evidence' must be a verbatim quote from the page.",
+    `- At most ${acquisitionContactLimit()} contacts per company; this is a ceiling, not a target.`,
     "- Contact values must appear in cited public source evidence. If no source-backed contact is found, move the company to skipped with reason no_contact and list the checked sources.",
     "- Every accepted candidate must include searchReport with source authenticity, checked source URLs, verified fields, contact source status, and next action.",
     "- For every skipped or failed item, explain the concrete reason.",
@@ -548,10 +554,12 @@ function lfindContactEvidence(
   if (!channels.emails.length && !channels.phones.length) return [];
   const contactSource = opportunity.sources.find((source) => lfindSourceCarriesContact(source, opportunity.contactInfo));
   if (!contactSource?.url) return [];
+  // 带了具名联系人列表时，contactInfo 是公司级渠道，不能挂到某个人名下（2026-11-28 实测：info@ 与总机被挂给总裁）
+  const asPerson = Boolean(opportunity.contact) && !opportunity.contacts?.length;
   return [{
-    kind: opportunity.contact ? "person" : "company",
-    name: opportunity.contact || opportunity.company,
-    title: opportunity.contact ? "公开联系人" : "公司公开联系",
+    kind: asPerson ? "person" : "company",
+    name: asPerson ? opportunity.contact : opportunity.company,
+    title: asPerson ? "公开联系人" : "公司公开联系",
     emails: channels.emails,
     phones: channels.phones,
     whatsapp: [],
@@ -570,6 +578,29 @@ function lfindContactEvidence(
     }],
     evidenceUrl: normalizeWebsite(contactSource.url)
   }];
+}
+
+/**
+ * Lfind 的具名联系人：与 CLI 获客走同一套联系人规范化（姓名/职位/多选角色/邮箱/电话/逐字证据），
+ * 再由统一联系人引擎合并、评分、判定阶段。只有姓名 + 职位、没有联系方式的人也保留（阶段为发现）。
+ */
+export function lfindPeopleEvidence(
+  opportunity: LfindResult["opportunities"][number],
+  sourceLabel: string
+): ExtractedWebsiteContact[] {
+  if (!opportunity.contacts?.length) return [];
+  const [record] = normalizeAcquisitionCompanies({ companies: [{
+    company: opportunity.company,
+    website: opportunity.website,
+    sourceUrl: opportunity.sources.find((source) => source.url)?.url || "",
+    contacts: opportunity.contacts
+  }] });
+  if (!record) return [];
+  return acquisitionExtractedContacts(record, new Date().toISOString(), {
+    source: "lfind",
+    sourceLabel,
+    sourceKind: "local_runner"
+  });
 }
 
 function lfindOpportunityHasSourceBackedContact(
@@ -673,7 +704,7 @@ function lfindOpportunitiesFromResult(
       source: "lfind",
       sourceLabel,
       sourceEvidence,
-      extractedContacts: lfindContactEvidence(item, sourceLabel),
+      extractedContacts: [...lfindContactEvidence(item, sourceLabel), ...lfindPeopleEvidence(item, sourceLabel)],
       searchReport: lfindSearchReportFromResultOpportunity(item, sourceLabel),
       confidence: item.confidence
     })];
@@ -846,7 +877,11 @@ export function registerLeadFinderRoutes(app: Express) {
         return { providerId, records: [] as ProviderRecord[] };
       }
     }));
-    const mergedRecords: Array<ProviderRecord & { source: string; sourceEvidence: ProviderEvidenceSnapshot[] }> = [];
+    const mergedRecords: Array<ProviderRecord & {
+      source: string;
+      sourceEvidence: ProviderEvidenceSnapshot[];
+      sourceContacts: Array<{ contact: string; contactInfo: string; source: string; evidence: ProviderEvidenceSnapshot }>;
+    }> = [];
     const mergedByKey = new Map<string, (typeof mergedRecords)[number]>();
     for (const page of pages) {
       for (const record of page.records) {
@@ -870,6 +905,8 @@ export function registerLeadFinderRoutes(app: Express) {
           }
           if (!existing.contactInfo && record.contactInfo) existing.contactInfo = record.contactInfo;
           if ((!existing.contact || existing.contact === "待维护") && record.contact) existing.contact = record.contact;
+          // 多个数据源命中同一家公司：每个来源的联系人都保留，交给统一联系人引擎去重合并（不再只留第一条）
+          existing.sourceContacts.push({ contact: record.contact || "", contactInfo: record.contactInfo || "", source: page.providerId, evidence });
           existing.confidence = Math.max(existing.confidence || 0, record.confidence || 0);
           if (strongKey) mergedByKey.set(strongKey, existing);
           if (domainKey) mergedByKey.set(domainKey, existing);
@@ -878,7 +915,8 @@ export function registerLeadFinderRoutes(app: Express) {
         const mergedRecord = {
           ...record,
           source: page.providerId,
-          sourceEvidence: [evidence]
+          sourceEvidence: [evidence],
+          sourceContacts: [{ contact: record.contact || "", contactInfo: record.contactInfo || "", source: page.providerId, evidence }]
         };
         mergedRecords.push(mergedRecord);
         if (strongKey) mergedByKey.set(strongKey, mergedRecord);
@@ -903,7 +941,16 @@ export function registerLeadFinderRoutes(app: Express) {
         source: record.source,
         sourceLabel: getProvider(record.source)?.name || record.source,
         sourceEvidence: record.sourceEvidence,
-        confidence: record.confidence
+        confidence: record.confidence,
+        extractedContacts: mergeProspectContactEvidence([], record.sourceContacts.flatMap((item) => sourceRecordContactEvidence({
+          company: record.company,
+          contact: item.contact,
+          contactInfo: item.contactInfo,
+          source: item.source,
+          sourceLabel: getProvider(item.source)?.name || item.source,
+          sourceEvidence: [item.evidence],
+          createdAt: new Date().toISOString()
+        })), { companyWebsite: normalizeWebsite(record.officialWebsite || record.website || "") })
       })
     );
     await store.reloadProspectCandidates?.();

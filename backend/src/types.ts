@@ -1976,6 +1976,16 @@ export interface ExtractedWebsiteContact {
   rank?: number;
   /** 来源页面上的逐字证据 */
   evidenceQuote?: string;
+  /** evidenceUrl 是公司级回退来源（不是此人自己的来源页），不能据此验证个人 */
+  evidenceUrlFallback?: boolean;
+  /** 统一联系人引擎的综合分（与 confidence 的来源置信度区分；所有入口同一算法） */
+  contactScore?: number;
+  /** 统一引擎的判定原因码（阶段、总机、待核查等），每次重算时整体替换 */
+  engineReasons?: string[];
+  /** 同一人在其它来源出现过的不同职位（不覆盖主职位） */
+  alternateTitles?: string[];
+  /** 合并变更记录：只在真正有变化时追加（保证幂等），最多 20 条 */
+  mergeLog?: Array<{ at: string; source: string; change: string }>;
 }
 
 export type ProspectContactEnrichmentSourceStatus =

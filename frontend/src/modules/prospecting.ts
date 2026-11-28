@@ -1760,7 +1760,7 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
               <div class="prospect-extracted-channels">${channelLine(c)}</div>
               ${c.evidenceQuote ? `<blockquote class="prospect-contact-evidence-quote">原文：${escapeHtml(c.evidenceQuote)}</blockquote>` : ""}
               ${c.evidenceExcerpt ? `<blockquote class="prospect-contact-evidence-quote">${escapeHtml(c.evidenceExcerpt)}</blockquote>` : ""}
-              <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span><span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(c.evidenceUrl)}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
+              <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span>${typeof c.contactScore === "number" ? `<span>综合分 ${Math.round(c.contactScore)}</span>` : ""}${c.alternateTitles?.length ? `<span>其它来源职位 ${escapeHtml(c.alternateTitles.join(" / "))}</span>` : ""}<span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(c.evidenceUrl)}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
             </div>`).join("")}
         </div>
       </details>` : ""}

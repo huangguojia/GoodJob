@@ -49,10 +49,17 @@ const providerContacts = providerContactEvidence({
   observedAt: now
 });
 const merged = mergeProspectContactEvidence(sourceContacts, providerContacts);
-assert.equal(merged.length, 1, "相同邮箱必须跨来源去重");
-assert.equal(merged[0]?.name, "Alex Morgan", "高可信具名联系人应成为推荐主体");
-assert.equal(merged[0]?.corroboratedSources?.length, 2, "去重后必须保留交叉来源");
+// 统一多联系人引擎（2026-11-28）：sales@ 是部门信箱，不能作为个人身份依据。
+// 公司公开渠道与具名个人分别保留，不再因为共用部门信箱就把公司渠道并进某个人。
+assert.equal(merged.length, 2, "部门信箱不是个人身份：公司渠道与具名个人分开保留");
+const alex = merged.find((item) => item.name === "Alex Morgan");
+assert.equal(alex?.kind, "person", "具名联系人保留为个人");
+assert.deepEqual(alex?.emails, ["sales@acme.example"], "个人记录保留来源给出的邮箱原值");
+assert.equal(merged.find((item) => item.kind === "company")?.phones[0], "+14155550123", "公司渠道的电话不丢失");
 assert.equal(recommendProspectContact(merged)?.channel.value, "sales@acme.example");
+const mergedAgain = mergeProspectContactEvidence(merged, providerContacts);
+assert.equal(mergedAgain.length, 2, "同一份结果重复合并不得产生重复联系人（幂等）");
+assert.deepEqual(mergedAgain, mergeProspectContactEvidence(mergedAgain, providerContacts), "重复合并结果完全一致");
 
 const attempt = createContactEnrichmentAttempt({
   candidate: { ...candidate, extractedContacts: [] },

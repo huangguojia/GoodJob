@@ -549,6 +549,11 @@ export function extractedContactTagsHtml(contact: ExtractedContactList[number]) 
     const tone = contact.stage === "recommended" ? "green" : contact.stage === "verified" ? "blue" : "gray";
     tags.push(badge(CONTACT_STAGE_LABELS[contact.stage] || contact.stage, tone));
   }
+  const reasons = contact.engineReasons || [];
+  if (reasons.includes("DUPLICATE_REVIEW_NEEDED")) tags.push(badge("疑似重复·待核查", "orange"));
+  if (reasons.includes("CONTACT_REVIEW_NEEDED")) tags.push(badge("身份待核查", "orange"));
+  if (reasons.includes("PHONE_FORMAT_REVIEW_NEEDED")) tags.push(badge("号码格式待核查", "orange"));
+  if (reasons.includes("PHONE_SHARED_SWITCHBOARD")) tags.push(`<span class="pe-tag">仅公司总机</span>`);
   if (contact.department) tags.push(`<span class="pe-tag">部门 ${escapeHtml(contact.department)}</span>`);
   for (const role of extractedContactRoles(contact)) {
     tags.push(`<span class="pe-tag">${escapeHtml(ACQUISITION_ROLE_LABELS[role] || role)}</span>`);
@@ -600,7 +605,7 @@ export function renderOtherContactsSection(
               <b>${escapeHtml(contact.title || "职位待确认")}</b>
               <small>${extractedContactTagsHtml(contact)}</small>
               <small>${escapeHtml(channels.join(" · ") || "联系方式待补充")}</small>
-              <small>${typeof contact.confidence === "number" ? `综合分 ${Math.round(contact.confidence)} · ` : ""}${authority ? `采购决策权 ${authority.score}（${authority.verified ? "有证据" : authority.inferred ? "推测" : "未验证"}）` : "评分待生成"}</small>
+              <small>${typeof (contact.contactScore ?? contact.confidence) === "number" ? `综合分 ${Math.round((contact.contactScore ?? contact.confidence)!)} · ` : ""}${authority ? `采购决策权 ${authority.score}（${authority.verified ? "有证据" : authority.inferred ? "推测" : "未验证"}）` : "评分待生成"}</small>
             </div>`;
         }).join("")}
       </div>

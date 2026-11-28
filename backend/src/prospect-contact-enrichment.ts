@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mergeCompanyContacts, type ContactEngineContext } from "./contact-engine.js";
 import type {
   ExtractedWebsiteContact,
   ProspectContactEnrichmentAttempt,
@@ -9,7 +10,8 @@ import type {
 } from "./types.js";
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
-const PHONE_PATTERN = /(?:\+|00)?\d[\d\s().-]{6,}\d/gu;
+// 号码后可跟分机（x368 / ext. 368），一起捕获后由 normalizedPhone 保留为「号码 x分机」
+const PHONE_PATTERN = /(?:\+|00)?\d[\d\s().-]{6,}\d(?:\s*\(?\s*(?:x|ext\.?|extension)\s*[:.]?\s*\d{1,6}\)?)?/giu;
 
 function unique(values: string[]) {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
@@ -35,28 +37,6 @@ export function contactChannelsFromText(value: string) {
   return { emails, phones };
 }
 
-function contactIdentity(contact: ExtractedWebsiteContact) {
-  // 具名个人：邮箱是个人身份；没有邮箱时按姓名识别，绝不按电话归并——
-  // 同公司多人常共用总机，按电话归并会把不同的人合成一个（全岗位多联系人要求）
-  const personName = contact.kind === "person" ? contact.name.trim().toLocaleLowerCase("en-US") : "";
-  if (personName) {
-    const email = contact.emails.map((value) => value.toLocaleLowerCase("en-US")).filter(Boolean).sort()[0];
-    return email ? `email:${email}` : `person:${personName}`;
-  }
-  const channels = [
-    ...contact.emails.map((value) => `email:${value.toLocaleLowerCase("en-US")}`),
-    ...contact.phones.map((value) => `phone:${normalizedPhone(value)}`),
-    ...contact.whatsapp.map((value) => `whatsapp:${normalizedPhone(value)}`)
-  ].filter((value) => !value.endsWith(":"));
-  if (channels.length) return channels.sort()[0]!;
-  return [
-    contact.kind,
-    contact.name.trim().toLocaleLowerCase("en-US"),
-    contact.title.trim().toLocaleLowerCase("en-US"),
-    contact.source
-  ].join("|");
-}
-
 const verificationRank: Record<ProspectContactEvidenceVerification, number> = {
   verified: 4,
   source_confirmed: 3,
@@ -64,76 +44,18 @@ const verificationRank: Record<ProspectContactEvidenceVerification, number> = {
   unverified: 1
 };
 
-function strongerContact(
-  left: ExtractedWebsiteContact,
-  right: ExtractedWebsiteContact
-) {
-  const leftVerification = left.verificationStatus || "unverified";
-  const rightVerification = right.verificationStatus || "unverified";
-  const leftScore = verificationRank[leftVerification] * 100
-    + (left.confidence || 0)
-    + (left.kind === "person" ? 15 : 0);
-  const rightScore = verificationRank[rightVerification] * 100
-    + (right.confidence || 0)
-    + (right.kind === "person" ? 15 : 0);
-  return rightScore > leftScore ? right : left;
-}
-
+/**
+ * 联系人证据合并：委托统一多联系人引擎（contact-engine.ts）。
+ * 保留旧函数名，是为了让官网审查、深入查询、补全服务、候选入库等全部 9 处调用点
+ * 不改调用方式就走同一套规范化 / 去重 / 合并 / 评分 / 阶段规则。
+ * context.companyWebsite 决定来源层级与邮箱域名印证，调用方应尽量传入候选官网。
+ */
 export function mergeProspectContactEvidence(
   existing: ExtractedWebsiteContact[],
-  incoming: ExtractedWebsiteContact[]
+  incoming: ExtractedWebsiteContact[],
+  context: ContactEngineContext = {}
 ) {
-  const merged = new Map<string, ExtractedWebsiteContact>();
-  for (const candidate of [...existing, ...incoming]) {
-    const contact: ExtractedWebsiteContact = {
-      ...candidate,
-      emails: unique(candidate.emails.map((value) => value.toLocaleLowerCase("en-US"))),
-      phones: unique(candidate.phones.map(normalizedPhone).filter(Boolean)),
-      whatsapp: unique(candidate.whatsapp.map(normalizedPhone).filter(Boolean)),
-      corroboratedSources: candidate.corroboratedSources || [{
-        sourceId: candidate.source,
-        sourceLabel: candidate.sourceLabel || candidate.source,
-        evidenceUrl: candidate.evidenceUrl
-      }]
-    };
-    const key = contactIdentity(contact);
-    const previous = merged.get(key);
-    if (!previous) {
-      merged.set(key, contact);
-      continue;
-    }
-    const preferred = strongerContact(previous, contact);
-    // 多联系人字段：角色取并集、阶段取更高者、部门/证据缺失时互补——不能因为另一来源
-    // 「更强」就把这个人已识别的销售/技术/生产身份覆盖掉
-    const stageRank = { discovered: 0, verified: 1, recommended: 2 } as const;
-    const stage = [previous.stage, contact.stage]
-      .filter((value): value is NonNullable<ExtractedWebsiteContact["stage"]> => Boolean(value))
-      .sort((left, right) => stageRank[right] - stageRank[left])[0];
-    const roles = unique([...(previous.roles || []), ...(contact.roles || [])]);
-    const buyingRoles = unique([...(previous.buyingRoles || []), ...(contact.buyingRoles || [])]);
-    merged.set(key, {
-      ...preferred,
-      ...(roles.length ? { roles } : {}),
-      ...(buyingRoles.length ? { buyingRoles } : {}),
-      ...(stage ? { stage } : {}),
-      department: preferred.department || previous.department || contact.department,
-      evidenceQuote: preferred.evidenceQuote || previous.evidenceQuote || contact.evidenceQuote,
-      emails: unique([...previous.emails, ...contact.emails]),
-      phones: unique([...previous.phones, ...contact.phones]),
-      whatsapp: unique([...previous.whatsapp, ...contact.whatsapp]),
-      confidence: Math.max(previous.confidence || 0, contact.confidence || 0),
-      reasonCodes: unique([
-        ...(previous.reasonCodes || []),
-        ...(contact.reasonCodes || []),
-        "MULTI_SOURCE_DEDUPED"
-      ]),
-      corroboratedSources: [...new Map([
-        ...(previous.corroboratedSources || []),
-        ...(contact.corroboratedSources || [])
-      ].map((source) => [`${source.sourceId}|${source.evidenceUrl}`, source])).values()]
-    });
-  }
-  return [...merged.values()];
+  return mergeCompanyContacts(existing, incoming, context).contacts;
 }
 
 function websiteProbeProgress(attempt: NonNullable<WebsiteOpportunity["websiteProbeAttempts"]>[number]) {
@@ -177,7 +99,8 @@ export function mergeWebsiteProbeCandidateProgress(
   );
   latest.extractedContacts = mergeProspectContactEvidence(
     latest.extractedContacts || [],
-    incoming.extractedContacts || []
+    incoming.extractedContacts || [],
+    { companyWebsite: latest.website || incoming.website, perRunLimit: Number.POSITIVE_INFINITY }
   );
   if (!latest.contactInfo && incoming.contactInfo) latest.contactInfo = incoming.contactInfo;
   if ((!latest.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(latest.contact.trim()))
@@ -321,7 +244,8 @@ export function createContactEnrichmentAttempt(input: {
   const sourceContacts = sourceRecordContactEvidence(input.candidate);
   input.candidate.extractedContacts = mergeProspectContactEvidence(
     input.candidate.extractedContacts || [],
-    sourceContacts
+    sourceContacts,
+    { companyWebsite: input.candidate.website }
   );
   const sources: ProspectContactEnrichmentSourceResult[] = [{
     id: `ces_${randomUUID()}`,

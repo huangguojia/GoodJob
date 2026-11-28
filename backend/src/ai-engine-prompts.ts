@@ -415,6 +415,8 @@ export interface EngineAcquisitionContact {
   evidencePhones: string[];
   /** 具备验证前提：职位原文 + 联系人自己的来源页 + 来源可信 */
   verifiable: boolean;
+  /** 来源 URL 是公司级回退（联系人自己没给来源页） */
+  sourceFromCompany: boolean;
   /** 来源页面上的逐字证据 */
   evidence: string;
   /** 发现 → 验证 → 推荐 */
@@ -649,14 +651,14 @@ function phoneBase(phone: string) {
 }
 
 /** 逐字证据里是否出现此人姓氏 */
-function acquisitionEvidenceNamesPerson(evidence: string, name: string) {
+export function acquisitionEvidenceNamesPerson(evidence: string, name: string) {
   const text = String(evidence || "").toLowerCase();
   const surname = name.toLowerCase().split(/\s+/u).filter((part) => part.length >= 2).at(-1) || "";
   return Boolean(text && surname && text.includes(surname));
 }
 
 /** 逐字证据里出现过的电话（按号码主体后 7 位核对；有分机时分机也要出现） */
-function acquisitionEvidencePhones(evidence: string, phones: string[]) {
+export function acquisitionEvidencePhones(evidence: string, phones: string[]) {
   const digits = String(evidence || "").replace(/\D/gu, "");
   return phones.filter((phone) => {
     const baseDigits = phoneBase(phone).replace(/\D/gu, "");
@@ -1046,7 +1048,7 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
 }
 
 /** 占位姓名（模型偶尔会写「待维护」「N/A」）不算人 */
-function isPlaceholderContactName(name: string) {
+export function isPlaceholderContactName(name: string) {
   const value = name.trim();
   if (!value || value.length < 2) return true;
   if (/^(待维护|待补充|待核实|未知|不详|n\/?a|none|unknown|—+|-+)$/iu.test(value)) return true;
@@ -1120,6 +1122,7 @@ function normalizeAcquisitionContact(
     evidenceEmail,
     evidencePhones,
     verifiable,
+    sourceFromCompany,
     stage: "discovered",
     rank: 0
   };
@@ -1134,17 +1137,24 @@ const ACQUISITION_STAGE_WEIGHT: Record<EngineAcquisitionContactStage, number> = 
  * 公司内联系人排序 + 上限截断：业务相关性（综合分）优先，其次阶段、职能、姓名。
  * 截断只发生在超过上限时；同部门多人全部保留，不按部门挑代表。
  */
+/** 公司内联系人业务相关性排序规则（全部入口共用）：综合分 → 阶段 → 职能 → 姓名 */
+export function compareAcquisitionContacts(
+  left: Pick<EngineAcquisitionContact, "score" | "stage" | "role" | "name">,
+  right: Pick<EngineAcquisitionContact, "score" | "stage" | "role" | "name">
+) {
+  const weight = (role: EngineAcquisitionContactRole) => ROLE_PRIORITY.indexOf(role);
+  return (right.score?.total || 0) - (left.score?.total || 0)
+    || ACQUISITION_STAGE_WEIGHT[left.stage] - ACQUISITION_STAGE_WEIGHT[right.stage]
+    || weight(left.role) - weight(right.role)
+    || left.name.localeCompare(right.name);
+}
+
 export function rankAcquisitionContacts(
   contacts: EngineAcquisitionContact[],
   limit = acquisitionContactLimit()
 ) {
-  const weight = (role: EngineAcquisitionContactRole) => ROLE_PRIORITY.indexOf(role);
   return applyAcquisitionContactStages(contacts)
-    .sort((left, right) =>
-      (right.score?.total || 0) - (left.score?.total || 0)
-      || ACQUISITION_STAGE_WEIGHT[left.stage] - ACQUISITION_STAGE_WEIGHT[right.stage]
-      || weight(left.role) - weight(right.role)
-      || left.name.localeCompare(right.name))
+    .sort(compareAcquisitionContacts)
     .slice(0, Math.max(1, limit))
     .map((contact, index) => ({ ...contact, rank: index + 1 }));
 }
@@ -1240,7 +1250,12 @@ export function acquisitionQualifiedContacts(record: EngineAcquisitionCompany) {
 
 export function acquisitionExtractedContacts(
   record: EngineAcquisitionCompany,
-  observedAt: string
+  observedAt: string,
+  origin: {
+    source?: string;
+    sourceLabel?: string;
+    sourceKind?: ExtractedWebsiteContact["sourceKind"];
+  } = {}
 ): ExtractedWebsiteContact[] {
   return acquisitionSavedContacts(record).map((contact) => {
     const score = contact.score;
@@ -1262,8 +1277,9 @@ export function acquisitionExtractedContacts(
       emails: contact.email ? [contact.email] : [],
       phones: contact.phones,
       whatsapp: [],
-      source: "cli_acquisition",
-      sourceLabel: "本机 CLI 获客",
+      source: origin.source || "cli_acquisition",
+      sourceLabel: origin.sourceLabel || "本机 CLI 获客",
+      ...(origin.sourceKind ? { sourceKind: origin.sourceKind } : {}),
       confidence: score?.total ?? record.confidence ?? undefined,
       // 阶段决定验证状态：只有逐字证据支撑的（验证/推荐）才算来源确认
       verificationStatus: (contact.stage !== "discovered"
@@ -1290,7 +1306,9 @@ export function acquisitionExtractedContacts(
       ],
       evidenceExcerpt: score ? `评分依据：${score.summary}` : undefined,
       scoreDimensions: dimensions,
-      evidenceUrl: contact.sourceUrl || record.sourceUrl || record.website || ""
+      evidenceUrl: contact.sourceUrl || record.sourceUrl || record.website || "",
+      // 联系人自己没有来源页、用的是公司级来源：统一引擎据此不升验证阶段
+      ...(contact.sourceFromCompany || !contact.sourceUrl ? { evidenceUrlFallback: true } : {})
     };
   });
 }

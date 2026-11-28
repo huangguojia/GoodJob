@@ -4,6 +4,7 @@ import robotsParser from "robots-parser";
 import { getDomain } from "tldts";
 import { ProviderContractError } from "./provider-contract.js";
 import { mergeProspectContactEvidence } from "./prospect-contact-enrichment.js";
+import { acquisitionContactLimit } from "./ai-engine-prompts.js";
 import {
   createProviderHttpClient,
   resolveProviderPublicAddresses
@@ -658,9 +659,10 @@ function publicContactPhones(
   return [...new Set(values)].slice(0, 12);
 }
 
-const CONTACT_TITLE_ALT = "manager|director|ceo|cto|cfo|coo|founder|co-founder|president|owner|head of|lead|officer|representative|sales|purchasing|procurement|export|import|marketing|buyer|chief|vice president|chairman|general manager";
+// 全岗位多联系人：职务词覆盖采购、销售、供应链、运营、生产、技术、质量、工厂、仓库、设施、批发、客服与管理层
+const CONTACT_TITLE_ALT = "manager|director|ceo|cto|cfo|coo|founder|co-founder|president|owner|head of|lead|officer|representative|sales|purchasing|procurement|sourcing|buyer|export|import|marketing|business development|account|supply chain|logistics|operations|production|manufacturing|plant|engineer|engineering|technical|quality|warehouse|facilities|wholesale|customer service|supervisor|coordinator|specialist|chief|vice president|chairman|general manager|partner|managing member";
 
-// 从正文抽取"姓名 — 职务"形式的联系人（决策人/对接人），保守启发式，最多 6 条。
+// 从正文抽取"姓名 — 职务"形式的联系人，保守启发式；上限与统一联系人引擎的单次上限一致（25）。
 function publicContactPersons(html: string): Array<{ name: string; title: string }> {
   const $ = load(html, { xmlMode: false });
   const results: Array<{ name: string; title: string }> = [];
@@ -669,7 +671,7 @@ function publicContactPersons(html: string): Array<{ name: string; title: string
     const cleanedName = normalizedText(name, 80);
     const cleanedTitle = normalizedText(title, 80);
     const key = `${cleanedName}|${cleanedTitle}`;
-    if (!cleanedName || seen.has(key) || results.length >= 6) return;
+    if (!cleanedName || seen.has(key) || results.length >= acquisitionContactLimit()) return;
     seen.add(key);
     results.push({ name: cleanedName, title: cleanedTitle });
   };
@@ -730,7 +732,9 @@ export function buildExtractedContacts(
       evidenceUrl: evidence.sourceUrl
     });
   }
-  return mergeProspectContactEvidence(out, evidence.aiStructuredContacts || []);
+  return mergeProspectContactEvidence(out, evidence.aiStructuredContacts || [], {
+    companyWebsite: domain ? `https://${domain.replace(/^https?:\/\//iu, "")}` : evidence.sourceUrl
+  });
 }
 
 function contactPageUrl(
@@ -812,7 +816,7 @@ function dedupeContactNames(
   const out: Array<{ name: string; title: string }> = [];
   for (const item of items) {
     const key = `${item.name}|${item.title}`;
-    if (seen.has(key) || out.length >= 8) continue;
+    if (seen.has(key) || out.length >= acquisitionContactLimit()) continue;
     seen.add(key);
     out.push(item);
   }
@@ -1296,7 +1300,9 @@ async function executeAttempt(
     if (candidate) {
       const built = builtContacts;
       if (built.length) {
-        candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built);
+        candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built, {
+          companyWebsite: candidate.website
+        });
         const person = built.find((contact) => contact.kind === "person" && contact.name);
         if (person && (!candidate.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(candidate.contact.trim()))) {
           candidate.contact = person.name;
@@ -1503,7 +1509,9 @@ export async function queueWebsiteProbe(
     if (attempt.evidence) {
       const built = buildExtractedContacts(attempt.evidence, target.domain);
       if (built.length) {
-        candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built);
+        candidate.extractedContacts = mergeProspectContactEvidence(candidate.extractedContacts || [], built, {
+          companyWebsite: candidate.website
+        });
         const person = built.find((contact) => contact.kind === "person" && contact.name);
         if (person && (!candidate.contact?.trim() || /^(?:待维护|待确认|未知|-|—)$/u.test(candidate.contact.trim()))) {
           candidate.contact = person.name;

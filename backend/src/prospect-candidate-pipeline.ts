@@ -20,6 +20,7 @@ import {
   readProspectSourceRawRecord
 } from "./prospect-source-raw.js";
 import { withProspectVerificationReport } from "./prospect-verification.js";
+import { mergeProspectContactEvidence, sourceRecordContactEvidence } from "./prospect-contact-enrichment.js";
 import type { ProviderRecord } from "./provider-contract.js";
 import type { CrmStore } from "./store.js";
 import type {
@@ -486,6 +487,19 @@ function candidateFromRecord(
   }, hit.createdAt);
 }
 
+/** 超级搜索候选只带 contact / contactInfo 文本：按来源记录规则转结构化联系人，并入统一多联系人引擎 */
+function mergeCandidateContacts(target: WebsiteOpportunity, incoming: WebsiteOpportunity) {
+  const incomingContacts = incoming.extractedContacts?.length
+    ? incoming.extractedContacts
+    : sourceRecordContactEvidence(incoming);
+  if (!incomingContacts.length && !target.extractedContacts?.length) return;
+  target.extractedContacts = mergeProspectContactEvidence(
+    target.extractedContacts || [],
+    incomingContacts,
+    { companyWebsite: target.website || incoming.website }
+  );
+}
+
 function mergeCandidate(
   store: CrmStore,
   incoming: WebsiteOpportunity
@@ -508,6 +522,7 @@ function mergeCandidate(
         "候选确定性标识已被其它记录占用"
       );
     }
+    mergeCandidateContacts(incoming, { ...incoming, extractedContacts: incoming.extractedContacts });
     store.websiteOpportunities.unshift(incoming);
     return { candidate: incoming, created: true, materialChanges: ["new_candidate"], evidenceAdded: true };
   }
@@ -537,6 +552,7 @@ function mergeCandidate(
     existing.website = preferCandidateValue(existing.website, incoming.website, 255);
     existing.contact = preferCandidateValue(existing.contact, incoming.contact, 120);
     existing.contactInfo = preferCandidateValue(existing.contactInfo, incoming.contactInfo, 255);
+    mergeCandidateContacts(existing, incoming);
     withProspectVerificationReport(existing);
     return { candidate: existing, created: false, materialChanges, evidenceAdded: sourceEvidence.length > previousEvidenceCount };
   }
@@ -553,6 +569,7 @@ function mergeCandidate(
     sourceEvidence,
     confidence
   });
+  mergeCandidateContacts(existing, incoming);
   withProspectVerificationReport(existing);
   return { candidate: existing, created: false, materialChanges, evidenceAdded: sourceEvidence.length > previousEvidenceCount };
 }

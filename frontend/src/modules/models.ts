@@ -2004,6 +2004,12 @@ export interface WebsiteOpportunity {
     stage?: "discovered" | "verified" | "recommended";
     rank?: number;
     evidenceQuote?: string;
+    evidenceUrlFallback?: boolean;
+    /** 统一联系人引擎综合分（所有入口同一算法） */
+    contactScore?: number;
+    engineReasons?: string[];
+    alternateTitles?: string[];
+    mergeLog?: Array<{ at: string; source: string; change: string }>;
   }>;
   contactEnrichmentAttempts?: Array<{
     id: string;
