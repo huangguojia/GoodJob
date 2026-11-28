@@ -1961,6 +1961,21 @@ export interface ExtractedWebsiteContact {
     evidenceUrl: string;
   }>;
   evidenceUrl: string;
+  /** 以下为全岗位多联系人字段（CLI 获客写入；其它来源可缺省），均随 extracted_contacts_json 保存 */
+  /** 部门（页面原文优先，否则按职能推导） */
+  department?: string;
+  /** 全部职能角色，可多选：decision_maker / purchasing / supply_chain / technical / production / operations / commercial / other */
+  roles?: string[];
+  /** 采购中心角色，可多选：decision_maker / purchaser / influencer / technical_evaluator / end_user（职位原文推导） */
+  buyingRoles?: string[];
+  /** 模型声明、未经职位原文印证的采购中心角色 */
+  declaredBuyingRoles?: string[];
+  /** 发现 → 验证 → 推荐 */
+  stage?: "discovered" | "verified" | "recommended";
+  /** 公司内按业务相关性的排序位次（1 起） */
+  rank?: number;
+  /** 来源页面上的逐字证据 */
+  evidenceQuote?: string;
 }
 
 export type ProspectContactEnrichmentSourceStatus =

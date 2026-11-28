@@ -2153,6 +2153,21 @@ assert.match(
     && apiLayer.includes("state.websiteOpportunities.find((item) => item.customerId === customer?.id)"),
     "线索与客户详情都必须从来源候选读取其它联系人"
   );
+  // 全岗位多联系人（2026-11-28）：阶段、多选角色、部门、人数必须可见，不能看起来「一家只有一个人」
+  assert.ok(
+    apiLayer.includes("ACQUISITION_BUYING_ROLE_LABELS")
+    && apiLayer.includes("technical_evaluator")
+    && apiLayer.includes("CONTACT_STAGE_LABELS")
+    && apiLayer.includes('recommended: "推荐"'),
+    "前端必须内置采购中心角色与联系人阶段标签"
+  );
+  assert.ok(
+    apiLayer.includes("function extractedContactsSummary(")
+    && apiLayer.includes("function sortExtractedContacts(")
+    && apiLayer.includes("extractedContactTagsHtml(c)")
+    && apiLayer.includes("位联系人"),
+    "候选详情必须展示联系人覆盖摘要、按阶段/位次排序并逐人显示阶段与角色，列表显示联系人总数"
+  );
 }
 
 console.log(JSON.stringify({ ok: true, checked: required.length }, null, 2));

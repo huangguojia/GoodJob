@@ -233,7 +233,10 @@ export function buildAcquisitionCliPrompt(input: {
   customerType: string;
   excludeKeywords: string;
   limit: number;
+  /** 每家公司联系人上限（超出时按业务相关性截断），缺省走 acquisitionContactLimit() */
+  contactLimit?: number;
 }) {
+  const contactLimit = acquisitionContactLimit(input.contactLimit);
   return [
     engineSkillDirective(ENGINE_CLI_SKILLS.acquisition),
     "You are a B2B export-sales prospecting researcher working inside a CRM.",
@@ -246,18 +249,32 @@ export function buildAcquisitionCliPrompt(input: {
     "Return ONE JSON object and nothing else — no markdown fences, no commentary before or after.",
     "Do not create, modify or delete any file. Do not run shell commands. Do not ask clarifying questions.",
     "",
-    "## Contact requirement (hard gate — this is the point of the task)",
-    "The CRM keeps a company when you can name REAL contacts with their public business emails. Return contacts from multiple departments when you actually find them.",
-    "Recognized roles: decision_maker = owner, founder, co-founder, CEO, chief executive, managing director, general manager, president, partner, proprietor, chairman.",
-    "purchasing = procurement / purchasing / sourcing / buyer / import manager. supply_chain = supply chain / logistics / import / warehouse.",
-    "technical = engineering / technical / quality / R&D. production = production / manufacturing / plant / factory.",
-    "operations = operations / business operations. commercial = sales / marketing / business development / account management.",
-    "A management title alone (CEO / Owner / Founder / President / General Manager) is NOT purchasing authority. Only claim purchasing authority when the page explicitly states purchasing duties or approval responsibility.",
-    "Generic inboxes (info@, sales@, contact@, export@, office@, admin@) NEVER qualify — they are not a person and not a buyer.",
-    "Never guess an email pattern (firstname.lastname@, initial+lastname@). Report only an address you actually saw on a public page (team / contact / imprint page, trade directory, tender document, press release).",
-    "Never infer a role from an email prefix or a person's name; use the job title printed on the page. If no title is printed, put the role in a separate unverified field and do not claim purchasing authority.",
-    "For each contact include 'evidence': a short verbatim quote from the page that shows the name, title and email. If you did not see such text, leave it empty — the CRM will mark the evidence unverified.",
-    "If you cannot verify a named person together with an email, DO NOT return that company at all. Zero results is an acceptable answer; a list of companies without a verified contact is not.",
+    "## Contact coverage (the point of the task: ALL relevant people, not one best decision maker)",
+    "For every company, find EVERY real person with business value whom you can confirm from lawful public sources — not just the single most senior one.",
+    "Cover all of these functions, and keep MULTIPLE people per function when they exist (two buyers, three sales managers, etc. are all kept):",
+    "- Management / decision makers: owner, founder, CEO, president, managing director, general manager, managing member, partner, COO, VP.",
+    "- Purchasing / procurement / sourcing / buyers / import; supply chain / logistics.",
+    "- Engineering / technical / quality / R&D; production / manufacturing / plant / factory managers.",
+    "- Operations; sales / marketing / business development / account management.",
+    "Example: if a company shows a Purchasing Manager, a Procurement Director, a Sales Manager, a Sales Director, a Plant Manager, an Engineering Manager and a CEO, return ALL SEVEN.",
+    "Do NOT stop after finding a CEO or President — keep checking the other functions.",
+    "Do NOT drop a sales, technical, production or operations person because they are not a purchasing decision maker; every function is kept with its own role.",
+    "Where to look on each company: team / about / leadership / management / our-people / contact / imprint pages, press releases and news, staff directories, trade-show exhibitor lists, association member directories, tender documents, annual reports, government registries.",
+    `Return up to ${contactLimit} contacts per company. This is a ceiling, not a target: if you find more, keep the most business-relevant ones; if you find fewer, return what you found.`,
+    "",
+    "## Authenticity rules (wider coverage, SAME truth standard)",
+    "Every contact must be a real named person seen on a public page. Never invent people, titles, emails or phone numbers.",
+    "Never guess an email pattern (firstname.lastname@, initial+lastname@). Report only an email or phone you actually saw next to that person on a public page.",
+    "A person shown with name + job title but no personal email/phone is STILL valuable: include them with email and phone left empty. The CRM records them as 'discovered'.",
+    "Generic inboxes (info@, sales@, contact@, export@, office@, admin@, purchasing@) are not a person's email — never put them in a person's email field.",
+    "Use the job title printed on the page; never infer a role from an email prefix or a person's name.",
+    "A management title alone is NOT purchasing authority. Only claim purchasing authority when the page explicitly states purchasing duties or approval responsibility.",
+    "For each contact include 'evidence': a short verbatim quote from the page that shows the name, title and (if present) the email/phone. Without such a quote the CRM keeps the person as unverified.",
+    "Return a company only if you confirmed at least one real named person with a job title. Zero results is an acceptable answer; companies without any confirmed person are not.",
+    "",
+    "## Roles (multi-select)",
+    "'roles' lists ALL functions the title covers (e.g. \"VP Engineering & Purchasing\" → [\"technical\", \"purchasing\"]).",
+    "'buyingRoles' lists ALL buying-center roles that apply: decision_maker, purchaser, influencer, technical_evaluator, end_user. One person can have several (e.g. an Engineering Director can be influencer + technical_evaluator + decision_maker).",
     "",
     "## Required JSON shape",
     "{",
@@ -272,23 +289,28 @@ export function buildAcquisitionCliPrompt(input: {
     '    "contacts": [{',
     '      "name": "联系人姓名（保留原文）",',
     '      "title": "职位原文，例如 Purchasing Manager / Managing Director",',
-    '      "email": "此人的公开工作邮箱，必须是你实际看到的",',
-    '      "role": "decision_maker | purchasing | supply_chain | technical | production | operations | commercial",',
-    '      "sourceUrl": "看到这个姓名 + 职位 + 邮箱的页面 URL",',
-    '      "evidence": "页面上逐字出现的姓名/职位/邮箱短句；没看到就留空"',
+    '      "department": "部门原文，例如 Procurement / Engineering（页面没写就留空）",',
+    '      "roles": ["decision_maker | purchasing | supply_chain | technical | production | operations | commercial"],',
+    '      "buyingRoles": ["decision_maker | purchaser | influencer | technical_evaluator | end_user"],',
+    '      "email": "此人的公开工作邮箱，必须是你实际看到的；没看到就留空",',
+    '      "phone": "此人的公开直线/手机，必须是你实际看到的；没看到就留空",',
+    '      "sourceUrl": "看到这个人的页面 URL",',
+    '      "evidence": "页面上逐字出现的姓名/职位/联系方式短句；没看到就留空"',
     '    }]',
     "  }]",
     "}",
-    "Return at most the requested number of companies and at most 12 contacts per company. Prefer quality over quantity; return fewer (even zero) rather than companies without a verified contact.",
+    "Return at most the requested number of companies.",
     "",
     engineOutputContract(),
     "",
     "## Streaming findings (IMPORTANT — incremental ingestion)",
-    "The CRM ingests results incrementally: users see companies as soon as they are found, not after the whole task ends.",
-    "As soon as ONE company is verified WITH a qualifying contact, IMMEDIATELY print a single line in exactly this format (no code fences, one line per company):",
-    '@@FOUND@@ {"company": "...", "website": "https://...", "country": "...", "business": "...", "description": "...", "sourceUrl": "...", "confidence": 0, "contacts": [{"name": "...", "title": "...", "email": "...", "role": "purchasing", "sourceUrl": "https://...", "evidence": "..."}]}',
-    "Each @@FOUND@@ line must be valid JSON on a single line. Print it the moment the company is verified; do not batch them until the end.",
-    "At the end, STILL return the final JSON object (shape below) summarizing all companies — it is the authoritative record.",
+    "The CRM ingests results incrementally: users see companies and people as soon as they are found, not after the whole task ends.",
+    "As soon as a company is verified with its first confirmed person, print a single line in exactly this format (no code fences):",
+    '@@FOUND@@ {"company": "...", "website": "https://...", "country": "...", "business": "...", "description": "...", "sourceUrl": "...", "confidence": 0, "contacts": [{"name": "...", "title": "...", "department": "...", "roles": ["purchasing"], "buyingRoles": ["purchaser"], "email": "...", "phone": "", "sourceUrl": "https://...", "evidence": "..."}]}',
+    "Then KEEP researching the same company's other functions. Each time you confirm more people, print another @@FOUND@@ line for the same company containing the new people — the CRM merges them into the same company.",
+    "Move to the next company only after you have checked all functions above or reached the per-company ceiling.",
+    "Each @@FOUND@@ line must be valid JSON on a single line.",
+    "At the end, STILL return the final JSON object (shape above) with every company and ALL its contacts — it is the authoritative record.",
     "",
     "## DATA (acquisition goal — from the CRM user)",
     JSON.stringify({
@@ -298,7 +320,8 @@ export function buildAcquisitionCliPrompt(input: {
       industry: input.industry || "",
       customerType: input.customerType || "",
       excludeKeywords: input.excludeKeywords || "",
-      requestedCount: input.limit
+      requestedCount: input.limit,
+      contactsPerCompanyCeiling: contactLimit
     })
   ].join("\n");
 }
@@ -374,6 +397,30 @@ export interface EngineAcquisitionContact {
   /** CRM 收录且业务相关；不等于拥有采购决策权 */
   qualified: boolean;
   score?: EngineAcquisitionContactScore;
+  /** 全部职能角色（首位 = role），一个人可以同时属于多个职能 */
+  roles: EngineAcquisitionContactRole[];
+  /** 采购中心角色（职位原文推导，可多选） */
+  buyingRoles: EngineAcquisitionBuyingRole[];
+  /** 模型声明的采购中心角色：未经职位原文印证，仅供参考 */
+  declaredBuyingRoles: EngineAcquisitionBuyingRole[];
+  /** 部门（页面原文优先，否则按职能推导） */
+  department: string;
+  /** 此人的首选公开电话（直线优先），必须是来源页面上看到的 */
+  phone: string;
+  /** 此人的全部公开电话：直线在前；总机分机写成「号码 x分机」 */
+  phones: string[];
+  /** 逐字证据是否同时出现姓名与该邮箱 */
+  evidenceEmail: boolean;
+  /** 逐字证据里出现过的电话 */
+  evidencePhones: string[];
+  /** 具备验证前提：职位原文 + 联系人自己的来源页 + 来源可信 */
+  verifiable: boolean;
+  /** 来源页面上的逐字证据 */
+  evidence: string;
+  /** 发现 → 验证 → 推荐 */
+  stage: EngineAcquisitionContactStage;
+  /** 公司内按业务相关性的排序位次（1 起） */
+  rank: number;
 }
 
 export interface EngineAcquisitionCompany {
@@ -386,8 +433,8 @@ export interface EngineAcquisitionCompany {
   confidence: number | null;
   contacts: EngineAcquisitionContact[];
   /**
-   * 准入判定：至少一位「有真实姓名 + 可核实邮箱」的决策人或采购。
-   * false 的公司不写进候选池（用户要求：CLI 获客只要决策人/采购人邮箱）。
+   * 准入判定：至少一位可保存的真实具名联系人（姓名 +（邮箱/电话/职位原文）之一）。
+   * 全岗位多联系人口径（2026-11-28）：不再只收决策人/采购人邮箱。
    */
   qualified: boolean;
 }
@@ -421,16 +468,240 @@ const ACQUISITION_CONTACT_EVIDENCE_KEYS = ["evidence", "evidenceText", "evidence
  * 刻意不收裸 `director`：Sales Director / Marketing Director 是对外销售侧，不是买方决策人；
  * 只认 Managing Director（英国/东南亚语境里就是总经理）。
  */
-const DECISION_TITLE_PATTERN = /(owner|founder|co-?founder|\bceo\b|chief executive|managing director|general manager|president|proprietor|chairman|chairwoman|\bpartner\b|董事长|总经理|总裁|老板|创始人|法人代表|代表取締役|社長|대표이사|directeur général|gérant|président|geschäftsführer|inhaber|gerente general|director general|propietario|diretor geral|amministratore delegato|direttore generale|genel müdür|prezes|dyrektor generalny|генеральный директор|tổng giám đốc|giám đốc|direktur utama|ผู้จัดการทั่วไป|المدير العام)/iu;
+const DECISION_TITLE_PATTERN = /(owner|founder|co-?founder|\bceo\b|chief executive|managing director|managing member|managing partner|general manager|(?<!vice[\s-])(?<!vice )president|proprietor|chairman|chairwoman|\bpartner\b|董事长|总经理|总裁|老板|创始人|法人代表|代表取締役|社長|대표이사|directeur général|gérant|président|geschäftsführer|inhaber|gerente general|director general|propietario|diretor geral|amministratore delegato|direttore generale|genel müdür|prezes|dyrektor generalny|генеральный директор|tổng giám đốc|giám đốc|direktur utama|ผู้จัดการทั่วไป|المدير العام)/iu;
 const PURCHASING_TITLE_PATTERN = /(purchas|procurement|sourcing|supply chain|\bbuyer\b|buying (?:manager|director|lead|head)|import manager|采购|buyer|einkauf|einkäufer|acheteur|acheteuse|responsable achats|jefe de compras|comprador|compras|acquisti|responsabile acquisti|satın alma|zakupy|закупк|mua hàng|thu mua|จัดซื้อ|pembelian|purchasing|المشتريات|구매)/iu;
 
 // 其余六类角色：仅按职位原文归类，不凭邮箱命名或姓名推测。
 // 供应链先于采购判定：Supply Chain Manager 归 supply_chain，Purchasing Manager 归 purchasing。
-const SUPPLY_CHAIN_TITLE_PATTERN = /(supply chain|logistics|import manager|warehouse|distribution manager|供应链|物流|采购物流|lieferkette|logistique|logística)/iu;
+const SUPPLY_CHAIN_TITLE_PATTERN = /(supply chain|logistics|import manager|warehouse|distribution manager|freight|inventory|供应链|物流|采购物流|lieferkette|logistique|logística)/iu;
 const TECHNICAL_TITLE_PATTERN = /(engineer|technical|technician|r\s*&\s*d|quality|inspector|\bqa\b|\bqc\b|工程师|技术|质检|研发|工艺)/iu;
 const PRODUCTION_TITLE_PATTERN = /(production|manufactur|plant manager|factory manager|workshop|生产|制造|工厂|车间|厂长)/iu;
-const OPERATIONS_TITLE_PATTERN = /(operations|operation manager|business operations|运营|营运)/iu;
-const COMMERCIAL_TITLE_PATTERN = /(sales|marketing|business development|account manager|commercial|商务|销售|市场)/iu;
+const OPERATIONS_TITLE_PATTERN = /(operations|operation manager|business operations|facilit|shipping|receiving|dispatch|运营|营运)/iu;
+const COMMERCIAL_TITLE_PATTERN = /(sales|marketing|business development|account manager|account executive|key account|client advisor|wholesale|commercial|商务|销售|市场)/iu;
+
+// ---------------------------------------------------------------------------
+// 全岗位多联系人（2026-11-28 用户最高优先级要求）
+// 一家公司要尽量找全所有有业务价值的真实联系人，而不是挑一个「最佳决策人」：
+// - 一个人可以同时属于多个职能（roles）与多个采购角色（buyingRoles）；
+// - 联系人分三个阶段：发现（discovered）→ 验证（verified）→ 推荐（recommended）；
+// - 每家公司的联系人上限可配置，超出时按业务相关性排序截断，绝不固定只留一人。
+// 扩大的是覆盖面，不是降低真实性：角色只从职位原文推导，阶段升级必须有逐字证据。
+// ---------------------------------------------------------------------------
+
+/** 采购中心角色（买方视角），可多选；全部从职位原文推导，模型声明另存为未验证 */
+export type EngineAcquisitionBuyingRole =
+  | "decision_maker"
+  | "purchaser"
+  | "influencer"
+  | "technical_evaluator"
+  | "end_user";
+
+export const ACQUISITION_BUYING_ROLES: EngineAcquisitionBuyingRole[] = [
+  "decision_maker", "purchaser", "influencer", "technical_evaluator", "end_user"
+];
+
+/** 联系人阶段：发现（有姓名+职位/渠道）→ 验证（渠道有逐字证据）→ 推荐（已验证且业务相关） */
+export type EngineAcquisitionContactStage = "discovered" | "verified" | "recommended";
+
+export const ACQUISITION_CONTACT_LIMIT_DEFAULT = 25;
+export const ACQUISITION_CONTACT_LIMIT_MAX = 50;
+/** 推荐阶段的综合分门槛：已验证 + 角色已识别 + 综合分达标，达标者全部推荐，不限一人 */
+export const ACQUISITION_RECOMMEND_MIN_SCORE = 30;
+
+/**
+ * 每家公司的联系人上限：请求参数优先，其次环境变量 ACQUISITION_CONTACT_LIMIT，默认 25，最多 50。
+ * 上限只用于「超出时按相关性截断」，不是目标人数。
+ */
+export function acquisitionContactLimit(value?: unknown) {
+  const pick = (raw: unknown) => {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 0;
+  };
+  const resolved = pick(value) || pick(process.env.ACQUISITION_CONTACT_LIMIT) || ACQUISITION_CONTACT_LIMIT_DEFAULT;
+  return Math.min(ACQUISITION_CONTACT_LIMIT_MAX, resolved);
+}
+
+const ROLE_PRIORITY: EngineAcquisitionContactRole[] = [
+  "decision_maker", "purchasing", "supply_chain", "technical", "production", "operations", "commercial", "other"
+];
+
+/**
+ * 职能角色（可多选）：按职位原文匹配全部命中的职能。
+ * 首位仍是旧版单角色判定结果（acquisitionContactRole），保证旧徽章/旧筛选口径不变。
+ * 「Supply Chain Manager」不会因为采购词表里含 supply chain 而被重复记为采购。
+ */
+export function acquisitionContactRoles(title: string): EngineAcquisitionContactRole[] {
+  const probe = String(title || "").trim();
+  if (!probe) return ["other"];
+  const primary = acquisitionContactRole(probe);
+  const withoutSupplyChain = probe.replace(new RegExp(SUPPLY_CHAIN_TITLE_PATTERN.source, "giu"), " ");
+  const matched = new Set<EngineAcquisitionContactRole>();
+  if (DECISION_TITLE_PATTERN.test(probe)) matched.add("decision_maker");
+  if (PURCHASING_TITLE_PATTERN.test(withoutSupplyChain)) matched.add("purchasing");
+  if (SUPPLY_CHAIN_TITLE_PATTERN.test(probe)) matched.add("supply_chain");
+  if (TECHNICAL_TITLE_PATTERN.test(probe)) matched.add("technical");
+  if (PRODUCTION_TITLE_PATTERN.test(probe)) matched.add("production");
+  if (OPERATIONS_TITLE_PATTERN.test(probe)) matched.add("operations");
+  if (COMMERCIAL_TITLE_PATTERN.test(probe)) matched.add("commercial");
+  matched.delete(primary);
+  const rest = ROLE_PRIORITY.filter((role) => role !== "other" && matched.has(role));
+  return [primary, ...rest].filter((role, index, list) => role !== "other" || list.length === 1);
+}
+
+/** 部门负责人级别（总监/VP/首席/Head of）：本部门内可视为决策人；销售侧除外（卖方岗位不是买方决策人） */
+const DEPARTMENT_HEAD_PATTERN = /\b(chief|c[a-z]o|vp|vice[\s-]president|svp|evp|head of|head|director|executive director)\b|总监|副总|部长/iu;
+
+/**
+ * 采购中心角色（可多选），全部由职位原文推导：
+ * - decision_maker：公司级决策头衔，或采购/供应链/技术/生产/运营部门负责人
+ * - purchaser：采购或供应链岗位
+ * - technical_evaluator：技术、质量、工程、生产岗位（评估供应商与样品）
+ * - influencer：有职级（经理及以上）的业务相关岗位
+ * - end_user：生产、运营岗位（产品的实际使用方）
+ */
+export function acquisitionBuyingRoles(
+  title: string,
+  roles: EngineAcquisitionContactRole[]
+): EngineAcquisitionBuyingRole[] {
+  const probe = String(title || "").trim();
+  if (!probe) return [];
+  const has = (role: EngineAcquisitionContactRole) => roles.includes(role);
+  const result = new Set<EngineAcquisitionBuyingRole>();
+  const buyingSideDepartment = has("purchasing") || has("supply_chain") || has("technical")
+    || has("production") || has("operations");
+  if (has("decision_maker") || (buyingSideDepartment && DEPARTMENT_HEAD_PATTERN.test(probe))) result.add("decision_maker");
+  // 采购执行人：采购岗，或供应链里真正管采购/进口/库存补货的人；仓库、物流执行岗不是买手
+  if (has("purchasing") || (has("supply_chain") && /(supply chain|import|inventory|sourcing|供应链)/iu.test(probe))) {
+    result.add("purchaser");
+  }
+  if (has("technical") || has("production")) result.add("technical_evaluator");
+  if (has("production") || has("operations") || (has("supply_chain") && !result.has("purchaser"))) result.add("end_user");
+  const relevant = roles.some((role) => role !== "other");
+  if (relevant && ACQUISITION_SENIORITY.test(probe) && !(has("decision_maker") && roles.length === 1)) {
+    result.add("influencer");
+  }
+  return ACQUISITION_BUYING_ROLES.filter((role) => result.has(role));
+}
+
+const DEPARTMENT_LABELS: Record<EngineAcquisitionContactRole, string> = {
+  decision_maker: "管理层",
+  purchasing: "采购",
+  supply_chain: "供应链",
+  technical: "技术",
+  production: "生产",
+  operations: "运营",
+  commercial: "销售与市场",
+  other: "其他"
+};
+
+/** 部门：页面写明的部门原文优先；否则按首个职能角色给中文部门标签 */
+export function acquisitionDepartment(declared: string, roles: EngineAcquisitionContactRole[]) {
+  const text = String(declared || "").trim();
+  if (text) return text.slice(0, 80);
+  return DEPARTMENT_LABELS[roles[0] || "other"];
+}
+
+const ACQUISITION_CONTACT_PHONE_KEYS = ["phone", "tel", "telephone", "directPhone", "direct_phone", "mobile", "电话", "手机", "直线"];
+const ACQUISITION_CONTACT_DEPARTMENT_KEYS = ["department", "dept", "division", "部门"];
+const ACQUISITION_CONTACT_BUYING_ROLE_KEYS = ["buyingRoles", "buying_roles", "buyerRoles", "buyingCenterRoles", "采购角色"];
+
+/**
+ * 单个电话规范化：保留前导 + 与数字，7-15 位数字才算有效；不推测国家码。
+ * 分机号单独保留为「号码 x分机」——绝不能把分机拼进号码（2026-11-28 实测：
+ * 「248-545-8862 x368」曾被拼成 2485458862368，成了一个根本打不通的号码）。
+ */
+export function normalizeAcquisitionContactPhone(value: string) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const extMatch = raw.match(/(?:\bx|\bext\.?|\bextension)\s*[:.]?\s*(\d{1,6})\b/iu);
+  const base = extMatch ? raw.replace(extMatch[0], " ") : raw;
+  const digits = base.replace(/\D/gu, "");
+  if (digits.length < 7 || digits.length > 15) return "";
+  const number = base.trim().replace(/^[^+\d]+/u, "").startsWith("+") ? `+${digits}` : digits;
+  return extMatch ? `${number} x${extMatch[1]}` : number;
+}
+
+/**
+ * 一个字段里常写多个号码：「Main: 248-545-8862 x315; Direct: 248-251-0577」。
+ * 按分隔符与标签拆开逐个规范化，直线/手机排在前面，总机分机在后。
+ */
+export function parseAcquisitionContactPhones(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value.map((item) => String(item || "")).join(";") : String(value || "");
+  if (!raw.trim()) return [];
+  const pieces = raw
+    .split(/[;,|\n]|\s\/\s|(?=\b(?:main|direct|mobile|cell|tel|phone|office|fax)\s*:)/iu)
+    .map((piece) => piece.trim())
+    .filter(Boolean);
+  const parsed = pieces.flatMap((piece) => {
+    if (/^fax\s*:/iu.test(piece)) return [];
+    const number = normalizeAcquisitionContactPhone(piece.replace(/^[a-z ]+:\s*/iu, ""));
+    if (!number) return [];
+    const direct = /^(direct|mobile|cell)\s*:/iu.test(piece) || !number.includes(" x");
+    return [{ number, direct }];
+  });
+  const ordered = [...parsed.filter((item) => item.direct), ...parsed.filter((item) => !item.direct)];
+  return [...new Set(ordered.map((item) => item.number))];
+}
+
+/** 号码主体（去掉分机） */
+function phoneBase(phone: string) {
+  return phone.split(" x")[0] || "";
+}
+
+/** 逐字证据里是否出现此人姓氏 */
+function acquisitionEvidenceNamesPerson(evidence: string, name: string) {
+  const text = String(evidence || "").toLowerCase();
+  const surname = name.toLowerCase().split(/\s+/u).filter((part) => part.length >= 2).at(-1) || "";
+  return Boolean(text && surname && text.includes(surname));
+}
+
+/** 逐字证据里出现过的电话（按号码主体后 7 位核对；有分机时分机也要出现） */
+function acquisitionEvidencePhones(evidence: string, phones: string[]) {
+  const digits = String(evidence || "").replace(/\D/gu, "");
+  return phones.filter((phone) => {
+    const baseDigits = phoneBase(phone).replace(/\D/gu, "");
+    if (!digits.includes(baseDigits.slice(-7))) return false;
+    const ext = phone.split(" x")[1];
+    return !ext || digits.includes(ext);
+  });
+}
+
+/**
+ * 公司级阶段判定（发现 → 验证 → 推荐）。
+ * 总机规则：同一公司 2 人以上共用、且不带分机的号码是公司总机，不算个人联系方式，
+ * 不能把人升到「验证」——否则整页员工都会因为页脚总机被标成已验证（2026-11-28 实测）。
+ */
+export function applyAcquisitionContactStages(contacts: EngineAcquisitionContact[]) {
+  const holders = new Map<string, Set<string>>();
+  for (const contact of contacts) {
+    for (const phone of contact.phones) {
+      if (phone.includes(" x")) continue;
+      const set = holders.get(phone) || new Set<string>();
+      set.add(contact.name.trim().toLowerCase());
+      holders.set(phone, set);
+    }
+  }
+  const switchboards = new Set([...holders].filter(([, names]) => names.size >= 2).map(([phone]) => phone));
+  return contacts.map((contact) => {
+    const personalPhones = contact.evidencePhones.filter((phone) => phone.includes(" x") || !switchboards.has(phone));
+    const sharedOnly = contact.phones.length > 0 && contact.phones.every((phone) => !phone.includes(" x") && switchboards.has(phone));
+    const verified = contact.verifiable && (contact.evidenceEmail || personalPhones.length > 0);
+    const recommended = verified && contact.identified
+      && (contact.score?.total || 0) >= ACQUISITION_RECOMMEND_MIN_SCORE;
+    const stage: EngineAcquisitionContactStage = recommended ? "recommended" : verified ? "verified" : "discovered";
+    if (sharedOnly && contact.score && !contact.score.reasons.includes("PHONE_SHARED_SWITCHBOARD")) {
+      contact.score.reasons.push("PHONE_SHARED_SWITCHBOARD");
+    }
+    return { ...contact, stage };
+  });
+}
+
+function readDeclaredBuyingRoles(record: Record<string, unknown>): EngineAcquisitionBuyingRole[] {
+  const raw = pickRaw(record, ACQUISITION_CONTACT_BUYING_ROLE_KEYS);
+  const values = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,，/|]/u) : [];
+  const normalized = values.map((item) => String(item || "").trim().toLowerCase().replace(/[\s-]+/gu, "_"));
+  return ACQUISITION_BUYING_ROLES.filter((role) => normalized.includes(role));
+}
 
 /**
  * 通用/职能邮箱：这些是「部门信箱」，不是某个人，也不代表买方角色。
@@ -558,6 +829,8 @@ export interface AcquisitionContactScoreInput {
   /** 来源 URL 来自公司级记录回退；仅影响来源可信度，不代表联系人身份已验证 */
   sourceFromCompany?: boolean;
   evidenceText?: string;
+  /** 全部职能角色；缺省时只按 role 评分（兼容旧调用） */
+  roles?: EngineAcquisitionContactRole[];
 }
 
 const ACQUISITION_SENIORITY = /\b(chief|ceo|cto|coo|cfo|president|owner|founder|managing director|general manager|director|head|vp|vice president|manager|mgr|supervisor|lead)\b|董事长|总经理|总裁|总监|厂长|经理|主管|负责人/iu;
@@ -591,7 +864,9 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
     commercial: 55,
     other: 0
   };
-  const jobBase = roleRelevance[input.role];
+  const roles = input.roles?.length ? input.roles : [input.role];
+  // 多职能的人按最相关的那个职能计岗位相关性（不叠加，避免职位写得长就分高）
+  const jobBase = Math.max(...roles.map((role) => roleRelevance[role]));
   const jobScore = input.roleFromTitle ? jobBase : Math.round(jobBase * 0.5);
   const jobRelevance = acquisitionDim(
     jobScore,
@@ -620,7 +895,7 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
     );
   }
 
-  const purchasingRole = input.role === "purchasing" || input.role === "supply_chain";
+  const purchasingRole = roles.includes("purchasing") || roles.includes("supply_chain");
   let purchasingAuthority: AcquisitionScoreDimension;
   if (purchasingRole && hasDuty) {
     let score = 60;
@@ -639,7 +914,7 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
       "PURCHASING_AUTHORITY_UNVERIFIED_NO_DUTY",
       "仅确认采购岗位归属，未观察到采购审批/决策职责证据"
     );
-  } else if (input.role === "decision_maker") {
+  } else if (roles.includes("decision_maker")) {
     purchasingAuthority = acquisitionDim(
       0, false, false,
       `role=decision_maker；title=${title || "无"}`,
@@ -654,7 +929,7 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
   }
 
   function influenceFor(role: EngineAcquisitionContactRole, label: "TECHNICAL" | "PRODUCTION") {
-    if (input.role !== role || !hasDuty) {
+    if (!roles.includes(role) || !hasDuty) {
       return acquisitionDim(0, false, false, `role=${input.role}；无${label === "TECHNICAL" ? "技术" : "生产"}职责证据`, `${label}_INFLUENCE_NO_EVIDENCE`, "未观察到该领域职责证据");
     }
     let score = 60;
@@ -774,10 +1049,18 @@ export function scoreAcquisitionContact(input: AcquisitionContactScoreInput): En
 function isPlaceholderContactName(name: string) {
   const value = name.trim();
   if (!value || value.length < 2) return true;
-  return /^(待维护|待补充|待核实|未知|不详|n\/?a|none|unknown|—+|-+)$/iu.test(value);
+  if (/^(待维护|待补充|待核实|未知|不详|n\/?a|none|unknown|—+|-+)$/iu.test(value)) return true;
+  // 信箱/部门标签不是人（Info Desk、Sales Team、Customer Service、采购部）：
+  // 放开「无邮箱也收」之后，这类伪联系人必须在姓名层面挡掉，覆盖面扩大不降低真实性
+  return /\b(desk|team|department|dept|inbox|helpdesk|reception|customer service|customer support|support center|sales office|head office|enquiries|inquiries)\b|^(info|sales|support|contact|office|admin|purchasing|procurement|marketing)$|部$|中心$|客服/iu.test(value);
 }
 
-/** 单条联系人规范化：必须有姓名 + 合格邮箱；职位决定角色（无职位时才看模型声明） */
+/**
+ * 单条联系人规范化。
+ * 收录条件：真实姓名 +（邮箱 / 电话 / 职位原文）之一。只有职位、没有联系方式的人也收，
+ * 阶段记为「发现」——全岗位采集要的是覆盖面；但部门信箱、猜测邮箱一律不算此人的联系方式。
+ * 角色只从职位原文推导；无职位时才看模型声明，并按未验证处理。
+ */
 function normalizeAcquisitionContact(
   record: Record<string, unknown>,
   company: { website?: string; sourceUrl?: string } = {}
@@ -786,12 +1069,16 @@ function normalizeAcquisitionContact(
   if (isPlaceholderContactName(name)) return null;
   const rawEmail = readText(record, ACQUISITION_CONTACT_EMAIL_KEYS, 200);
   const email = normalizeAcquisitionContactEmail(rawEmail);
+  const phones = parseAcquisitionContactPhones(pickRaw(record, ACQUISITION_CONTACT_PHONE_KEYS));
+  const phone = phones[0] || "";
   const title = readText(record, ACQUISITION_CONTACT_TITLE_KEYS, 120);
-  // 原始提供了邮箱但无效/为部门信箱 → 拒绝；真正未提供邮箱且无职位 → 也拒绝
-  if (!email && (Boolean(rawEmail.trim()) || !title)) return null;
-  const role = title
-    ? acquisitionContactRole(title)
-    : contactRoleFromDeclaration(readText(record, ACQUISITION_CONTACT_DECLARED_ROLE_KEYS, 40));
+  // 提供了邮箱但无效/是部门信箱：丢掉该邮箱；此人若既无职位也无电话，则没有可保存的信息
+  const genericEmailDropped = Boolean(rawEmail.trim()) && !email;
+  if (!email && !phone && !title) return null;
+  const roles = title
+    ? acquisitionContactRoles(title)
+    : [contactRoleFromDeclaration(readText(record, ACQUISITION_CONTACT_DECLARED_ROLE_KEYS, 40))];
+  const role = roles[0] || "other";
   const rawSourceUrl = readText(record, ACQUISITION_CONTACT_SOURCE_KEYS, 500);
   const contactSourceUrl = /^https?:\/\//iu.test(rawSourceUrl) ? rawSourceUrl : "";
   const rawCompanySourceUrl = String(company.sourceUrl || "");
@@ -802,29 +1089,71 @@ function normalizeAcquisitionContact(
   const evidenceText = readText(record, ACQUISITION_CONTACT_EVIDENCE_KEYS, 1000);
   const roleFromTitle = Boolean(title);
   const score = scoreAcquisitionContact({
-    role, roleFromTitle, title, email, sourceUrl,
+    role, roles, roleFromTitle, title, email, sourceUrl,
     companyWebsite: company.website || "",
     sourceFromCompany,
     evidenceText
   });
+  if (genericEmailDropped) score.reasons.push("CONTACT_GENERIC_EMAIL_DROPPED");
   const identified = role !== "other";
-  // 有姓名 + （邮箱或职位）即具备保存价值；saved 由落库条件决定，不恒为 true
-  const saved = Boolean(name && (email || title));
+  const saved = Boolean(name && (email || phone || title));
   // qualified 是业务开发资格：还需角色来自职位原文、来源可信，且有可触达邮箱
   const qualified = identified && roleFromTitle && saved
     && Boolean(email)
     && score.dimensions.sourceCredibility.score >= 35;
-  return {
+  // 验证前提：职位原文 + 联系人自己的来源页 + 来源可信；再看逐字证据是否同时出现姓名与联系方式。
+  // 最终阶段在公司级判定（applyAcquisitionContactStages），因为总机要看同公司多少人共用。
+  const namedInEvidence = acquisitionEvidenceNamesPerson(evidenceText, name);
+  const evidenceEmail = Boolean(email) && namedInEvidence && evidenceText.toLowerCase().includes(email);
+  const evidencePhones = namedInEvidence ? acquisitionEvidencePhones(evidenceText, phones) : [];
+  const verifiable = roleFromTitle && !sourceFromCompany && score.dimensions.sourceCredibility.score >= 35;
+  const draft: EngineAcquisitionContact = {
     name, title, email, role, sourceUrl,
-    roleFromTitle, identified, saved, qualified, score
+    roleFromTitle, identified, saved, qualified, score,
+    roles,
+    buyingRoles: roleFromTitle ? acquisitionBuyingRoles(title, roles) : [],
+    declaredBuyingRoles: readDeclaredBuyingRoles(record),
+    department: acquisitionDepartment(readText(record, ACQUISITION_CONTACT_DEPARTMENT_KEYS, 80), roles),
+    phone,
+    phones,
+    evidence: evidenceText,
+    evidenceEmail,
+    evidencePhones,
+    verifiable,
+    stage: "discovered",
+    rank: 0
   };
+  return applyAcquisitionContactStages([draft])[0]!;
+}
+
+const ACQUISITION_STAGE_WEIGHT: Record<EngineAcquisitionContactStage, number> = {
+  recommended: 0, verified: 1, discovered: 2
+};
+
+/**
+ * 公司内联系人排序 + 上限截断：业务相关性（综合分）优先，其次阶段、职能、姓名。
+ * 截断只发生在超过上限时；同部门多人全部保留，不按部门挑代表。
+ */
+export function rankAcquisitionContacts(
+  contacts: EngineAcquisitionContact[],
+  limit = acquisitionContactLimit()
+) {
+  const weight = (role: EngineAcquisitionContactRole) => ROLE_PRIORITY.indexOf(role);
+  return applyAcquisitionContactStages(contacts)
+    .sort((left, right) =>
+      (right.score?.total || 0) - (left.score?.total || 0)
+      || ACQUISITION_STAGE_WEIGHT[left.stage] - ACQUISITION_STAGE_WEIGHT[right.stage]
+      || weight(left.role) - weight(right.role)
+      || left.name.localeCompare(right.name))
+    .slice(0, Math.max(1, limit))
+    .map((contact, index) => ({ ...contact, rank: index + 1 }));
 }
 
 /**
  * 联系人解析：优先结构化 contacts 数组；模型只给扁平字段时兜底拼一条。
- * 按邮箱去重，按综合分降序 → 角色优先级 → 姓名排序，最多保留 12 位。
+ * 去重后按业务相关性排序，超过每家公司上限才截断。
  */
-function readAcquisitionContacts(record: Record<string, unknown>): EngineAcquisitionContact[] {
+function readAcquisitionContacts(record: Record<string, unknown>, limit: number): EngineAcquisitionContact[] {
   const companyContext = {
     website: readText(record, ACQUISITION_WEBSITE_KEYS, 500),
     sourceUrl: readText(record, ACQUISITION_SOURCE_KEYS, 500)
@@ -837,6 +1166,7 @@ function readAcquisitionContacts(record: Record<string, unknown>): EngineAcquisi
       name: pickRaw(record, ["contactName", "contact_name", "contact", "联系人", "姓名"]),
       title: pickRaw(record, ["contactTitle", "contact_title", "title", "职位", "职务"]),
       email: pickRaw(record, ["contactEmail", "contact_email", "email", "邮箱"]),
+      phone: pickRaw(record, ["contactPhone", "contact_phone"]),
       role: pickRaw(record, ["contactRole", "contact_role", "role"]),
       sourceUrl: pickRaw(record, ["contactSourceUrl", "contact_source_url", "sourceUrl"])
     }, companyContext);
@@ -850,16 +1180,7 @@ function readAcquisitionContacts(record: Record<string, unknown>): EngineAcquisi
     seen.add(key);
     return true;
   });
-  const weight: Record<EngineAcquisitionContactRole, number> = {
-    decision_maker: 0, purchasing: 1, supply_chain: 2,
-    technical: 3, production: 4, operations: 5, commercial: 6, other: 7
-  };
-  return unique
-    .sort((left, right) =>
-      (right.score?.total || 0) - (left.score?.total || 0)
-      || weight[left.role] - weight[right.role]
-      || left.name.localeCompare(right.name))
-    .slice(0, 12);
+  return rankAcquisitionContacts(unique, limit);
 }
 
 /** 裸域名（example.com、www.example.com/path）补上协议，否则前端渲染不出可点链接 */
@@ -869,7 +1190,11 @@ function normalizeWebsite(value: string) {
   return /^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/u.test(value) ? `https://${value}` : "";
 }
 
-export function normalizeAcquisitionCompanies(parsed: Record<string, unknown> | null | undefined): EngineAcquisitionCompany[] {
+export function normalizeAcquisitionCompanies(
+  parsed: Record<string, unknown> | null | undefined,
+  options: { contactLimit?: number } = {}
+): EngineAcquisitionCompany[] {
+  const contactLimit = acquisitionContactLimit(options.contactLimit);
   const root = unwrapEnginePayload(parsed, ["companies", "company", "results", "items"]);
   const raw = toArray(pickRaw(root, ["companies", "results", "items", "data", "公司", "企业"]));
   return raw.flatMap((item) => {
@@ -878,7 +1203,7 @@ export function normalizeAcquisitionCompanies(parsed: Record<string, unknown> | 
     const company = readText(record, ACQUISITION_COMPANY_KEYS, 200);
     if (!company) return [];
     const sourceUrl = readText(record, ACQUISITION_SOURCE_KEYS, 500);
-    const contacts = readAcquisitionContacts(record);
+    const contacts = readAcquisitionContacts(record, contactLimit);
     return [{
       company,
       website: normalizeWebsite(readText(record, ACQUISITION_WEBSITE_KEYS, 500)),
@@ -935,16 +1260,23 @@ export function acquisitionExtractedContacts(
       name: contact.name,
       title: contact.title,
       emails: contact.email ? [contact.email] : [],
-      phones: [],
+      phones: contact.phones,
       whatsapp: [],
       source: "cli_acquisition",
       sourceLabel: "本机 CLI 获客",
       confidence: score?.total ?? record.confidence ?? undefined,
-      verificationStatus: (!contact.email
-        ? "unverified"
-        : score && score.dimensions.sourceCredibility.score >= 35
-          ? "source_confirmed" : "syntax_valid") as "unverified" | "source_confirmed" | "syntax_valid",
+      // 阶段决定验证状态：只有逐字证据支撑的（验证/推荐）才算来源确认
+      verificationStatus: (contact.stage !== "discovered"
+        ? "source_confirmed"
+        : contact.email || contact.phone ? "syntax_valid" : "unverified") as "unverified" | "source_confirmed" | "syntax_valid",
       observedAt,
+      department: contact.department,
+      roles: contact.roles,
+      buyingRoles: contact.buyingRoles,
+      declaredBuyingRoles: contact.declaredBuyingRoles.length ? contact.declaredBuyingRoles : undefined,
+      stage: contact.stage,
+      rank: contact.rank,
+      evidenceQuote: contact.evidence || undefined,
       // 首位仍是角色码，前端旧徽章逻辑不变；其后是三态与逐维原因码
       reasonCodes: [
         contact.role,
@@ -952,6 +1284,8 @@ export function acquisitionExtractedContacts(
         contact.saved ? "CONTACT_SAVED" : "CONTACT_NOT_SAVED",
         contact.qualified ? "CONTACT_QUALIFIED" : "CONTACT_NOT_QUALIFIED",
         ...(contact.email ? [] : ["CONTACT_NO_EMAIL"]),
+        `CONTACT_STAGE_${contact.stage.toUpperCase()}`,
+        ...(contact.roles.length > 1 ? ["CONTACT_MULTI_ROLE"] : []),
         ...(score?.reasons || [])
       ],
       evidenceExcerpt: score ? `评分依据：${score.summary}` : undefined,
@@ -963,7 +1297,9 @@ export function acquisitionExtractedContacts(
 
 /** 候选池只有 contact / contactInfo 两个文本字段：放主联系人「姓名 · 职位」+ 邮箱 */
 export function acquisitionPrimaryContact(record: EngineAcquisitionCompany) {
-  const primary = acquisitionQualifiedContacts(record)[0];
+  // 只是候选列表上的摘要文本；完整联系人集合在 extracted_contacts_json，不在这里取舍
+  const primary = record.contacts.find((contact) => contact.stage === "recommended")
+    || acquisitionQualifiedContacts(record)[0];
   if (!primary) return { contact: "待维护", contactInfo: "" };
   return {
     contact: primary.title ? `${primary.name} · ${primary.title}` : primary.name,
@@ -986,6 +1322,7 @@ export function acquisitionFindingContactKey(
   const email = normalizeAcquisitionContactEmail(contact.email);
   if (email) return `email:${email}`;
   const host = acquisitionScoreHost(website);
+  // 电话不单独做键：同公司总机常被多人共用，按电话去重会把不同的人合并掉
   return [
     "person",
     company.trim().toLowerCase(),
@@ -1020,14 +1357,18 @@ function sameAcquisitionCompany(a: EngineAcquisitionCompany, b: EngineAcquisitio
   return true;
 }
 
-export function extractAcquisitionFindings(text: string): EngineAcquisitionCompany[] {
+export function extractAcquisitionFindings(
+  text: string,
+  options: { contactLimit?: number } = {}
+): EngineAcquisitionCompany[] {
+  const contactLimit = acquisitionContactLimit(options.contactLimit);
   const found: EngineAcquisitionCompany[] = [];
   const marker = /@@FOUND@@\s*(\{[^\n]+\})/g;
   let match: RegExpExecArray | null;
   while ((match = marker.exec(String(text || ""))) !== null) {
     try {
       const parsed = JSON.parse(match[1]) as Record<string, unknown>;
-      const [record] = normalizeAcquisitionCompanies({ companies: [parsed] });
+      const [record] = normalizeAcquisitionCompanies({ companies: [parsed] }, { contactLimit });
       if (!record || !record.company) continue;
       const existing = found.find((item) => sameAcquisitionCompany(item, record));
       if (!existing) {
@@ -1046,8 +1387,9 @@ export function extractAcquisitionFindings(text: string): EngineAcquisitionCompa
         contactKeys.add(key);
         merged.push(contact);
       }
-      existing.contacts = merged.slice(0, 12);
-      existing.qualified = existing.contacts.some((contact) => contact.qualified);
+      // 同一公司分多行陆续报出的联系人全部合并，超上限才按相关性截断
+      existing.contacts = rankAcquisitionContacts(merged, contactLimit);
+      existing.qualified = existing.contacts.some((contact) => contact.saved);
       if (!existing.country && record.country) existing.country = record.country;
       if (!existing.website && record.website) existing.website = record.website;
       if (!existing.sourceUrl && record.sourceUrl) existing.sourceUrl = record.sourceUrl;

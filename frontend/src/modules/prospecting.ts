@@ -19,7 +19,7 @@ import {
 } from "./models";
 import { ACQUISITION_ROLE_LABELS } from "./models";
 import { formatTime, loadLeadProviders, renderTodos, requestDashboardRefresh, updateTodoChips } from "./dashboard";
-import { type LeadAiParsed, badge, escapeHtml, leadFinderDisplayText, prospectQualificationLoading, qs, qsa } from "./shared";
+import { type LeadAiParsed, badge, escapeHtml, extractedContactTagsHtml, extractedContactsSummary, leadFinderDisplayText, prospectQualificationLoading, qs, qsa, sortExtractedContacts } from "./shared";
 import {
   leadFinderStreamConnected, leadFinderStreamRunId, leadTaskDetailLogs, leadTaskDetailTime, renderLeadFinderDetail,
   renderProspectScorecard, scheduleWebsiteProbeRefresh
@@ -391,13 +391,16 @@ function prospectBuyerContacts(item: WebsiteOpportunity) {
 
 /** 列表行上的角色徽章：保留旧文案，新增部门角色用通用标签 */
 export function prospectBuyerRoleBadge(item: WebsiteOpportunity) {
+  // 全岗位多联系人：除角色徽章外，人数 > 1 时同时显示联系人总数，避免看起来「一家只有一个人」
+  const people = (item.extractedContacts || []).filter((contact) => contact.kind === "person").length;
+  const countBadge = people > 1 ? ` ${badge(`${people} 位联系人`, "gray")}` : "";
   const contacts = prospectBuyerContacts(item);
-  if (!contacts.length) return "";
-  const codes = new Set(contacts.flatMap((contact) => contact.reasonCodes || []));
-  if (codes.has("decision_maker")) return badge("决策人邮箱", "green");
-  if (codes.has("purchasing")) return badge("采购人邮箱", "blue");
+  if (!contacts.length) return countBadge.trim();
+  const codes = new Set(contacts.flatMap((contact) => [...(contact.reasonCodes || []), ...(contact.roles || [])]));
+  if (codes.has("decision_maker")) return badge("决策人邮箱", "green") + countBadge;
+  if (codes.has("purchasing")) return badge("采购人邮箱", "blue") + countBadge;
   const other = [...codes].find((code) => code in ACQUISITION_ROLE_LABELS && code !== "other");
-  return other ? badge(`${ACQUISITION_ROLE_LABELS[other]}联系人`, "gray") : "";
+  return (other ? badge(`${ACQUISITION_ROLE_LABELS[other]}联系人`, "gray") : "") + countBadge;
 }
 
 export function prospectFilteredRows() {
@@ -1642,7 +1645,8 @@ export function renderWebsiteProbePanel(
 }
 
 export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
-  const contacts = item.extractedContacts || [];
+  const contacts = sortExtractedContacts(item.extractedContacts || []);
+  const contactSummary = extractedContactsSummary(contacts);
   const attempt = latestContactEnrichment(item);
   const running = attempt?.status === "queued" || attempt?.status === "running";
   const attemptStartedAt = new Date(attempt?.startedAt || attempt?.createdAt || 0).getTime();
@@ -1742,7 +1746,8 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
         ${item.ownerId === state.user?.id ? `<button class="btn prospect-contact-enrichment-button" type="button" id="prospectContactEnrichmentButton" ${running && !recoverable ? "disabled" : ""}>${running && !recoverable ? "查询中" : "深入查询"}</button>` : ""}
         <span>No qualification review is required first; AI organizes public contact details from the reviewed pages and does not guess channels.</span>
       </div>
-      ${contacts.length ? `<details class="prospect-contact-evidence"><summary>View ${contacts.length} source record(s)</summary>
+      ${contactSummary.people ? `<div class="prospect-contact-coverage"><b>联系人覆盖</b><span>${escapeHtml(contactSummary.text)}</span></div>` : ""}
+      ${contacts.length ? `<details class="prospect-contact-evidence" ${contactSummary.people > 1 ? "open" : ""}><summary>查看全部 ${contacts.length} 条联系人记录</summary>
         <div class="prospect-extracted-list">
           ${contacts.map((c) => `
             <div class="prospect-extracted-row ${c.kind === "person" ? "is-person" : "is-company"}">
@@ -1751,7 +1756,9 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
                 <span class="prospect-extracted-kind">${escapeHtml(c.sourceLabel || (c.source === "website_probe" ? "Foreign company website" : c.source))} · ${escapeHtml(verificationLabel(c.verificationStatus || (c.source === "website_probe" ? "source_confirmed" : "unverified")))}</span>
               </div>
               ${c.title ? `<div class="prospect-extracted-title">${escapeHtml(c.title)}</div>` : ""}
+              ${c.kind === "person" ? `<div class="prospect-extracted-channels">${extractedContactTagsHtml(c)}</div>` : ""}
               <div class="prospect-extracted-channels">${channelLine(c)}</div>
+              ${c.evidenceQuote ? `<blockquote class="prospect-contact-evidence-quote">原文：${escapeHtml(c.evidenceQuote)}</blockquote>` : ""}
               ${c.evidenceExcerpt ? `<blockquote class="prospect-contact-evidence-quote">${escapeHtml(c.evidenceExcerpt)}</blockquote>` : ""}
               <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span><span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(c.evidenceUrl)}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
             </div>`).join("")}

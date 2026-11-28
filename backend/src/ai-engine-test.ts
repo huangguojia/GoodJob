@@ -30,8 +30,14 @@ import {
   normalizeEmailPatch,
   normalizeResearchPatch,
   scoreAcquisitionContact,
-  type EngineResearchSkeleton
+  type EngineResearchSkeleton,
+  acquisitionContactRoles,
+  acquisitionBuyingRoles,
+  acquisitionContactLimit,
+  ACQUISITION_CONTACT_LIMIT_MAX,
+  parseAcquisitionContactPhones,
 } from "./ai-engine-prompts.js";
+import { mergeProspectContactEvidence } from "./prospect-contact-enrichment.js";
 import {
   AI_ENGINE_CLI_TIMEOUT_DEFAULT,
   AI_ENGINE_CLI_TIMEOUT_MAX,
@@ -276,9 +282,21 @@ async function main() {
   check(acquisitionPrompt.includes("water treatment") && acquisitionPrompt.includes("Germany"),
     "搜索条件必须进提示词");
   check(acquisitionPrompt.includes('"requestedCount"'), "目标数量必须进提示词");
-  // 用户口径：CLI 获客只要决策人/采购人邮箱（2026-10-31）
-  check(acquisitionPrompt.includes("Contact requirement (hard gate"),
-    "获客提示词必须把「决策人/采购人邮箱」写成硬门槛，否则模型会退回只给公司名");
+  // 用户口径更新（2026-11-28）：全岗位多联系人，不再只找一个最佳决策人
+  check(acquisitionPrompt.includes("ALL relevant people, not one best decision maker")
+    && acquisitionPrompt.includes("Do NOT stop after finding a CEO or President")
+    && acquisitionPrompt.includes("keep MULTIPLE people per function"),
+    "获客提示词必须要求全岗位、同部门多人采集，且找到 CEO 后不得停止");
+  check(acquisitionPrompt.includes("SAME truth standard") && acquisitionPrompt.includes("Never invent people"),
+    "扩大覆盖面的同时必须保留真实性硬约束");
+  check(acquisitionPrompt.includes("Return up to 25 contacts per company")
+    && acquisitionPrompt.includes('"contactsPerCompanyCeiling":25'),
+    "每家公司联系人上限默认 25，且写进提示词与 DATA");
+  check(buildAcquisitionCliPrompt({ goal: "x", productKeywords: "", countries: "", industry: "", customerType: "", excludeKeywords: "", limit: 3, contactLimit: 8 })
+    .includes("Return up to 8 contacts per company"),
+    "联系人上限可按请求配置");
+  check(acquisitionPrompt.includes('"buyingRoles"') && acquisitionPrompt.includes('"department"') && acquisitionPrompt.includes('"phone"'),
+    "提示词 JSON 契约必须带部门、多选采购角色与电话字段");
   check(acquisitionPrompt.includes("Generic inboxes") && acquisitionPrompt.includes("info@"),
     "获客提示词必须点名通用信箱（info@/sales@）不算，否则产出还是部门信箱");
   check(acquisitionPrompt.includes("Never guess an email pattern"),
@@ -321,7 +339,7 @@ async function main() {
   check(byName("Buyer Co").qualified && byName("Buyer Co").contacts[0]?.role === "purchasing",
     "Purchasing Manager 应判为采购人并准入");
   check(!byName("Generic Co").qualified && byName("Generic Co").contacts.length === 0,
-    "info@ 是部门信箱，不是某个人的邮箱，必须挡掉");
+    "「Info Desk」+ info@ 是信箱标签，不是人，必须挡掉");
   check(byName("SalesCo").contacts[0]?.role === "commercial"
     && byName("SalesCo").contacts[0]?.qualified === false
     && byName("SalesCo").qualified === true,
@@ -338,8 +356,9 @@ async function main() {
     "主联系人要落成「姓名 · 职位」+ 邮箱，不能只写姓名让业务员看不出角色");
   const dmExtracted = acquisitionExtractedContacts(byName("DM Co"), "2026-10-31T00:00:00.000Z");
   check(dmExtracted.length === 1 && dmExtracted[0]?.kind === "person"
-    && dmExtracted[0]?.source === "cli_acquisition" && dmExtracted[0]?.verificationStatus === "source_confirmed",
-    "结构化联系人要标成人（person）+ CLI 来源 + 已核对来源，复用候选池既有字段");
+    && dmExtracted[0]?.source === "cli_acquisition" && dmExtracted[0]?.verificationStatus === "syntax_valid"
+    && dmExtracted[0]?.stage === "discovered",
+    "没有逐字证据的联系人只能停在「发现」阶段，不能标成来源已确认");
   check(dmExtracted[0]?.reasonCodes?.[0] === "decision_maker"
     && dmExtracted[0]?.emails?.[0] === "anna.weber@dm.example"
     && dmExtracted[0]?.evidenceUrl === "https://dm.example/team",
@@ -359,8 +378,10 @@ async function main() {
     "采购与商务两个合格联系人都要独立落库");
 
   // ── 增量获客：@@FOUND@@ 标记行提取（CLI 边搜边回协议）───────────────────────
-  check(acquisitionPrompt.includes("@@FOUND@@") && acquisitionPrompt.includes("IMMEDIATELY print a single line"),
+  check(acquisitionPrompt.includes("@@FOUND@@") && acquisitionPrompt.includes("print a single line in exactly this format"),
     "获客提示词必须包含 @@FOUND@@ 增量标记协议（边搜边回，不等任务结束）");
+  check(acquisitionPrompt.includes("KEEP researching the same company"),
+    "报出第一位联系人后必须继续挖同一家公司的其它岗位，不能报一个人就换下一家");
   check(acquisitionPrompt.includes("STILL return the final JSON object"),
     "增量协议必须同时保留最终 JSON 汇总要求（最终记录以汇总为准）");
 
@@ -608,6 +629,188 @@ async function main() {
   const rejectedNoName = extractAcquisitionFindings('@@FOUND@@ {"company":"Reject Co","country":"Germany","website":"https://reject.example","contacts":[{"title":"CEO"}]}');
   check(rejectedNoName.length === 1 && rejectedNoName[0]?.contacts.length === 0,
     "无姓名且无邮箱的记录仍按安全规则拒绝");
+
+
+  // ── 全岗位多联系人（2026-11-28 用户最高优先级要求）────────────────────────────
+  // 验收口径：从一家企业尽可能发现全部有业务价值的真实联系人，而不是挑一个「最佳决策人」。
+  const site = "https://wheelco.example";
+  const staff = (name: string, title: string, email: string, extra: Record<string, unknown> = {}) => ({
+    name, title, email, sourceUrl: `${site}/team`,
+    evidence: `${name} – ${title} – ${email}`, ...extra
+  });
+  const sevenRoles = normalizeAcquisitionCompanies({ companies: [{
+    company: "WheelCo", website: site, country: "United States",
+    contacts: [
+      staff("Anna Buyer", "Purchasing Manager", "anna@wheelco.example"),
+      staff("Ben Proc", "Procurement Director", "ben@wheelco.example"),
+      staff("Cara Sales", "Sales Manager", "cara@wheelco.example"),
+      staff("Dan Seller", "Sales Director", "dan@wheelco.example"),
+      staff("Eva Plant", "Plant Manager", "eva@wheelco.example"),
+      staff("Finn Eng", "Engineering Manager", "finn@wheelco.example"),
+      staff("Gus Chief", "CEO", "gus@wheelco.example")
+    ]
+  }] })[0]!;
+  check(sevenRoles.contacts.length === 7,
+    `用户示例的 7 个岗位必须全部纳入候选集，不能只留一人（实际 ${sevenRoles.contacts.length}）`);
+  const roleOf = (name: string) => sevenRoles.contacts.find((contact) => contact.name === name)!;
+  check(roleOf("Anna Buyer").roles.includes("purchasing") && roleOf("Ben Proc").roles.includes("purchasing")
+    && roleOf("Cara Sales").roles.includes("commercial") && roleOf("Dan Seller").roles.includes("commercial")
+    && roleOf("Eva Plant").roles.includes("production") && roleOf("Finn Eng").roles.includes("technical")
+    && roleOf("Gus Chief").roles.includes("decision_maker"),
+    "七个岗位各自保留自己的职能身份，销售/技术/生产不因不是采购决策人而被删除");
+  check(roleOf("Ben Proc").buyingRoles.includes("decision_maker") && roleOf("Ben Proc").buyingRoles.includes("purchaser"),
+    "采购总监同时是采购执行人与部门决策人（多选）");
+  check(!roleOf("Dan Seller").buyingRoles.includes("decision_maker"),
+    "销售总监是卖方岗位，不因 Director 头衔被记为买方决策人");
+  check(sevenRoles.contacts.map((contact) => contact.rank).join(",") === "1,2,3,4,5,6,7",
+    "联系人按业务相关性排出位次 1..N");
+  check(sevenRoles.contacts.every((contact) => contact.stage === "recommended" || contact.stage === "verified"),
+    "官网员工页 + 逐字证据的联系人应进入验证/推荐阶段");
+  check(sevenRoles.contacts.filter((contact) => contact.stage === "recommended").length >= 2,
+    "推荐阶段不限一人：达标者全部推荐");
+
+  const sameDept = normalizeAcquisitionCompanies({ companies: [{
+    company: "BuyTeam", website: site, contacts: [
+      staff("Ivy One", "Buyer", "ivy@wheelco.example"),
+      staff("Jon Two", "Buyer", "jon@wheelco.example"),
+      staff("Kim Three", "Senior Buyer", "kim@wheelco.example")
+    ]
+  }] })[0]!;
+  check(sameDept.contacts.length === 3 && sameDept.contacts.every((contact) => contact.roles[0] === "purchasing"),
+    "同一部门多个真实联系人全部保留，不选代表");
+
+  const multiRoles = acquisitionContactRoles("VP Engineering & Purchasing");
+  check(multiRoles.includes("technical") && multiRoles.includes("purchasing"),
+    "一个职位覆盖多个职能时角色可多选");
+  const multiBuying = acquisitionBuyingRoles("Engineering Director", acquisitionContactRoles("Engineering Director"));
+  check(multiBuying.includes("influencer") && multiBuying.includes("technical_evaluator") && multiBuying.includes("decision_maker"),
+    "工程总监可同时是 Influencer、Technical Evaluator 与 Decision Maker");
+  check(acquisitionContactRoles("Supply Chain Manager").join(",") === "supply_chain",
+    "Supply Chain Manager 不因采购词表含 supply chain 被重复记为采购");
+  check(acquisitionContactRole("Managing Member") === "decision_maker",
+    "美国 LLC 的 Managing Member 是所有者/决策人");
+
+  // 阶段：发现 → 验证 → 推荐
+  const stages = normalizeAcquisitionCompanies({ companies: [{
+    company: "StageCo", website: site, contacts: [
+      { name: "Lea Found", title: "Quality Manager", sourceUrl: `${site}/about` },
+      { name: "Max NoQuote", title: "Purchasing Manager", email: "max@wheelco.example", sourceUrl: `${site}/team` },
+      { name: "Nia Wrong", title: "Purchasing Manager", email: "nia@wheelco.example", sourceUrl: `${site}/team`, evidence: "Nia Wrong – Purchasing Manager" },
+      staff("Oli Proven", "Purchasing Manager", "oli@wheelco.example"),
+      { name: "Pia Phone", title: "Plant Manager", phone: "+1 (714) 555-0199", sourceUrl: `${site}/team`, evidence: "Pia Phone, Plant Manager, +1 (714) 555-0199" }
+    ]
+  }] })[0]!;
+  const stageOf = (name: string) => stages.contacts.find((contact) => contact.name === name);
+  check(stageOf("Lea Found")?.stage === "discovered" && stageOf("Lea Found")?.saved === true,
+    "只有姓名 + 职位、没有联系方式的人也要保存，阶段为「发现」");
+  check(stageOf("Max NoQuote")?.stage === "discovered",
+    "有邮箱但没有逐字证据，不能升到验证阶段");
+  check(stageOf("Nia Wrong")?.stage === "discovered",
+    "证据里没出现这个邮箱，不能升到验证阶段（覆盖扩大不降低真实性）");
+  check(stageOf("Oli Proven")?.stage === "recommended",
+    "官网员工页逐字证据 + 采购岗位 → 推荐");
+  check(stageOf("Pia Phone")?.phone === "+17145550199" && stageOf("Pia Phone")?.stage !== "discovered",
+    "电话也是联系方式：规范化后按证据数字核对，可进入验证阶段");
+
+  // 上限可配置，超出时按相关性截断，绝不固定只留一人
+  const many = Array.from({ length: 30 }, (_, index) =>
+    staff(`Person${String.fromCharCode(65 + (index % 26))} No${index}`, index % 3 === 0 ? "Purchasing Manager" : "Sales Representative", `p${index}@wheelco.example`));
+  const capped = normalizeAcquisitionCompanies({ companies: [{ company: "BigCo", website: site, contacts: many }] }, { contactLimit: 5 })[0]!;
+  check(capped.contacts.length === 5 && capped.contacts.every((contact) => contact.roles[0] === "purchasing"),
+    "超过上限时按业务相关性保留最相关的人（采购优先于销售代表）");
+  const defaultCap = normalizeAcquisitionCompanies({ companies: [{ company: "BigCo", website: site, contacts: many }] })[0]!;
+  check(defaultCap.contacts.length === 25, "默认每家公司上限 25");
+  check(acquisitionContactLimit(999) === ACQUISITION_CONTACT_LIMIT_MAX && acquisitionContactLimit(0) === 25,
+    "上限有硬顶 50，非法值回落默认");
+
+  // 增量：同一公司分多行报出的联系人全部合并（以前 12 人封顶）
+  const streamedMany = Array.from({ length: 15 }, (_, index) => `@@FOUND@@ ${JSON.stringify({
+    company: "StreamCo", website: site,
+    contacts: [staff(`Stream Person${index}`, "Engineer", `s${index}@wheelco.example`)]
+  })}`).join("\n");
+  const streamedCompany = extractAcquisitionFindings(streamedMany);
+  check(streamedCompany.length === 1 && streamedCompany[0]!.contacts.length === 15,
+    "同一公司分 15 行报出的 15 位联系人全部合并保留");
+
+  // 伪联系人与通用信箱
+  const fakes = normalizeAcquisitionCompanies({ companies: [{ company: "FakeCo", website: site, contacts: [
+    { name: "Sales Team", title: "Sales", email: "sales@wheelco.example" },
+    { name: "Customer Service", title: "Support", phone: "+1 800 555 0100" },
+    { name: "Quinn Real", title: "Purchasing Manager", email: "purchasing@wheelco.example", sourceUrl: `${site}/team` }
+  ] }] })[0]!;
+  check(fakes.contacts.length === 1 && fakes.contacts[0]?.name === "Quinn Real" && fakes.contacts[0]?.email === ""
+    && fakes.contacts[0]?.score?.reasons.includes("CONTACT_GENERIC_EMAIL_DROPPED"),
+    "部门标签不是人；真人挂的部门信箱要丢掉但保留此人（阶段为发现）");
+
+  // 落库字段完整：姓名、职位、部门、角色、联系方式、来源、可信度、评分、阶段
+  const multiPersisted = acquisitionExtractedContacts(stages, "2026-11-28T00:00:00.000Z");
+  const oli = multiPersisted.find((item) => item.name === "Oli Proven")!;
+  check(oli.department === "采购" && oli.roles?.[0] === "purchasing" && (oli.buyingRoles || []).includes("purchaser")
+    && oli.stage === "recommended" && oli.verificationStatus === "source_confirmed"
+    && oli.emails[0] === "oli@wheelco.example" && oli.evidenceUrl === `${site}/team`
+    && typeof oli.confidence === "number" && (oli.scoreDimensions || []).length === 11
+    && oli.evidenceQuote?.includes("Oli Proven") && oli.reasonCodes?.includes("CONTACT_STAGE_RECOMMENDED"),
+    "每位联系人分别保存姓名/职位/部门/角色/联系方式/来源/可信度/评分/阶段/证据");
+  const pia = multiPersisted.find((item) => item.name === "Pia Phone")!;
+  check(pia.phones[0] === "+17145550199", "电话随联系人落库");
+
+  // 合并：共用总机的不同人不能合成一个；角色取并集、阶段取更高者
+  const sharedPhone = mergeProspectContactEvidence([], [
+    { kind: "person", name: "Rae One", title: "Buyer", emails: [], phones: ["+18005550100"], whatsapp: [], source: "cli_acquisition", evidenceUrl: site },
+    { kind: "person", name: "Sam Two", title: "Engineer", emails: [], phones: ["+18005550100"], whatsapp: [], source: "cli_acquisition", evidenceUrl: site }
+  ]);
+  check(sharedPhone.length === 2, "共用公司总机的两个人必须各自保留");
+  const unionMerge = mergeProspectContactEvidence([
+    { kind: "person", name: "Tia Both", title: "Engineering Manager", emails: ["tia@wheelco.example"], phones: [], whatsapp: [], source: "website_probe", evidenceUrl: site, roles: ["technical"], stage: "verified" }
+  ], [
+    { kind: "person", name: "Tia Both", title: "Engineering Manager", emails: ["tia@wheelco.example"], phones: [], whatsapp: [], source: "cli_acquisition", evidenceUrl: site, roles: ["purchasing"], stage: "discovered", confidence: 99 }
+  ]);
+  check(unionMerge.length === 1 && unionMerge[0]!.roles?.includes("technical") && unionMerge[0]!.roles?.includes("purchasing")
+    && unionMerge[0]!.stage === "verified",
+    "同一人多来源合并时角色取并集、阶段不降级");
+
+
+  // ── 2026-11-28 实测回归：电话分机、多号码、公司总机、未识别职位 ─────────────────
+  check(parseAcquisitionContactPhones("248-545-8862 x315; Direct: 248-251-0577").join("|") === "2482510577|2485458862 x315",
+    "多号码要拆开、直线在前；分机单独保留，绝不能拼进号码");
+  check(parseAcquisitionContactPhones("248-545-8862 x368").join("|") === "2485458862 x368",
+    "「248-545-8862 x368」不能变成 2485458862368");
+  check(parseAcquisitionContactPhones("Main: +1 (248) 545-8862 (x310) Direct: 248-556-4085").join("|") === "2485564085|+12485458862 x310",
+    "带标签、括号分机的多号码也要正确拆分");
+  check(parseAcquisitionContactPhones(["+1 515 802 0879", "Fax: 515 000 1111"]).join("|") === "+15158020879",
+    "传真号不是联系方式");
+  const detroitLike = normalizeAcquisitionCompanies({ companies: [{
+    company: "SwitchCo", website: site, contacts: [
+      { name: "Tim Potts", title: "Shipping Coordinator", phone: "248-545-8862", sourceUrl: `${site}/team`, evidence: "Tim Potts Shipping Coordinator Main: 248-545-8862" },
+      { name: "Eddie Binns", title: "Tire Technician", phone: "248-545-8862", sourceUrl: `${site}/team`, evidence: "Eddie Binns Tire Technician Main: 248-545-8862" },
+      { name: "Kebra Ramsey", title: "Shipping Coordinator", phone: "248-545-8862 x318", sourceUrl: `${site}/team`, evidence: "Kebra Ramsey Shipping Coordinator Main: 248-545-8862 (x318)" },
+      { name: "Edward Gorkes", title: "President", phone: "248-545-8862 x315; Direct: 248-251-0577", sourceUrl: `${site}/team`, evidence: "Edward Gorkes President Main: 248-545-8862 (x315) Direct: 248-251-0577" }
+    ]
+  }] })[0]!;
+  const sw = (name: string) => detroitLike.contacts.find((contact) => contact.name === name)!;
+  check(sw("Tim Potts").stage === "discovered" && sw("Eddie Binns").stage === "discovered"
+    && sw("Tim Potts").score?.reasons.includes("PHONE_SHARED_SWITCHBOARD"),
+    "多人共用、不带分机的公司总机不算个人联系方式，不能把人升到验证阶段");
+  check(sw("Kebra Ramsey").stage !== "discovered" && sw("Kebra Ramsey").phones[0] === "2485458862 x318",
+    "总机 + 个人分机可直达本人，可进入验证阶段");
+  check(sw("Edward Gorkes").phones.join("|") === "2482510577|2485458862 x315" && sw("Edward Gorkes").stage !== "discovered",
+    "总裁的直线与分机都要保留，直线在前，并据此验证");
+  check(acquisitionContactRoles("Shipping Coordinator")[0] === "operations"
+    && acquisitionContactRoles("Receiving Coordinator")[0] === "operations"
+    && acquisitionContactRoles("Wholesale Manager")[0] === "commercial"
+    && acquisitionContactRoles("Inside Client Advisor")[0] === "commercial"
+    && acquisitionContactRoles("Facilities Manager")[0] === "operations",
+    "实测未识别的职位（收发货、批发、客户顾问、设施）要归到对应职能");
+  check(!acquisitionContactRoles("Vice President of Sales").includes("decision_maker")
+    && acquisitionContactRole("President") === "decision_maker",
+    "「Vice President」里的 president 不能让销售副总被记为公司级决策人");
+  check(!acquisitionBuyingRoles("Warehouse Manager", acquisitionContactRoles("Warehouse Manager")).includes("purchaser")
+    && acquisitionBuyingRoles("Supply Chain Manager", acquisitionContactRoles("Supply Chain Manager")).includes("purchaser"),
+    "仓库经理不是采购执行人；供应链经理是");
+  const mergedExt = mergeProspectContactEvidence([], [
+    { kind: "person", name: "Kebra Ramsey", title: "Shipping Coordinator", emails: [], phones: ["2485458862 x318"], whatsapp: [], source: "cli_acquisition", evidenceUrl: site }
+  ]);
+  check(mergedExt[0]?.phones[0] === "2485458862 x318", "落库合并时分机格式不能被抹成纯数字");
 
   console.log(JSON.stringify({
     ok: true,

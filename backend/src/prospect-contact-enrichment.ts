@@ -17,8 +17,12 @@ function unique(values: string[]) {
 
 function normalizedPhone(value: string) {
   const prefix = value.trim().startsWith("+") ? "+" : "";
-  const digits = value.replace(/\D/gu, "");
-  return digits.length >= 7 ? `${prefix}${digits}` : "";
+  // 分机单独保留（「号码 x分机」），不能拼进号码——拼进去就成了打不通的假号码
+  const extMatch = value.match(/(?:\bx|\bext\.?|\bextension)\s*[:.]?\s*(\d{1,6})\b/iu);
+  const base = extMatch ? value.replace(extMatch[0], " ") : value;
+  const digits = base.replace(/\D/gu, "");
+  if (digits.length < 7) return "";
+  return extMatch ? `${prefix}${digits} x${extMatch[1]}` : `${prefix}${digits}`;
 }
 
 export function contactChannelsFromText(value: string) {
@@ -32,6 +36,13 @@ export function contactChannelsFromText(value: string) {
 }
 
 function contactIdentity(contact: ExtractedWebsiteContact) {
+  // 具名个人：邮箱是个人身份；没有邮箱时按姓名识别，绝不按电话归并——
+  // 同公司多人常共用总机，按电话归并会把不同的人合成一个（全岗位多联系人要求）
+  const personName = contact.kind === "person" ? contact.name.trim().toLocaleLowerCase("en-US") : "";
+  if (personName) {
+    const email = contact.emails.map((value) => value.toLocaleLowerCase("en-US")).filter(Boolean).sort()[0];
+    return email ? `email:${email}` : `person:${personName}`;
+  }
   const channels = [
     ...contact.emails.map((value) => `email:${value.toLocaleLowerCase("en-US")}`),
     ...contact.phones.map((value) => `phone:${normalizedPhone(value)}`),
@@ -92,8 +103,21 @@ export function mergeProspectContactEvidence(
       continue;
     }
     const preferred = strongerContact(previous, contact);
+    // 多联系人字段：角色取并集、阶段取更高者、部门/证据缺失时互补——不能因为另一来源
+    // 「更强」就把这个人已识别的销售/技术/生产身份覆盖掉
+    const stageRank = { discovered: 0, verified: 1, recommended: 2 } as const;
+    const stage = [previous.stage, contact.stage]
+      .filter((value): value is NonNullable<ExtractedWebsiteContact["stage"]> => Boolean(value))
+      .sort((left, right) => stageRank[right] - stageRank[left])[0];
+    const roles = unique([...(previous.roles || []), ...(contact.roles || [])]);
+    const buyingRoles = unique([...(previous.buyingRoles || []), ...(contact.buyingRoles || [])]);
     merged.set(key, {
       ...preferred,
+      ...(roles.length ? { roles } : {}),
+      ...(buyingRoles.length ? { buyingRoles } : {}),
+      ...(stage ? { stage } : {}),
+      department: preferred.department || previous.department || contact.department,
+      evidenceQuote: preferred.evidenceQuote || previous.evidenceQuote || contact.evidenceQuote,
       emails: unique([...previous.emails, ...contact.emails]),
       phones: unique([...previous.phones, ...contact.phones]),
       whatsapp: unique([...previous.whatsapp, ...contact.whatsapp]),

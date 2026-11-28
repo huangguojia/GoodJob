@@ -13,6 +13,22 @@ export const DASHBOARD_LIVE_REFRESH_MS = 30_000;
 export const EXCHANGE_RATE_REFRESH_MS = 15 * 60 * 1000;
 
 /** CLI 获客联系人角色码 → 中文标签（含旧的两类，旧数据徽章文案不变） */
+/** 采购中心角色（可多选） */
+export const ACQUISITION_BUYING_ROLE_LABELS: Record<string, string> = {
+  decision_maker: "决策人",
+  purchaser: "采购执行",
+  influencer: "影响者",
+  technical_evaluator: "技术评估",
+  end_user: "使用方"
+};
+
+/** 联系人阶段：发现 → 验证 → 推荐 */
+export const CONTACT_STAGE_LABELS: Record<string, string> = {
+  discovered: "已发现",
+  verified: "已验证",
+  recommended: "推荐"
+};
+
 export const ACQUISITION_ROLE_LABELS: Record<string, string> = {
   decision_maker: "决策人",
   purchasing: "采购人",
@@ -1980,6 +1996,14 @@ export interface WebsiteOpportunity {
     }>;
     corroboratedSources?: Array<{ sourceId: string; sourceLabel: string; evidenceUrl: string }>;
     evidenceUrl: string;
+    /** 全岗位多联系人字段（CLI 获客写入，其它来源可缺省） */
+    department?: string;
+    roles?: string[];
+    buyingRoles?: string[];
+    declaredBuyingRoles?: string[];
+    stage?: "discovered" | "verified" | "recommended";
+    rank?: number;
+    evidenceQuote?: string;
   }>;
   contactEnrichmentAttempts?: Array<{
     id: string;

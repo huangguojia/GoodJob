@@ -23,7 +23,7 @@ import {
   type TradeDocument, type User, type WebsiteOpportunity, type WecomMessage, type WhatsAppBinding,
   type WhatsAppMessage, type WhatsAppModes, type WhatsAppThread
 } from "./models";
-import { ACQUISITION_ROLE_LABELS } from "./models";
+import { ACQUISITION_BUYING_ROLE_LABELS, ACQUISITION_ROLE_LABELS, CONTACT_STAGE_LABELS } from "./models";
 import { type OutreachBatchView } from "./outreach";
 import { type LogEntry } from "./logs";
 
@@ -519,21 +519,75 @@ export function escapeHtml(value: string | number | undefined) {
 }
 
 /** 只读的其它联系人区块：数据来自来源候选的 extractedContacts，不在客户/线索页二次编辑 */
+type ExtractedContactList = NonNullable<WebsiteOpportunity["extractedContacts"]>;
+
+/** 联系人排序：有业务位次的按位次，其次推荐/验证/发现，其余保持原顺序 */
+export function sortExtractedContacts(contacts: ExtractedContactList) {
+  const stageWeight = (stage?: string) => stage === "recommended" ? 0 : stage === "verified" ? 1 : stage === "discovered" ? 2 : 3;
+  return contacts
+    .map((contact, index) => ({ contact, index }))
+    .sort((left, right) =>
+      (left.contact.kind === "person" ? 0 : 1) - (right.contact.kind === "person" ? 0 : 1)
+      || stageWeight(left.contact.stage) - stageWeight(right.contact.stage)
+      || (left.contact.rank ?? 999) - (right.contact.rank ?? 999)
+      || left.index - right.index)
+    .map((item) => item.contact);
+}
+
+/** 一位联系人的全部职能角色（新字段优先，旧数据回落 reasonCodes 首位） */
+export function extractedContactRoles(contact: ExtractedContactList[number]) {
+  const roles = contact.roles?.length
+    ? contact.roles
+    : [(contact.reasonCodes || []).find((code) => code in ACQUISITION_ROLE_LABELS) || ""].filter(Boolean);
+  return roles.filter((role) => role !== "other");
+}
+
+/** 联系人标签行：阶段 + 部门 + 职能角色 + 采购中心角色（全部可多选） */
+export function extractedContactTagsHtml(contact: ExtractedContactList[number]) {
+  const tags: string[] = [];
+  if (contact.stage) {
+    const tone = contact.stage === "recommended" ? "green" : contact.stage === "verified" ? "blue" : "gray";
+    tags.push(badge(CONTACT_STAGE_LABELS[contact.stage] || contact.stage, tone));
+  }
+  if (contact.department) tags.push(`<span class="pe-tag">部门 ${escapeHtml(contact.department)}</span>`);
+  for (const role of extractedContactRoles(contact)) {
+    tags.push(`<span class="pe-tag">${escapeHtml(ACQUISITION_ROLE_LABELS[role] || role)}</span>`);
+  }
+  for (const role of contact.buyingRoles || []) {
+    tags.push(`<span class="pe-tag">${escapeHtml(ACQUISITION_BUYING_ROLE_LABELS[role] || role)}</span>`);
+  }
+  return tags.join(" ");
+}
+
+/** 联系人覆盖摘要：总人数 + 各阶段人数 + 覆盖的部门 */
+export function extractedContactsSummary(contacts: ExtractedContactList) {
+  const people = contacts.filter((contact) => contact.kind === "person");
+  const count = (stage: string) => people.filter((contact) => contact.stage === stage).length;
+  const departments = [...new Set(people.map((contact) => contact.department).filter(Boolean))];
+  const stageText = people.some((contact) => contact.stage)
+    ? `推荐 ${count("recommended")} · 已验证 ${count("verified")} · 已发现 ${count("discovered")}`
+    : "";
+  return {
+    people: people.length,
+    text: [`共 ${people.length} 位联系人`, stageText, departments.length ? `覆盖 ${departments.join("、")}` : ""]
+      .filter(Boolean).join("；")
+  };
+}
+
 export function renderOtherContactsSection(
   contacts: NonNullable<WebsiteOpportunity["extractedContacts"]> | undefined,
   heading: string
 ) {
-  const list = contacts || [];
+  const list = sortExtractedContacts(contacts || []);
   if (!list.length) return "";
+  const summary = extractedContactsSummary(list);
   return `
     <section class="customer-page-section other-contacts-section">
       <div class="customer-page-section-head">
-        <div><h2>${heading}</h2><p>来自来源候选的只读联系人记录，共 ${list.length} 位</p></div>
+        <div><h2>${heading}</h2><p>来自来源候选的只读联系人记录，${escapeHtml(summary.people ? summary.text : `共 ${list.length} 条`)}</p></div>
       </div>
       <div class="customer-contact-list">
         ${list.map((contact) => {
-          const codes = contact.reasonCodes || [];
-          const role = codes.find((code) => code in ACQUISITION_ROLE_LABELS && code !== "other") || "";
           const channels = [
             ...(contact.emails || []).map((value) => `邮箱 ${value}`),
             ...(contact.phones || []).map((value) => `电话 ${value}`),
@@ -542,10 +596,11 @@ export function renderOtherContactsSection(
           const authority = contact.scoreDimensions?.find((item) => item.key === "purchasingAuthority");
           return `
             <div class="customer-contact-row">
-              <span>${escapeHtml(contact.name || "联系人")}${role ? ` · ${escapeHtml(ACQUISITION_ROLE_LABELS[role] || role)}` : ""}</span>
+              <span>${escapeHtml(contact.name || "联系人")}</span>
               <b>${escapeHtml(contact.title || "职位待确认")}</b>
+              <small>${extractedContactTagsHtml(contact)}</small>
               <small>${escapeHtml(channels.join(" · ") || "联系方式待补充")}</small>
-              <small>${authority ? `采购决策权 ${authority.score}（${authority.verified ? "有证据" : authority.inferred ? "推测" : "未验证"}）` : "评分待生成"}</small>
+              <small>${typeof contact.confidence === "number" ? `综合分 ${Math.round(contact.confidence)} · ` : ""}${authority ? `采购决策权 ${authority.score}（${authority.verified ? "有证据" : authority.inferred ? "推测" : "未验证"}）` : "评分待生成"}</small>
             </div>`;
         }).join("")}
       </div>

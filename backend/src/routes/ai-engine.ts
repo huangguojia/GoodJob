@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
 import { AI_ENGINE_ADAPTERS, AI_ENGINE_CLI_EFFORTS, AI_ENGINE_CLI_MODELS, AI_ENGINE_CODEX_EFFORTS, AI_ENGINE_CODEX_MODELS, EMAIL_ENGINE_SOURCES, readTeamAiEngineSettings, RESEARCH_ENGINE_SOURCES, sanitizeTeamAiEngineSettings, writeTeamAiEngineSettings } from "../ai-engine-settings.js";
-import { buildAcquisitionCliPrompt, buildTenderDailyCliPrompt, collectReportedTenderLines, type TenderDailyReport } from "../ai-engine-prompts.js";
+import { ACQUISITION_CONTACT_LIMIT_MAX, buildAcquisitionCliPrompt, buildTenderDailyCliPrompt, collectReportedTenderLines, type TenderDailyReport } from "../ai-engine-prompts.js";
 import { type AiEngineJob } from "../ai-engine-jobs.js";
 import { listEngineRunners, waitForEngineCliTask } from "../ai-engine-service.js";
 import { type SessionUser } from "../types.js";
@@ -51,6 +51,8 @@ const aiAcquisitionRequestSchema = z.object({
   customerType: z.string().trim().max(200).optional().default(""),
   excludeKeywords: z.string().trim().max(200).optional().default(""),
   limit: z.coerce.number().int().min(1).max(30).optional().default(8),
+  // 每家公司联系人上限（超出时按业务相关性截断）；缺省走 ACQUISITION_CONTACT_LIMIT / 默认 25
+  contactLimit: z.coerce.number().int().min(1).max(ACQUISITION_CONTACT_LIMIT_MAX).optional(),
   runnerId: z.string().trim().max(80).optional().default("")
 });
 
@@ -120,7 +122,8 @@ export function registerAiEngineRoutes(app: Express) {
         industry: body.industry,
         customerType: body.customerType,
         excludeKeywords: body.excludeKeywords,
-        limit: body.limit
+        limit: body.limit,
+        contactLimit: body.contactLimit
       }),
       runnerId: body.runnerId || undefined,
       waitMs: engineRequestWaitMs()

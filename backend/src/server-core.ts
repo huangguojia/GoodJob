@@ -2836,8 +2836,20 @@ export async function finalizeEngineCliJob(
     // 获客作业收尾：把 CLI 找到的公司直接同步进候选清单（website_opportunities）。
     // 无论用户还在不在页面上，这一步都必须发生——补收工序也会走这里。
     const query = (context.query || {}) as Record<string, unknown>;
-    const companies = normalizeAcquisitionCompanies(parsed);
-    const acquisition = await syncAcquisitionCandidates(user, query, companies);
+    const companies = normalizeAcquisitionCompanies(parsed, { contactLimit: Number(query.contactLimit) || undefined });
+    const finalStats = await syncAcquisitionCandidates(user, query, companies);
+    // 增量阶段（@@FOUND@@）已经新建/更新过的候选，收尾同步只会看到「未变化」；
+    // 把增量阶段的计数并回来，否则界面会显示「新增 0」而候选清单里其实多了几家（2026-11-28 验收发现）。
+    const streamed = acquisitionStreamedStats.get(job.id);
+    acquisitionStreamedStats.delete(job.id);
+    const acquisition = streamed
+      ? {
+          ...finalStats,
+          created: finalStats.created + streamed.created,
+          evidenceUpdated: finalStats.evidenceUpdated + streamed.evidenceUpdated,
+          unchanged: Math.max(0, finalStats.unchanged - streamed.created - streamed.evidenceUpdated)
+        }
+      : finalStats;
     const payload = { acquisition: { ...acquisition, query }, engineJob: publicEngineJob(doneJob), pending: false };
     await repository.finish(job.id, "succeeded", JSON.stringify(payload), "");
     return payload;
@@ -3017,8 +3029,8 @@ async function syncAcquisitionCandidates(
 ) {
   const store = getStore();
   const observedAt = new Date().toISOString();
-  // 用户口径：CLI 获客只要「决策人或采购人邮箱」。没有这种联系人的公司一律不入池，
-  // 但要如实回报被挡掉多少家——否则用户只看到「返回 12 家、新增 3 条」会以为程序漏数据。
+  // 全岗位多联系人口径：至少有一位可保存的真实具名联系人才入池（不再只收决策人/采购人邮箱），
+  // 被挡掉的家数仍要如实回报——否则用户只看到「返回 12 家、新增 3 条」会以为程序漏数据。
   const accepted = companies.filter((record) => record.qualified);
   const rejected = companies.length - accepted.length;
   const opportunities: WebsiteOpportunity[] = accepted.map((record) => {
@@ -3054,10 +3066,18 @@ async function syncAcquisitionCandidates(
   // 全量 persist 又要几分钟才轮到——内存态新插入会被 reload 抹掉（2026-10-06 实锤）。
   // 所以这里必须走 persistProspectCandidates 定向立即写库，保证增量结果「搜到即落库」。
   await persistCandidateChanges(store, touched, false);
+  const savedContacts = accepted.flatMap((record) => record.contacts.filter((contact) => contact.saved));
   return {
     rawCount: companies.length,
     qualifiedCount: accepted.length,
     rejected,
+    // 全岗位多联系人：如实报告找到多少人、各阶段多少人
+    contactsFound: savedContacts.length,
+    contactsByStage: {
+      discovered: savedContacts.filter((contact) => contact.stage === "discovered").length,
+      verified: savedContacts.filter((contact) => contact.stage === "verified").length,
+      recommended: savedContacts.filter((contact) => contact.stage === "recommended").length
+    },
     created: incrementalStats.newCount,
     evidenceUpdated: incrementalStats.evidenceUpdatedCount,
     unchanged: incrementalStats.unchangedCount,
@@ -3072,6 +3092,8 @@ async function syncAcquisitionCandidates(
 // 不再等整个任务结束。搜到多少返回多少，用户在候选清单里实时可见。
 /** 每个作业已同步过的发现签名（公司 + 联系人集合），避免轮询重复触发；进程重启后丢失也只是多跑一次幂等同步 */
 const acquisitionFindingsSeen = new Map<string, Set<string>>();
+/** 每个作业在增量阶段新建/更新的候选数，收尾时并入作业统计 */
+const acquisitionStreamedStats = new Map<string, { created: number; evidenceUpdated: number }>();
 
 function acquisitionFindingKey(record: EngineAcquisitionCompany) {
   const contacts = record.contacts
@@ -3084,8 +3106,18 @@ function acquisitionFindingKey(record: EngineAcquisitionCompany) {
 /** 把作业事件流里还没同步过的发现同步进候选清单；返回该作业累计已同步数（供前端实时展示） */
 export async function syncAcquisitionFindingsFromEvents(job: AiEngineJob, texts: string[]): Promise<number> {
   if (job.kind !== "search") return 0;
-  const findings = extractAcquisitionFindings(texts.join("\n"));
-  // 增量入池同样按「决策人/采购人邮箱」准入：没有合格联系人的公司不落库，
+  const requestQuery = (() => {
+    try {
+      const request = JSON.parse(job.requestJson || "{}") as { query?: Record<string, unknown> };
+      return request.query || {};
+    } catch {
+      return {} as Record<string, unknown>;
+    }
+  })();
+  const findings = extractAcquisitionFindings(texts.join("\n"), {
+    contactLimit: Number(requestQuery.contactLimit) || undefined
+  });
+  // 增量入池同样按「至少一位可保存的具名联系人」准入：没有的公司不落库，
   // 但留在 findings 里被 dedupe 记一次，避免同一家被反复重试。
   const qualified = findings.filter((record) => record.qualified);
   let seen = acquisitionFindingsSeen.get(job.id);
@@ -3112,7 +3144,12 @@ export async function syncAcquisitionFindingsFromEvents(job: AiEngineJob, texts:
           return {} as Record<string, unknown>;
         }
       })();
-      await syncAcquisitionCandidates(publicUser(owner), (context.query || {}) as Record<string, unknown>, fresh);
+      const stats = await syncAcquisitionCandidates(publicUser(owner), (context.query || {}) as Record<string, unknown>, fresh);
+      const previous = acquisitionStreamedStats.get(job.id) || { created: 0, evidenceUpdated: 0 };
+      acquisitionStreamedStats.set(job.id, {
+        created: previous.created + stats.created,
+        evidenceUpdated: previous.evidenceUpdated + stats.evidenceUpdated
+      });
     }
   }
   return seen.size;
