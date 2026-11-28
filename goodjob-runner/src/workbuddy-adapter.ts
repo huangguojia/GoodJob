@@ -252,7 +252,8 @@ const MODEL_IDS = new Set([
   "hy4-preview-f", "hy4-preview", "hy3", "hy3-x", "space-bunny",
   "deepseek-v4.1-flash", "deepseek-v4-pro",
   "glm-5.3", "glm-5.3-flash", "glm-5.2", "glm-5.1", "glm-5v-turbo",
-  "minimax-m3", "kimi-k3-1", "kimi-k2.8-preview", "kimi-k2.7", "kimi-k2.6"
+  "minimax-m3", "kimi-k3-1", "kimi-k2.8-preview", "kimi-k2.7", "kimi-k2.6",
+"custom-local:qwen2.5-coder:7b"
 ]);
 const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/u;
 

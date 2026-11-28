@@ -110,7 +110,9 @@ if (process.platform === "darwin") {
   // 本机 codex 版本可能不带 codex-code-mode-host（2026-10-10 实测 0.144.0 就没有）。
   // 这种环境缺口不该把整个套件卡死在这里：CRM 的 CLI 任务走 WorkBuddy 适配器，
   // 下面那些 WorkBuddy 断言与 codex 无关。装齐了的机器上这条断言仍然照常执行。
-  if (existsSync(resolved) && !codexCodeModeHost(resolved)) {
+  if (!existsSync(resolved)) {
+    console.warn(`[runner-test] 跳过 Codex code-mode-host 断言：未找到 Codex CLI（${resolved}）；不影响 WorkBuddy CLI 任务`);
+  } else if (!codexCodeModeHost(resolved)) {
     console.warn(`[runner-test] 跳过 Codex code-mode-host 断言：${resolved} 所在安装未提供 codex-code-mode-host（本机 codex 版本差异，不影响 WorkBuddy CLI 任务）`);
   } else {
     assert.ok(codexCodeModeHost(resolved), `Codex 工具宿主缺失：${resolved}`);

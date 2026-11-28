@@ -5,6 +5,7 @@ import net from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { requestLocalJson } from "./client.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8931;
@@ -114,9 +115,11 @@ export function isBrowserServiceReachable(configuration = browserServiceConfigur
 
 export async function isBrowserCdpReady(configuration = browserServiceConfiguration(), timeoutMs = 1_500) {
   try {
-    const response = await fetch(`${configuration.cdpUrl}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
-    const value = await response.json() as Record<string, unknown>;
-    return response.ok && typeof value.webSocketDebuggerUrl === "string";
+    const response = await requestLocalJson<Record<string, unknown>>(
+      `${configuration.cdpUrl}/json/version`,
+      { timeoutMs }
+    );
+    return response.ok && typeof response.data?.webSocketDebuggerUrl === "string";
   } catch {
     return false;
   }
@@ -127,9 +130,9 @@ export async function isBrowserMcpReady(
   timeoutMs = 1_500
 ) {
   try {
-    const response = await fetch(configuration.url, {
+    const response = await requestLocalJson<Record<string, unknown>>(configuration.url, {
       method: "POST",
-      signal: AbortSignal.timeout(timeoutMs),
+      timeoutMs,
       headers: {
         accept: "application/json, text/event-stream",
         "content-type": "application/json"
@@ -145,8 +148,7 @@ export async function isBrowserMcpReady(
         }
       })
     });
-    const body = await response.text();
-    return response.ok && body.includes('"name":"Playwright"');
+    return response.ok && response.text.includes('"name":"Playwright"');
   } catch {
     return false;
   }
