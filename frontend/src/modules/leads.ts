@@ -18,7 +18,7 @@ import {
   PROSPECT_PAGE_SIZE, bindProcurementContextActions, prospectFilteredRows, prospectRequestId,
   renderProcurementContextPanel
 } from "./prospecting";
-import { amount, badge, escapeHtml, qs, qsa } from "./shared";
+import { amount, badge, escapeHtml, qs, qsa, renderOtherContactsSection } from "./shared";
 import { countryFlag, isContactDockRowAction, leadContactDockSubject, refreshContactDock, selectLeadForContact } from "./customer-detail";
 import { openDevelopmentEmail, openWhatsAppForContact, researchButtonIcon } from "./development-email";
 import { whatsAppEntryAttrs, whatsAppEntryClass } from "./whatsapp";
@@ -256,6 +256,7 @@ function renderLeadDrawer(
       </div>
     `}
     ${sourceProspect ? renderProcurementContextPanel(procurement, sourceProspect) : ""}
+    ${renderOtherContactsSection(sourceProspect?.extractedContacts, "其它联系人（来源候选）")}
     <section class="lead-detail-section"><h3>联系与需求</h3><div class="info-grid">${fields.map(([label, value]) => `<div class="info"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join("")}</div></section>
     <section class="lead-detail-section lead-inquiry-section"><div class="lead-section-head"><h3>询盘内容</h3><span>保存客户发来的原始需求，和内部备注分开管理</span></div><textarea id="leadInquiryContentInput" rows="7" placeholder="粘贴客户发来的询盘、邮件或平台留言">${escapeHtml(lead.inquiryContent || "")}</textarea><div class="lead-section-actions"><button class="btn" id="leadInquiryContentSaveButton">保存询盘内容</button></div></section>
     <section class="lead-detail-section">

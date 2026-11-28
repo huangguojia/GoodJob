@@ -23,6 +23,7 @@ import {
   type TradeDocument, type User, type WebsiteOpportunity, type WecomMessage, type WhatsAppBinding,
   type WhatsAppMessage, type WhatsAppModes, type WhatsAppThread
 } from "./models";
+import { ACQUISITION_ROLE_LABELS } from "./models";
 import { type OutreachBatchView } from "./outreach";
 import { type LogEntry } from "./logs";
 
@@ -515,6 +516,40 @@ export function escapeHtml(value: string | number | undefined) {
     const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" };
     return map[char];
   });
+}
+
+/** 只读的其它联系人区块：数据来自来源候选的 extractedContacts，不在客户/线索页二次编辑 */
+export function renderOtherContactsSection(
+  contacts: NonNullable<WebsiteOpportunity["extractedContacts"]> | undefined,
+  heading: string
+) {
+  const list = contacts || [];
+  if (!list.length) return "";
+  return `
+    <section class="customer-page-section other-contacts-section">
+      <div class="customer-page-section-head">
+        <div><h2>${heading}</h2><p>来自来源候选的只读联系人记录，共 ${list.length} 位</p></div>
+      </div>
+      <div class="customer-contact-list">
+        ${list.map((contact) => {
+          const codes = contact.reasonCodes || [];
+          const role = codes.find((code) => code in ACQUISITION_ROLE_LABELS && code !== "other") || "";
+          const channels = [
+            ...(contact.emails || []).map((value) => `邮箱 ${value}`),
+            ...(contact.phones || []).map((value) => `电话 ${value}`),
+            ...(contact.whatsapp || []).map((value) => `WhatsApp ${value}`)
+          ];
+          const authority = contact.scoreDimensions?.find((item) => item.key === "purchasingAuthority");
+          return `
+            <div class="customer-contact-row">
+              <span>${escapeHtml(contact.name || "联系人")}${role ? ` · ${escapeHtml(ACQUISITION_ROLE_LABELS[role] || role)}` : ""}</span>
+              <b>${escapeHtml(contact.title || "职位待确认")}</b>
+              <small>${escapeHtml(channels.join(" · ") || "联系方式待补充")}</small>
+              <small>${authority ? `采购决策权 ${authority.score}（${authority.verified ? "有证据" : authority.inferred ? "推测" : "未验证"}）` : "评分待生成"}</small>
+            </div>`;
+        }).join("")}
+      </div>
+    </section>`;
 }
 
 export function leadFinderDisplayText(value: string | undefined) {

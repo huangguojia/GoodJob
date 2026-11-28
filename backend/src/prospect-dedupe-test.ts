@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isSameProviderOpportunity, normalizeCrmCompanyName } from "./server.js";
+import { persistProviderOpportunities } from "./server-core.js";
+import { getStore, setStore } from "./store.js";
 import type { WebsiteOpportunity } from "./types.js";
 
 let passed = 0;
@@ -56,10 +59,10 @@ check(isSameProviderOpportunity(
 ), "域名+国家相同 → 同一候选");
 
 // ── 第三优先级键（本轮新增）：归一化公司名 + 国家 ──
-check(isSameProviderOpportunity(
+check(!isSameProviderOpportunity(
   candidate({ id: "a", company: "Kansai Paint (Thailand) Co., Ltd.", website: "https://kansaipaint.co.th" }),
   candidate({ id: "b", company: "KANSAI PAINT THAILAND", website: "https://kansai.co.th", source: "cli_acquisition" })
-), "同名同国家不同域名 → 同一候选（本轮修复的缺口）");
+), "同名同国家但官网域名不同 → 不同候选（与 CLI 获客归并口径一致）");
 check(!isSameProviderOpportunity(
   candidate({ id: "a", company: "TOA Paint (Thailand)", website: "https://toapaint.co.th" }),
   candidate({ id: "b", company: "TOA Paint (Vietnam) Company Limited", website: "https://toavietnam.vn", country: "Vietnam" })
@@ -86,5 +89,63 @@ check(!isSameProviderOpportunity(
   candidate({ id: "a", company: "Muster Company GmbH", sourceEvidence: [{ providerId: "gleif", providerRecordId: "rec_g" } as never] }),
   candidate({ id: "b", company: "Muster Company GmbH", website: "https://muster.co.th" })
 ), "一方有来源记录键 → 不走名字键（保守）");
+
+// ── 阶段2：重复获客合并联系人，不覆盖已有（含评分详情）──
+{
+  const original = getStore();
+  const memory = {
+    ...original,
+    mode: "memory",
+    websiteOpportunities: [],
+    async persist() {},
+    async readBarrier() {}
+  } as typeof original;
+  setStore(memory);
+  const extracted = (name: string, email: string): WebsiteOpportunity["extractedContacts"] => [{
+    kind: "person", name, title: `${name} Manager`, emails: [email],
+    phones: [], whatsapp: [], source: "cli_acquisition", verificationStatus: "source_confirmed",
+    reasonCodes: ["CONTACT_QUALIFIED"], evidenceUrl: "https://merge.example/team",
+    scoreDimensions: [{ key: "purchasingAuthority", score: 100, verified: true, inferred: false, evidence: "duty", code: "PURCHASING_DUTY_EVIDENCE", reason: "ok" }]
+  }] as never;
+  const existing = candidate({
+    id: "c_existing", company: "Merge Co", website: "https://merge.example", country: "Germany",
+    status: "preview", contact: "A · Purchasing Manager", contactInfo: "a@merge.example",
+    extractedContacts: extracted("A", "a@merge.example")
+  });
+  memory.websiteOpportunities.push(existing);
+  const incoming = candidate({
+    id: "c_incoming", company: "Merge Co", website: "https://merge.example", country: "Germany",
+    status: "preview", contact: "B · Technical Manager", contactInfo: "b@merge.example",
+    extractedContacts: extracted("B", "b@merge.example")
+  });
+  persistProviderOpportunities([incoming], { rawCount: 1, deduplicatedCount: 0 });
+  check(existing.extractedContacts?.length === 2,
+    "同公司重复获客：新联系人合并进来，已有联系人不被覆盖");
+  check(existing.extractedContacts?.[0]?.name === "A"
+    && existing.extractedContacts?.[0]?.scoreDimensions?.[0]?.score === 100
+    && existing.contact === "A · Purchasing Manager" && existing.contactInfo === "a@merge.example",
+    "已有联系人姓名/评分详情与主联系方式保持不变");
+
+  // 人工态候选同样合并，不因状态保护而丢失新联系人
+  existing.statusChangedAt = new Date("2026-11-22T00:00:00.000Z").toISOString();
+  const later = candidate({
+    id: "c_later", company: "Merge Co", website: "https://merge.example", country: "Germany",
+    status: "preview", extractedContacts: extracted("C", "c@merge.example")
+  });
+  persistProviderOpportunities([later], { rawCount: 1, deduplicatedCount: 0 });
+  check(existing.extractedContacts?.length === 3
+    && existing.extractedContacts?.some((item) => item.name === "C"),
+    "人工维护过的候选重复获客时也会合并新联系人");
+  setStore(original);
+}
+
+// ── 阶段2：线索转换回填候选 leadId（前端据此反查来源候选）──
+{
+  const core = readFileSync(new URL("./server-core.ts", import.meta.url), "utf8");
+  const route = readFileSync(new URL("./routes/prospecting.ts", import.meta.url), "utf8");
+  check(core.includes("item.leadId = result.lead.id")
+    && route.includes("candidate.leadId = result.lead.id"),
+    "API 与 Agent 两条转线索路径都回填候选 leadId");
+}
 
 console.log(`prospect-dedupe-test: ${passed} assertions passed${process.exitCode ? " (WITH FAILURES)" : ""}`);

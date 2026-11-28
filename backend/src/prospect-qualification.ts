@@ -1235,6 +1235,9 @@ function addContactChannel(
     item.teamId === command.teamId
     && item.ownerId === command.ownerId
     && item.organizationId === contact.organizationId
+    // 同一邮箱/号码可能由同公司不同人共用；必须连同 contactId 一起判重，
+    // 否则第二个联系人的渠道会被判重并挂到第一个联系人名下。
+    && item.contactId === contact.id
     && item.channelType === command.channelType
     && item.normalizedValueHash === normalizedValueHash
   );

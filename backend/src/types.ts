@@ -1945,6 +1945,16 @@ export interface ExtractedWebsiteContact {
   observedAt?: string;
   reasonCodes?: string[];
   evidenceExcerpt?: string;
+  /** 逐维评分与证据，随 extracted_contacts_json 保存；不新增列/表 */
+  scoreDimensions?: Array<{
+    key: string;
+    score: number;
+    verified: boolean;
+    inferred: boolean;
+    evidence: string;
+    code: string;
+    reason: string;
+  }>;
   corroboratedSources?: Array<{
     sourceId: string;
     sourceLabel: string;

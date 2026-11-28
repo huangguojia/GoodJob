@@ -598,6 +598,15 @@ function testCreateAndIdempotency() {
     JSON.parse(result.sourceEvent.rawPayload).sourceEvidence?.[0]?.providerId,
     "companies_house"
   );
+  assert.equal(result.lead.remark.includes("其它联系人："), true,
+    "转线索时保留同一候选下其它联系人摘要");
+  assert.equal(result.lead.remark.includes("Sales"), true,
+    "摘要包含联系人部门信息");
+  assert.equal(
+    (JSON.parse(result.sourceEvent.rawPayload).allContactIds || []).length >= 1,
+    true,
+    "来源审计记录全部联系人 ID，便于追溯"
+  );
   assert.equal(
     result.coverageEvent.reasonCode,
     "HUMAN_CONFIRMED_LEAD_CONVERSION"

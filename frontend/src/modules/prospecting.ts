@@ -17,6 +17,7 @@ import {
   type ResearchEngineSource, type Todo, type User, type WebsiteOpportunity, type WebsiteProbeAttempt,
   type WebsiteProbeEvent, type WebsiteProbeStage
 } from "./models";
+import { ACQUISITION_ROLE_LABELS } from "./models";
 import { formatTime, loadLeadProviders, renderTodos, requestDashboardRefresh, updateTodoChips } from "./dashboard";
 import { type LeadAiParsed, badge, escapeHtml, leadFinderDisplayText, prospectQualificationLoading, qs, qsa } from "./shared";
 import {
@@ -383,16 +384,20 @@ export function formatProspectJoinedAt(value: string) {
 function prospectBuyerContacts(item: WebsiteOpportunity) {
   return (item.extractedContacts || []).filter((contact) =>
     (contact.emails || []).length > 0
-    && (contact.reasonCodes || []).some((code) => code === "decision_maker" || code === "purchasing")
+    && (contact.reasonCodes || []).some((code) =>
+      code in ACQUISITION_ROLE_LABELS && code !== "other")
   );
 }
 
-/** 列表行上的角色徽章：决策人优先，其次采购；没有合格联系人的候选不显示 */
+/** 列表行上的角色徽章：保留旧文案，新增部门角色用通用标签 */
 export function prospectBuyerRoleBadge(item: WebsiteOpportunity) {
   const contacts = prospectBuyerContacts(item);
   if (!contacts.length) return "";
   const codes = new Set(contacts.flatMap((contact) => contact.reasonCodes || []));
-  return codes.has("decision_maker") ? badge("决策人邮箱", "green") : badge("采购人邮箱", "blue");
+  if (codes.has("decision_maker")) return badge("决策人邮箱", "green");
+  if (codes.has("purchasing")) return badge("采购人邮箱", "blue");
+  const other = [...codes].find((code) => code in ACQUISITION_ROLE_LABELS && code !== "other");
+  return other ? badge(`${ACQUISITION_ROLE_LABELS[other]}联系人`, "gray") : "";
 }
 
 export function prospectFilteredRows() {
@@ -877,6 +882,7 @@ function openProspectChannelQualification(item: WebsiteOpportunity) {
       <div class="form-field"><label>联系人类型</label><select id="prospectChannelContactType"><option value="department">部门</option><option value="named_person">具名联系人</option><option value="company_public">企业公开通道</option></select></div>
       <div class="form-field"><label>姓名</label><input id="prospectChannelName" value="${escapeHtml(item.contact)}"></div>
       <div class="form-field"><label>部门</label><input id="prospectChannelDepartment" value="${escapeHtml(item.contact || "Sales")}"></div>
+      <div class="form-field"><label>职位</label><input id="prospectChannelTitle" placeholder="例如 Purchasing Manager"></div>
       <div class="form-field"><label>通道</label><select id="prospectChannelType"><option value="email">Email</option><option value="phone">电话</option><option value="whatsapp">WhatsApp</option><option value="website_form">官网表单</option></select></div>
       <div class="form-field full"><label>联系方式</label><input id="prospectChannelValue" value="${escapeHtml(email || item.contactInfo)}"></div>
       <div class="form-field full"><label>公开来源 URL</label><input id="prospectChannelSource" value="${escapeHtml(item.website)}"></div>
@@ -897,7 +903,7 @@ function openProspectChannelQualification(item: WebsiteOpportunity) {
       contactType,
       name: value("#prospectChannelName"),
       department: value("#prospectChannelDepartment"),
-      title: "",
+      title: value("#prospectChannelTitle"),
       identityStatus: "source_confirmed",
       channelType: value("#prospectChannelType"),
       value: contactValue,

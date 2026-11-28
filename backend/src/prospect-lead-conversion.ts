@@ -387,6 +387,32 @@ function leadContactName(
   return input.contact || contact.name || contact.department || contact.title;
 }
 
+/** 把同一候选下已识别的其它联系人（含渠道）压成可读摘要，写进线索备注，避免转化时丢失 */
+function prospectContactsDigest(
+  store: CrmStore,
+  input: NormalizedConversion
+) {
+  const contacts = store.prospectContacts.filter((item) =>
+    item.teamId === input.teamId
+    && item.ownerId === input.ownerId
+    && item.prospectId === input.prospectId
+  );
+  return contacts.map((contact) => {
+    const channels = store.prospectContactChannels.filter((channel) =>
+      channel.contactId === contact.id
+      && channel.teamId === input.teamId
+      && channel.ownerId === input.ownerId
+      && channel.prospectId === input.prospectId
+    );
+    return [
+      contact.name,
+      contact.department,
+      contact.title,
+      ...channels.map((channel) => `${channel.channelType}:${channel.value}`)
+    ].filter(Boolean).join(" · ");
+  }).join("；").slice(0, 1_800);
+}
+
 function conversionLead(
   input: NormalizedConversion,
   leadId: string,
@@ -585,6 +611,11 @@ function convertOnLocalStore(
       decision,
       sourceUrl(local, input, channel)
     );
+    const contactDigest = prospectContactsDigest(local, input);
+    if (contactDigest) {
+      lead.remark = [input.remark, `其它联系人：${contactDigest}`]
+        .filter(Boolean).join("；").slice(0, 2_000);
+    }
     local.leads.unshift(lead);
   } else {
     const existing = local.leads.find((item) =>
@@ -623,6 +654,12 @@ function convertOnLocalStore(
       decisionId: decision.id,
       channelId: channel.id,
       contactId: contact.id,
+      allContactIds: local.prospectContacts
+        .filter((item) =>
+          item.teamId === input.teamId
+          && item.ownerId === input.ownerId
+          && item.prospectId === input.prospectId)
+        .map((item) => item.id),
       approvedAt: decision.approvedAt,
       sourceEvidence: input.sourceEvidence
     }),

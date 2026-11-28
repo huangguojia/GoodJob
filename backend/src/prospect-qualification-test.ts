@@ -352,6 +352,42 @@ const channel = applyProspectQualificationCommand(store, {
 assert.equal("value" in channel.record ? channel.record.value : "", 
   "sales@qualification.example");
 
+// 同一公司不同联系人共用同一邮箱：渠道不得被判重到第一个联系人名下
+const secondContact = applyProspectQualificationCommand(store, {
+  kind: "add_contact",
+  teamId,
+  ownerId,
+  actorId: ownerId,
+  prospectId,
+  idempotencyKey: "contact-second-person",
+  contactType: "named_person",
+  name: "Li Wei",
+  department: "Purchasing",
+  title: "Purchasing Manager",
+  identityStatus: "source_confirmed",
+  sourceEvidenceId: contactEvidence.record.id,
+  createdAt: at(10)
+});
+const secondChannel = applyProspectQualificationCommand(store, {
+  kind: "add_contact_channel",
+  teamId,
+  ownerId,
+  actorId: ownerId,
+  prospectId,
+  idempotencyKey: "contact-channel-email-second",
+  contactId: secondContact.record.id,
+  channelType: "email",
+  value: "Sales@Qualification.Example",
+  sourceEvidenceId: contactEvidence.record.id,
+  acquiredAt: at(4),
+  createdAt: at(10)
+});
+assert.notEqual(secondChannel.record.id, channel.record.id,
+  "共享邮箱的两个联系人各自拥有独立渠道，不得判重");
+assert.equal("contactId" in secondChannel.record ? secondChannel.record.contactId : "",
+  secondContact.record.id,
+  "第二个渠道必须挂在第二个联系人名下");
+
 applyProspectQualificationCommand(store, {
   kind: "verify_contact_channel",
   teamId,

@@ -252,6 +252,30 @@ function protectedState(store: CrmStore) {
 
 function testCreateAndIdempotency() {
   const fixture = createFixture("create");
+  fixture.store.websiteOpportunities.push({
+    id: "candidate-with-contacts",
+    company: fixture.lead.company,
+    country: fixture.lead.country,
+    tenantProspectId: fixture.input.prospectId,
+    ownerId: fixture.ownerId,
+    teamId: fixture.teamId,
+    status: "preview",
+    contact: fixture.lead.contact,
+    contactInfo: fixture.lead.email,
+    createdAt: at(2),
+    extractedContacts: [{
+      kind: "person",
+      name: "Li Wei",
+      title: "Technical Manager",
+      emails: ["li.wei@create.example.test"],
+      phones: [],
+      whatsapp: [],
+      source: "cli_acquisition",
+      verificationStatus: "source_confirmed",
+      reasonCodes: ["technical"],
+      evidenceUrl: "https://create.example.test/team"
+    }]
+  } as never);
   const protectedBefore = protectedState(fixture.store);
   const result = convertProspectToCustomer(fixture.store, fixture.input);
 
@@ -261,6 +285,12 @@ function testCreateAndIdempotency() {
   assert.equal(result.customer.contact, fixture.lead.contact);
   assert.equal(result.customer.country, fixture.lead.country);
   assert.equal(result.customer.nextReminder, fixture.lead.nextFollowAt);
+  assert.equal(result.customer.email, fixture.lead.email,
+    "转客户时保留线索邮箱，不再强制清空");
+  assert.equal(result.customer.phone, fixture.lead.phone,
+    "转客户时保留线索电话");
+  assert.equal((result.customer.contactRemark || "").includes("Li Wei"), true,
+    "候选池其它联系人摘要写入客户联系方式备注");
   assert.equal(result.customer.ownerId, fixture.ownerId);
   assert.equal(result.customer.teamId, fixture.teamId);
   assert.equal(result.customer.billingName, "");

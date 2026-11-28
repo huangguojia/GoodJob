@@ -13,7 +13,7 @@ import {
   customerWonLabel, dealTone, loadCustomerOrders, normalizeWhatsAppPhone, openCustomerReleaseModal,
   renderCustomerDealProgress, renderCustomerOrders, renderCustomers, whatsappPluginRequest
 } from "./customers";
-import { badge, currentDateTimeText, escapeHtml, money, qs, qsa } from "./shared";
+import { badge, currentDateTimeText, escapeHtml, money, qs, qsa, renderOtherContactsSection } from "./shared";
 import { customerContactIcon, openDevelopmentEmail, openWhatsAppForContact, researchButtonIcon } from "./development-email";
 import { launchCustomerContact } from "./ai-engine-settings";
 import { whatsAppEntryAttrs, whatsAppEntryClass, whatsAppEntryHref, whatsAppWebLink } from "./whatsapp";
@@ -333,6 +333,7 @@ export function renderCustomerDetailPage(customer?: Customer) {
           <button class="customer-contact-action ${contacts.wechat ? "is-ready" : "is-empty"}" type="button" data-customer-contact="wechat">${customerContactIcon("wechat")}<span>微信 · ${contacts.wechat ? "点击复制" : "未维护"}</span></button>
         </div>
       </section>
+      ${renderOtherContactsSection(state.websiteOpportunities.find((item) => item.customerId === customer?.id)?.extractedContacts, "其它联系人（来源候选）")}
 
       <section class="customer-page-section full">
         <div class="customer-page-section-head"><div><h2>相关商机</h2><p>成交、推进中和历史关闭商机统一展示</p></div><button class="btn" type="button" data-customer-page-pipeline>打开商机管道</button></div>

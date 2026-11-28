@@ -2134,4 +2134,25 @@ assert.match(
   );
 }
 
+// 阶段4：多联系人只读展示——角色标签、职位录入、客户/线索详情展示入口必须同时存在
+{
+  assert.ok(
+    apiLayer.includes("ACQUISITION_ROLE_LABELS")
+    && apiLayer.includes("supply_chain")
+    && apiLayer.includes("technical")
+    && apiLayer.includes("production"),
+    "前端必须内置 7 类联系人角色标签"
+  );
+  assert.ok(
+    apiLayer.includes("renderOtherContactsSection")
+    && apiLayer.includes('id="prospectChannelTitle"'),
+    "必须有只读其它联系人区块和渠道核验职位输入框"
+  );
+  assert.ok(
+    apiLayer.includes('renderOtherContactsSection(sourceProspect?.extractedContacts')
+    && apiLayer.includes("state.websiteOpportunities.find((item) => item.customerId === customer?.id)"),
+    "线索与客户详情都必须从来源候选读取其它联系人"
+  );
+}
+
 console.log(JSON.stringify({ ok: true, checked: required.length }, null, 2));

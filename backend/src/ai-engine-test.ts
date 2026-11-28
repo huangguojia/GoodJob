@@ -18,6 +18,7 @@ import {
   applyResearchEnginePatch,
   buildAcquisitionCliPrompt,
   buildEmailCliPrompt,
+  acquisitionContactRole,
   acquisitionExtractedContacts,
   acquisitionPrimaryContact,
   buildResearchCliPrompt,
@@ -28,6 +29,7 @@ import {
   normalizeAcquisitionCompanies,
   normalizeEmailPatch,
   normalizeResearchPatch,
+  scoreAcquisitionContact,
   type EngineResearchSkeleton
 } from "./ai-engine-prompts.js";
 import {
@@ -302,13 +304,13 @@ async function main() {
   // ── 决策人 / 采购人邮箱准入（2026-10-31 用户要求）─────────────────────────
   const contactCompanies = normalizeAcquisitionCompanies({ companies: [
     { company: "DM Co", contacts: [{ name: "Anna Weber", title: "Managing Director", email: "anna.weber@dm.example", role: "decision_maker", sourceUrl: "https://dm.example/team" }] },
-    { company: "Buyer Co", contacts: [{ name: "Tomasz Nowak", title: "Purchasing Manager", email: "t.nowak@buyer.example" }] },
+    { company: "Buyer Co", contacts: [{ name: "Tomasz Nowak", title: "Purchasing Manager", email: "t.nowak@buyer.example", sourceUrl: "https://buyer.example/team" }] },
     { company: "Generic Co", contacts: [{ name: "Info Desk", title: "Managing Director", email: "info@generic.example" }] },
     { company: "SalesCo", contacts: [{ name: "Peter Lee", title: "Sales Director", email: "peter@sa.example" }] },
-    { company: "Flat Co", contactName: "Marie Dupont", contactTitle: "Directeur Général", contactEmail: "marie@flat.example" },
-    { company: "Mixed Co", contacts: [
-      { name: "Peter Lee", title: "Sales Director", email: "peter@mixed.example" },
-      { name: "Tomasz Nowak", title: "Purchasing Manager", email: "t.nowak@mixed.example" }
+    { company: "Flat Co", contactName: "Marie Dupont", contactTitle: "Directeur Général", contactEmail: "marie@flat.example", sourceUrl: "https://flat.example/team" },
+    { company: "Mixed Co", website: "https://mixed.example", contacts: [
+      { name: "Peter Lee", title: "Sales Director", email: "peter@mixed.example", sourceUrl: "https://mixed.example/sales" },
+      { name: "Tomasz Nowak", title: "Purchasing Manager", email: "t.nowak@mixed.example", sourceUrl: "https://mixed.example/team" }
     ] },
     { company: "No Contact Co" }
   ] });
@@ -320,8 +322,10 @@ async function main() {
     "Purchasing Manager 应判为采购人并准入");
   check(!byName("Generic Co").qualified && byName("Generic Co").contacts.length === 0,
     "info@ 是部门信箱，不是某个人的邮箱，必须挡掉");
-  check(!byName("SalesCo").qualified && byName("SalesCo").contacts[0]?.role === "other",
-    "Sales Director 是对外销售侧，不算决策人/采购人");
+  check(byName("SalesCo").contacts[0]?.role === "commercial"
+    && byName("SalesCo").contacts[0]?.qualified === false
+    && byName("SalesCo").qualified === true,
+    "Sales Director 归商务角色且未达 qualified；公司级 qualified 仅表示有可保存联系人");
   check(byName("Flat Co").qualified && byName("Flat Co").contacts[0]?.name === "Marie Dupont",
     "模型只给扁平 contactName/contactEmail 时也要认，并识别本地语职位（Directeur Général）");
   check(!byName("No Contact Co").qualified && byName("No Contact Co").contacts.length === 0,
@@ -344,15 +348,15 @@ async function main() {
   check(emptyPrimary.contact === "待维护" && emptyPrimary.contactInfo === ""
     && acquisitionExtractedContacts(byName("No Contact Co"), "2026-10-31T00:00:00.000Z").length === 0,
     "无联系人时回落「待维护」而不是 undefined/空对象");
-  // 同一家公司既有采购又有 Sales Director 时，落库只能留采购：否则主联系人会被挑成销售，
-  // 候选详情也会挂着不该发信的人（真实输出反例实验发现）。
+  // 同一家公司采购与商务都合格时，主联系人按综合分排序取采购；商务联系人仍独立保留。
   const mixedPrimary = acquisitionPrimaryContact(byName("Mixed Co"));
   const mixedExtracted = acquisitionExtractedContacts(byName("Mixed Co"), "2026-10-31T00:00:00.000Z");
   check(mixedPrimary.contactInfo === "t.nowak@mixed.example",
-    "主联系人必须跳过 role=other（Sales Director），不能把它当成决策人/采购人写进 contactInfo");
-  check(mixedExtracted.length === 1 && mixedExtracted[0]?.email === undefined
-    && mixedExtracted[0]?.emails?.[0] === "t.nowak@mixed.example",
-    "结构化联系人只能落决策人/采购人，Sales Director 这类 role=other 不许进候选池");
+    "主联系人按综合分取采购，不能按管理头衔或职位顺序挑成商务");
+  check(mixedExtracted.length === 2 && mixedExtracted[0]?.email === undefined
+    && mixedExtracted[0]?.emails?.[0] === "t.nowak@mixed.example"
+    && mixedExtracted[1]?.emails?.[0] === "peter@mixed.example",
+    "采购与商务两个合格联系人都要独立落库");
 
   // ── 增量获客：@@FOUND@@ 标记行提取（CLI 边搜边回协议）───────────────────────
   check(acquisitionPrompt.includes("@@FOUND@@") && acquisitionPrompt.includes("IMMEDIATELY print a single line"),
@@ -426,12 +430,184 @@ async function main() {
   check(extractAcquisitionFindings("").length === 0 && extractAcquisitionFindings("没有任何标记").length === 0,
     "无标记文本应返回空数组而不是抛错");
 
-  const streamWithContact = extractAcquisitionFindings('@@FOUND@@ {"company": "Gamma Metals", "website": "https://gamma.example", "contacts": [{"name": "Li Wei", "title": "Procurement Manager", "email": "li.wei@gamma.example"}]}');
+  const streamWithContact = extractAcquisitionFindings('@@FOUND@@ {"company": "Gamma Metals", "website": "https://gamma.example", "contacts": [{"name": "Li Wei", "title": "Procurement Manager", "email": "li.wei@gamma.example", "sourceUrl": "https://gamma.example/team"}]}');
   check(streamWithContact.length === 1 && streamWithContact[0]?.qualified === true,
     "增量 @@FOUND@@ 行带合格联系人时应判为可入池");
   check(streamWithContact[0]?.contacts[0]?.email === "li.wei@gamma.example"
     && streamWithContact[0]?.contacts[0]?.role === "purchasing",
     "增量行不依赖最终汇总，也要解析出邮箱与采购角色");
+
+  // ── 阶段 1b：多维度评分（按批准公式计算，不预设区间）──────────────────────
+  check(acquisitionContactRole("Supply Chain Manager") === "supply_chain"
+    && acquisitionContactRole("Technical Manager") === "technical"
+    && acquisitionContactRole("Production Manager") === "production"
+    && acquisitionContactRole("Operations Manager") === "operations"
+    && acquisitionContactRole("Sales Manager") === "commercial"
+    && acquisitionContactRole("Purchasing Manager") === "purchasing"
+    && acquisitionContactRole("CEO") === "decision_maker",
+    "七类角色按职位原文识别，CEO 不是采购角色");
+
+  const scoreA = scoreAcquisitionContact({
+    role: "purchasing", roleFromTitle: true, title: "Purchasing Manager",
+    email: "t.nowak@buyer.example", sourceUrl: "https://buyer.example/team",
+    companyWebsite: "https://buyer.example",
+    evidenceText: "Tomasz Nowak, Purchasing Manager, responsible for supplier selection and purchase approvals. t.nowak@buyer.example"
+  });
+  check(scoreA.total === 82 && scoreA.jobRelevance === 100
+    && scoreA.purchasingAuthority === 100 && scoreA.titleInfluence === 85
+    && scoreA.businessRelevance === 85 && scoreA.emailValidity === 94
+    && scoreA.sourceCredibility === 95,
+    "案例 A：采购经理+官网员工页+职责证据 = 82 分，逐维与公式一致");
+  check(Object.keys(scoreA.dimensions).length === 11
+    && Object.values(scoreA.dimensions).every((d) =>
+      Number.isFinite(d.score) && typeof d.verified === "boolean"
+      && typeof d.inferred === "boolean" && typeof d.evidence === "string"
+      && typeof d.code === "string" && typeof d.reason === "string"),
+    "每个维度都带 score/verified/inferred/evidence/code/reason");
+
+  const scoreB = scoreAcquisitionContact({
+    role: "decision_maker", roleFromTitle: true, title: "CEO",
+    email: "jane@ceo.example", sourceUrl: "https://ceo.example/about",
+    companyWebsite: "https://ceo.example",
+    evidenceText: "Jane Doe, CEO. jane@ceo.example"
+  });
+  check(scoreB.total === 47 && scoreB.purchasingAuthority === 0
+    && scoreB.dimensions.purchasingAuthority.code === "PURCHASING_AUTHORITY_UNVERIFIED_MANAGEMENT_ONLY"
+    && scoreB.dimensions.purchasingAuthority.verified === false,
+    "案例 B：CEO 可为 qualified，但采购决策权为 0 且标记未验证，不得当采购决策人");
+  check(scoreB.total < scoreA.total,
+    "CEO 综合分不得高于有采购职责证据的采购经理");
+
+  const scoreC = scoreAcquisitionContact({
+    role: "commercial", roleFromTitle: true, title: "Sales Director",
+    email: "peter@sa.example", sourceUrl: "https://www.zoominfo.com/c/peter-lee",
+    companyWebsite: ""
+  });
+  check(scoreC.total === 33 && scoreC.businessRelevance === 39
+    && scoreC.dimensions.sourceCredibility.code === "SOURCE_THIRD_PARTY_DATABASE"
+    && scoreC.dimensions.emailAuthenticity.score === 0,
+    "案例 C：第三方库无职责证据 = 33 分，邮箱真实性不因来源而提升");
+
+  const scoreD = scoreAcquisitionContact({
+    role: "technical", roleFromTitle: true, title: "Technical Manager",
+    email: "li.wei@tech.example", sourceUrl: "https://tech.example/team",
+    companyWebsite: "https://tech.example",
+    evidenceText: "Li Wei, Technical Manager, responsible for product adaptation. li.wei@tech.example"
+  });
+  check(scoreD.total === 61 && scoreD.technicalInfluence === 100
+    && scoreD.purchasingAuthority === 0,
+    "案例 D：技术经理 = 61 分，技术影响力独立计分，采购权为 0");
+
+  const scoreE = scoreAcquisitionContact({
+    role: "purchasing", roleFromTitle: true, title: "Purchasing Manager",
+    email: "t.nowak@purchaser.example", sourceUrl: "http://dir.example/purchasing",
+    companyWebsite: ""
+  });
+  check(scoreE.total === 44 && scoreE.jobRelevance === 100
+    && scoreE.purchasingAuthority === 0
+    && scoreE.dimensions.purchasingAuthority.code === "PURCHASING_AUTHORITY_UNVERIFIED_NO_DUTY",
+    "案例 E：采购岗位归属确认但无职责证据，采购权 0、综合 44 分");
+
+  // ── 阶段 1b：同一公司 6 名不同部门联系人独立保存 ────────────────────────────
+  const sixContacts = [
+    { name: "A Patel", title: "Purchasing Manager", email: "a.patel@multi.example", role: "purchasing", evidence: "A Patel, Purchasing Manager, responsible for supplier approvals. a.patel@multi.example" },
+    { name: "B Li", title: "Technical Manager", email: "b.li@multi.example", role: "technical", evidence: "B Li, Technical Manager, responsible for technical adaptation. b.li@multi.example" },
+    { name: "C Nguyen", title: "Production Manager", email: "c.nguyen@multi.example", role: "production", evidence: "C Nguyen, Production Manager, responsible for production planning. c.nguyen@multi.example" },
+    { name: "D Smith", title: "Operations Manager", email: "d.smith@multi.example", role: "operations", evidence: "D Smith, Operations Manager, responsible for operations. d.smith@multi.example" },
+    { name: "E Garcia", title: "Commercial Manager", email: "e.garcia@forum.example", role: "commercial", evidence: "" },
+    { name: "CEO", title: "CEO", email: "ceo@multi.example", role: "decision_maker", evidence: "CEO. ceo@multi.example" }
+  ];
+  const sixLines = sixContacts.map((contact) => JSON.stringify({
+    company: "Multi Corp", country: "Germany", website: "https://multi.example",
+    contacts: [{ ...contact, sourceUrl: contact.email.includes("forum")
+      ? "http://forum.example/thread" : "https://multi.example/team" }]
+  })).map((line) => `@@FOUND@@ ${line}`).join("\n");
+  const sixFindings = extractAcquisitionFindings(sixLines);
+  check(sixFindings.length === 1 && sixFindings[0]?.contacts.length === 6,
+    "同一公司 6 名不同部门联系人归并到 1 家公司，6 人独立保留");
+  check(new Set(sixFindings[0]?.contacts.map((c) => c.email)).size === 6,
+    "6 个不同邮箱的联系人不得被去重合并");
+  check(sixFindings[0]?.contacts.filter((c) => c.qualified).length === 5,
+    "F5 来源未验证不 qualified；其余 5 人 qualified");
+  const ceoContact = sixFindings[0]?.contacts.find((c) => c.role === "decision_maker");
+  check(ceoContact?.qualified === true
+    && ceoContact?.score?.dimensions.purchasingAuthority.score === 0,
+    "CEO 可收录，但采购决策权仍为 0");
+
+  const sixExtracted = acquisitionExtractedContacts(sixFindings[0]!, "2026-11-22T00:00:00.000Z");
+  check(sixExtracted.length === 6 && sixExtracted.every((item) => (item.scoreDimensions || []).length === 11),
+    "6 名已保存联系人（含未合格的 F5）各自带完整 11 维评分详情");
+  const persisted = JSON.parse(JSON.stringify(sixExtracted));
+  check(persisted[0]?.scoreDimensions?.every((d: { code: string; evidence: string; verified: boolean; inferred: boolean; reason: string }) =>
+    typeof d.code === "string" && typeof d.evidence === "string"
+    && typeof d.verified === "boolean" && typeof d.inferred === "boolean"
+    && typeof d.reason === "string")
+    && persisted[0]?.confidence === sixExtracted[0]?.confidence,
+    "评分维度与证据经 extracted_contacts_json 序列化往返后完整保留");
+  const f5 = scoreAcquisitionContact({
+    role: "commercial", roleFromTitle: true, title: "Commercial Manager",
+    email: "e.garcia@forum.example", sourceUrl: "http://forum.example/thread",
+    companyWebsite: "https://multi.example"
+  });
+  check(f5.businessRelevance === 39 && f5.total === 31,
+    "F5 无域名匹配证据：业务相关性 39、综合 31");
+
+  // ── 审查修复 P1：同名不同国家/官网的公司不得合并 ───────────────────────────
+  const p1Lines = [
+    { company: "ABC GmbH", country: "Germany", website: "https://abc.de", contacts: [{ name: "Hans Mueller", title: "Purchasing Manager", email: "h.mueller@abc.de", sourceUrl: "https://abc.de/team" }] },
+    { company: "ABC GmbH", country: "Austria", website: "https://abc.at", contacts: [{ name: "Anna Weber", title: "Technical Manager", email: "a.weber@abc.at", sourceUrl: "https://abc.at/team" }] }
+  ].map((item) => `@@FOUND@@ ${JSON.stringify(item)}`).join("\n");
+  const p1Findings = extractAcquisitionFindings(p1Lines);
+  check(p1Findings.length === 2
+    && p1Findings[0]?.country === "Germany" && p1Findings[1]?.country === "Austria"
+    && p1Findings[0]?.contacts.length === 1 && p1Findings[1]?.contacts.length === 1,
+    "同名但国家与官网都不同的公司必须独立保留，联系人不得交叉合并");
+
+  // P1 补充：同名、同国家、官网域名不同，仍必须视为两家公司
+  const p1SameCountryLines = [
+    { company: "Twin Co", country: "Germany", website: "https://twin-a.example", contacts: [{ name: "A Schmidt", title: "Purchasing Manager", email: "a@twin-a.example", sourceUrl: "https://twin-a.example/team" }] },
+    { company: "Twin Co", country: "Germany", website: "https://twin-b.example", contacts: [{ name: "B Schmidt", title: "Technical Manager", email: "b@twin-b.example", sourceUrl: "https://twin-b.example/team" }] }
+  ].map((item) => `@@FOUND@@ ${JSON.stringify(item)}`).join("\n");
+  const p1SameCountry = extractAcquisitionFindings(p1SameCountryLines);
+  check(p1SameCountry.length === 2
+    && p1SameCountry[0]?.website === "https://twin-a.example"
+    && p1SameCountry[1]?.website === "https://twin-b.example"
+    && p1SameCountry[0]?.contacts.length === 1 && p1SameCountry[1]?.contacts.length === 1,
+    "同名同国家但官网域名不同必须独立保存，联系人在各自公司下保留");
+
+  // ── 审查修复 P2：公司级 sourceUrl 回退，但不充当联系人身份验证 ─────────────
+  const p2Findings = extractAcquisitionFindings(JSON.stringify({
+    company: "Fallback Co", country: "Germany", website: "https://fallback.example",
+    sourceUrl: "https://fallback.example/team",
+    contacts: [{ name: "Li Wei", title: "Purchasing Manager", email: "li.wei@fallback.example" }]
+  }).replace(/^/, "@@FOUND@@ "));
+  const p2Contact = p2Findings[0]?.contacts[0];
+  check(p2Contact?.qualified === true
+    && p2Contact?.score?.dimensions.sourceCredibility.code.includes("SOURCE_COMPANY_FALLBACK")
+    && p2Contact?.score?.dimensions.emailAuthenticity.score === 0,
+    "联系人无 sourceUrl 时可回退公司来源获得来源可信度；但联系人身份仍未被验证");
+
+  // ── 审查修复 P4/P5：无邮箱联系人独立保存，三态语义一致 ─────────────────────
+  const noEmailLines = [
+    { company: "No Mail Co", country: "Germany", website: "https://nomail.example", sourceUrl: "https://nomail.example/team", contacts: [{ name: "A Patel", title: "Purchasing Manager" }] },
+    { company: "No Mail Co", country: "Germany", website: "https://nomail.example", contacts: [{ name: "B Li", title: "Technical Manager" }] },
+    { company: "No Mail Co", country: "Germany", website: "https://nomail.example", contacts: [{ name: "C Nguyen", title: "Production Manager" }] }
+  ].map((item) => `@@FOUND@@ ${JSON.stringify(item)}`).join("\n");
+  const noEmailFindings = extractAcquisitionFindings(noEmailLines);
+  check(noEmailFindings.length === 1 && noEmailFindings[0]?.contacts.length === 3,
+    "3 名同名不同职位的无邮箱联系人独立保留，不因缺邮箱被合并或丢弃");
+  const noEmailExtracted = acquisitionExtractedContacts(noEmailFindings[0]!, "2026-11-22T00:00:00.000Z");
+  check(noEmailExtracted.length === 3
+    && noEmailExtracted.every((item) => item.emails.length === 0
+      && item.reasonCodes?.includes("CONTACT_NO_EMAIL")
+      && item.verificationStatus === "unverified"
+      && (item.scoreDimensions || []).length === 11),
+    "无邮箱但具名且有职位的联系人可落库，评分维度完整，身份 unverified");
+  check(noEmailFindings[0]?.contacts.every((contact) => contact.saved === true && contact.qualified === false),
+    "saved 不等于 qualified：无邮箱联系人已保存但不具备业务开发资格");
+  const rejectedNoName = extractAcquisitionFindings('@@FOUND@@ {"company":"Reject Co","country":"Germany","website":"https://reject.example","contacts":[{"title":"CEO"}]}');
+  check(rejectedNoName.length === 1 && rejectedNoName[0]?.contacts.length === 0,
+    "无姓名且无邮箱的记录仍按安全规则拒绝");
 
   console.log(JSON.stringify({
     ok: true,

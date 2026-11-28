@@ -100,7 +100,7 @@ import {
 import "./ai-engine-settings.js"; // 保持模块加载顺序与拆分前一致
 import { aiEngineAdapterLabel, clampAiEngineTimeout, engineCliProfile, readTeamAiEngineSettings, RESEARCH_ENGINE_SOURCES, resolveEngineSource } from "./ai-engine-settings.js";
 import "./ai-engine-prompts.js"; // 保持模块加载顺序与拆分前一致
-import { acquisitionExtractedContacts, acquisitionPrimaryContact, applyResearchEnginePatch, buildEmailCliPrompt, buildResearchCliPrompt, type EngineAcquisitionCompany, extractAcquisitionFindings, extractEngineJson, normalizeAcquisitionCompanies, normalizeEmailPatch, normalizeTenderReport, type TenderDailyReport } from "./ai-engine-prompts.js";
+import { acquisitionExtractedContacts, acquisitionFindingContactKey, acquisitionPrimaryContact, applyResearchEnginePatch, buildEmailCliPrompt, buildResearchCliPrompt, type EngineAcquisitionCompany, extractAcquisitionFindings, extractEngineJson, normalizeAcquisitionCompanies, normalizeEmailPatch, normalizeTenderReport, type TenderDailyReport } from "./ai-engine-prompts.js";
 import { getAiEngineJobRepository, type AiEngineJob } from "./ai-engine-jobs.js";
 import "./ai-engine-service.js"; // 保持模块加载顺序与拆分前一致
 import { cliTaskDone, engineInlineWaitMilliseconds, EngineUnavailableError, enqueueEngineCliTask, pickEngineRunner, readEngineCliTask, waitForEngineCliTask } from "./ai-engine-service.js";
@@ -3070,11 +3070,15 @@ async function syncAcquisitionCandidates(
 // 提示词（buildAcquisitionCliPrompt）要求 CLI 边搜边打标记行；这里从任务事件流
 // （assistant 文本，Runner 实时推给 CRM 存档）里逐行抠出来、去重后立刻入池，
 // 不再等整个任务结束。搜到多少返回多少，用户在候选清单里实时可见。
-/** 每个作业已同步过的发现签名（company|website），避免轮询重复触发；进程重启后丢失也只是多跑一次幂等同步 */
+/** 每个作业已同步过的发现签名（公司 + 联系人集合），避免轮询重复触发；进程重启后丢失也只是多跑一次幂等同步 */
 const acquisitionFindingsSeen = new Map<string, Set<string>>();
 
 function acquisitionFindingKey(record: EngineAcquisitionCompany) {
-  return `${record.company.trim().toLowerCase()}|${record.website.trim().toLowerCase()}`;
+  const contacts = record.contacts
+    .map((contact) => acquisitionFindingContactKey(contact, record.company, record.website))
+    .sort()
+    .join(",");
+  return `${record.company.trim().toLowerCase()}|${record.website.trim().toLowerCase()}|${contacts}`;
 }
 
 /** 把作业事件流里还没同步过的发现同步进候选清单；返回该作业累计已同步数（供前端实时展示） */
@@ -4248,6 +4252,7 @@ async function convertAgentProspectToLead(
     item.teamId === session.teamId && item.ownerId === session.id && item.tenantProspectId === candidate.tenantProspectId
   );
   linkedCandidates.forEach((item) => {
+    item.leadId = result.lead.id;
     migrateProspectFollowUpTodos(store, item, result.lead.id);
     linkProcurementContextToLead(store, item, result.lead.id);
   });
@@ -5967,6 +5972,8 @@ export function isSameProviderOpportunity(existing: WebsiteOpportunity, incoming
   // 但携带各自 providerRecordId 的记录是独立证据，必须保留（见 self-test 契约）。
   // 名字键过短（<4 字符）不参与，避免误并「3M」之类的短名牌。
   if (existingRecordKeys.size > 0 || incomingRecordKeys.size > 0) return false;
+  // 双方都有官网且域名不同 → 视为不同公司（与 CLI 获客的公司归并口径一致）
+  if (existingDomain && incomingDomain && existingDomain !== incomingDomain) return false;
   const existingNameKey = normalizeCrmCompanyName(existing.company || "");
   const incomingNameKey = normalizeCrmCompanyName(incoming.company || "");
   return Boolean(
@@ -6112,7 +6119,11 @@ export function persistProviderOpportunities(
       // 「待维护」，CLI 再次找到决策人/采购人邮箱也写不进去（用户会以为获客没生效）。
       if (!existing.contactInfo && item.contactInfo) existing.contactInfo = item.contactInfo;
       if ((!existing.contact || existing.contact === "待维护") && item.contact) existing.contact = item.contact;
-      if (!existing.extractedContacts?.length && item.extractedContacts?.length) existing.extractedContacts = item.extractedContacts;
+      // 合并而非只在空时赋值：重复获客发现的新联系人要补进来，已有联系人（含评分与 scoreDimensions）不被覆盖
+      existing.extractedContacts = mergeProspectContactEvidence(
+        existing.extractedContacts || [],
+        item.extractedContacts || []
+      );
       existing.sourceEvidence = sourceEvidence;
       existing.confidence = confidence;
       existing.searchReport = item.searchReport || prospectSearchReport({
@@ -6122,6 +6133,10 @@ export function persistProviderOpportunities(
       if (reportNeedsRefresh) withProspectVerificationReport(existing);
       return existing;
     }
+    const mergedExtractedContacts = mergeProspectContactEvidence(
+      existing.extractedContacts || [],
+      item.extractedContacts || []
+    );
     Object.assign(existing, item, {
       id: existing.id,
       status: existing.status,
@@ -6129,10 +6144,14 @@ export function persistProviderOpportunities(
       dealId: existing.dealId,
       leadId: existing.leadId,
       createdAt: existing.createdAt,
+      // 主联系方式不被新候选覆盖；新候选只补空值
+      contact: existing.contact && existing.contact !== "待维护" ? existing.contact : item.contact,
+      contactInfo: existing.contactInfo || item.contactInfo,
       sourceEvidence,
       confidence,
       verificationReport: existingVerificationReport
     });
+    existing.extractedContacts = mergedExtractedContacts;
     if (reportNeedsRefresh) withProspectVerificationReport(existing);
     return existing;
   });

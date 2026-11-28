@@ -311,6 +311,20 @@ const ROLE_DETAIL: Record<DevelopmentEmailRecipientRoleKey, Omit<DevelopmentEmai
 };
 
 /** 从联系人文本 + 邮箱类型推断角色与决策权。 */
+/**
+ * 只按职位原文分类，不掺入姓名/邮箱推测。
+ * 供获客等模块复用同一份岗位词表，避免两处正则各自漂移；
+ * 决策人判定仍由调用方使用自己更严格的规则（裸 director 不算老板）。
+ */
+export function classifyRoleByTitle(title: string): DevelopmentEmailRecipientRoleKey | "" {
+  const probe = String(title || "").trim();
+  if (!probe) return "";
+  for (const rule of ROLE_RULES) {
+    if (rule.pattern.test(probe)) return rule.key;
+  }
+  return "";
+}
+
 export function developmentEmailRecipientRole(contactName: string, email: string): DevelopmentEmailRecipientRole {
   const contact = (contactName || "").trim();
   const mailbox = (email || "").trim().toLowerCase();

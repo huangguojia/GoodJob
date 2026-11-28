@@ -377,6 +377,25 @@ function findExistingCustomer(
   return customer;
 }
 
+/** 把候选池里全部已保存联系人压成摘要，写入客户联系方式备注，避免转客户时只留主联系人 */
+function candidateContactsDigest(
+  store: CrmStore,
+  input: NormalizedConversion
+) {
+  const candidate = store.websiteOpportunities.find((item) =>
+    item.teamId === input.teamId
+    && item.ownerId === input.ownerId
+    && item.tenantProspectId === input.prospectId
+  );
+  return (candidate?.extractedContacts || []).map((contact) => [
+    contact.name,
+    contact.title,
+    ...(contact.emails || []).map((email) => `email:${email}`),
+    ...(contact.phones || []).map((phone) => `phone:${phone}`),
+    ...(contact.whatsapp || []).map((value) => `whatsapp:${value}`)
+  ].filter(Boolean).join(" · ")).join("；").slice(0, 480);
+}
+
 function newCustomer(
   input: NormalizedConversion,
   lead: Lead,
@@ -399,8 +418,8 @@ function newCustomer(
     companyFullName: input.company || lead.company,
     billingAddress: "",
     documentContact: "",
-    phone: "",
-    email: "",
+    phone: lead.phone || "",
+    email: lead.email || "",
     website: "",
     defaultPortDischarge: "",
     defaultIncoterm: "",
@@ -581,6 +600,10 @@ function convertOnLocalStore(
       );
     }
     customer = newCustomer(input, lead, ids.customerId);
+    const candidateDigest = candidateContactsDigest(local, input);
+    if (candidateDigest) {
+      customer.contactRemark = `其它联系人：${candidateDigest}`.slice(0, 500);
+    }
     local.customers.unshift(customer);
   } else {
     customer = findExistingCustomer(local, input);

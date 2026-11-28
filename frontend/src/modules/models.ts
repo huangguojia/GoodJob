@@ -12,6 +12,18 @@ export type DashboardPeriod = "today" | "week" | "month";
 export const DASHBOARD_LIVE_REFRESH_MS = 30_000;
 export const EXCHANGE_RATE_REFRESH_MS = 15 * 60 * 1000;
 
+/** CLI 获客联系人角色码 → 中文标签（含旧的两类，旧数据徽章文案不变） */
+export const ACQUISITION_ROLE_LABELS: Record<string, string> = {
+  decision_maker: "决策人",
+  purchasing: "采购人",
+  supply_chain: "供应链",
+  technical: "技术",
+  production: "生产",
+  operations: "运营",
+  commercial: "商务",
+  other: "其他"
+};
+
 export interface User {
   id: string;
   name: string;
@@ -1956,6 +1968,16 @@ export interface WebsiteOpportunity {
     observedAt?: string;
     reasonCodes?: string[];
     evidenceExcerpt?: string;
+    /** 逐维评分与证据，随候选 JSON 保存；客户详情可据此追溯 */
+    scoreDimensions?: Array<{
+      key: string;
+      score: number;
+      verified: boolean;
+      inferred: boolean;
+      evidence: string;
+      code: string;
+      reason: string;
+    }>;
     corroboratedSources?: Array<{ sourceId: string; sourceLabel: string; evidenceUrl: string }>;
     evidenceUrl: string;
   }>;

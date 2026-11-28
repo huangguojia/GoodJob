@@ -252,6 +252,7 @@ export function registerProspectingRoutes(app: Express) {
         && item.tenantProspectId === req.params.id
       );
       linkedCandidates.forEach((candidate) => {
+        candidate.leadId = result.lead.id;
         migrateProspectFollowUpTodos(store, candidate, result.lead.id)
         linkProcurementContextToLead(store, candidate, result.lead.id);
       });
