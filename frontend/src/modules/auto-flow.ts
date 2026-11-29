@@ -5,8 +5,8 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { activateNavView } from "../prototype-api";
-import { type AiEngineJobView, type LfindTaskResponse } from "./models";
-import { escapeHtml, qs, qsa } from "./shared";
+import { type AiEngineJobView, type LfindTaskResponse, type WebsiteOpportunity } from "./models";
+import { bindContactChannelCopy, contactChannelsHtml, contactScoreDimensionsHtml, escapeHtml, qs, qsa } from "./shared";
 import { awaitAiEngineJob, effectiveResearchSource } from "./ai-engine-settings";
 import { api, toast } from "./ui";
 
@@ -96,8 +96,13 @@ interface AutoFlowArtifacts {
     exclusions: string[];
   } | null;
   lfindTaskId?: string;
-  /** 获客节点入池的候选（id/company/email 最小集） */
-  opportunities: Array<{ id: string; company: string; email: string }>;
+  /** 获客节点入池的候选：保留完整 extractedContacts，联系人详情与搜客页复用同一结构 */
+  opportunities: Array<{
+    id: string;
+    company: string;
+    email: string;
+    extractedContacts?: WebsiteOpportunity["extractedContacts"];
+  }>;
   /** 背调结论：prospectId -> 摘要（null = 该家背调失败但流程继续） */
   researched: Record<string, { score: number; verdict: string } | null>;
   /** 写信节点备好的草稿 */
@@ -540,6 +545,8 @@ interface AutoFlowResultRow {
   c3: string;
   tag?: string;
   tone?: "ok" | "wait" | "warn";
+  /** 仅【获客·本次产出】使用：点击公司名在当前页展开背景详情，不跳转搜客。 */
+  detailKey?: string;
 }
 
 interface AutoFlowResultPayload {
@@ -548,6 +555,8 @@ interface AutoFlowResultPayload {
 }
 
 let autoFlowResults: Record<string, AutoFlowResultPayload> = {};
+/** 本次产出的原始候选按行暂存，仅供当前页详情弹层读取；不写库、不跳转搜客。 */
+const autoFlowDetailItems: Record<string, Record<string, unknown>> = {};
 let autoFlowResultKey: string | null = null;
 /** 同一份数据只请求一次：获客与背调共用候选列表，写信与发送共用发信台账。 */
 const autoFlowSources: Record<string, Promise<unknown>> = {};
@@ -583,15 +592,18 @@ async function loadAutoFlowResult(key: string): Promise<AutoFlowResultPayload> {
     const data = await autoFlowSource<{ opportunities?: Array<Record<string, unknown>> }>("opportunities", "/api/tools/website-opportunities");
     const list = Array.isArray(data.opportunities) ? data.opportunities : [];
     total = list.length;
-    rows = list.slice(0, 20).map((item) => {
+    rows = list.slice(0, 20).map((item, index) => {
       const report = (item.verificationReport || {}) as Record<string, unknown>;
       const scorecard = (item.scorecard || {}) as Record<string, unknown>;
       const confidence = (scorecard.enterpriseConfidence || {}) as Record<string, unknown>;
+      const detailKey = `of_${String(item.id || index)}`;
+      if (key === "prospect") autoFlowDetailItems[detailKey] = item;
       return key === "prospect"
         ? {
             c1: clamp(item.company, 22),
             c2: clamp(`${String(item.country || "—")} · ${String(item.business || item.description || "").slice(0, 24)}`),
-            c3: clamp(item.sourceLabel || item.source || "—", 12)
+            c3: clamp(item.sourceLabel || item.source || "—", 12),
+            detailKey
           }
         : {
             c1: clamp(item.company, 22),
@@ -637,6 +649,124 @@ async function loadAutoFlowResult(key: string): Promise<AutoFlowResultPayload> {
   return autoFlowResults[key];
 }
 
+function autoFlowDetailValue(value: unknown): string {
+  const text = String(value ?? "").trim();
+  return text || "—";
+}
+
+function autoFlowDetailUrl(value: unknown): string {
+  const text = String(value ?? "").trim();
+  return /^https?:\/\//iu.test(text) ? text : "";
+}
+
+function autoFlowDetailLink(value: unknown, label?: string): string {
+  const url = autoFlowDetailUrl(value);
+  return url
+    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label || url)}</a>`
+    : escapeHtml(autoFlowDetailValue(value));
+}
+
+function autoFlowDetailKv(label: string, valueHtml: string): string {
+  return `<div class="afd-kv"><span>${escapeHtml(label)}</span><b>${valueHtml}</b></div>`;
+}
+
+function autoFlowDetailSection(title: string, body: string): string {
+  return `<section class="afd-sec"><h4>${escapeHtml(title)}</h4>${body}</section>`;
+}
+
+function autoFlowCloseCompanyDetail() {
+  const overlay = qs<HTMLElement>("#afCompanyDetail");
+  if (overlay) overlay.hidden = true;
+}
+
+/** 在当前自动流页面展开候选背景详情；不写任何库，也不切换到搜客视图。 */
+function autoFlowShowCompanyDetail(key: string) {
+  const item = autoFlowDetailItems[key];
+  if (!item) {
+    toast("这条产出的背景数据已刷新，请重新展开获客节点", "error");
+    return;
+  }
+  const verification = (item.verificationReport || {}) as Record<string, unknown>;
+  const searchReport = (item.searchReport || {}) as Record<string, unknown>;
+  const scorecard = (item.scorecard || {}) as Record<string, unknown>;
+  const icp = (scorecard.icpMatch || {}) as Record<string, unknown>;
+  const vqa = (scorecard.vqa || {}) as Record<string, unknown>;
+  const evidence = Array.isArray(item.sourceEvidence) ? item.sourceEvidence as Array<Record<string, unknown>> : [];
+  const checks = Array.isArray(verification.checks) ? verification.checks as Array<Record<string, unknown>> : [];
+  const checkedSources = Array.isArray(searchReport.checkedSources) ? searchReport.checkedSources as Array<Record<string, unknown>> : [];
+  const contacts = Array.isArray(item.extractedContacts) ? item.extractedContacts as Array<Record<string, unknown>> : [];
+  const tags = [item.business, item.description, item.coverageClassification].map((value) => autoFlowDetailValue(value)).filter((value) => value !== "—");
+
+  const basic = autoFlowDetailSection("基本信息", [
+    autoFlowDetailKv("公司", escapeHtml(autoFlowDetailValue(item.company))),
+    autoFlowDetailKv("国家 / 地区", escapeHtml(autoFlowDetailValue(item.country))),
+    autoFlowDetailKv("业务", escapeHtml(autoFlowDetailValue(item.business))),
+    autoFlowDetailKv("状态", escapeHtml(autoFlowDetailValue(item.status))),
+    autoFlowDetailKv("来源", escapeHtml(autoFlowDetailValue(item.sourceLabel || item.source))),
+    autoFlowDetailKv("创建时间", escapeHtml(autoFlowDetailValue(item.createdAt)))
+  ].join(""));
+
+  const website = autoFlowDetailSection("官网与业务标签", [
+    autoFlowDetailKv("官网", autoFlowDetailLink(item.website)),
+    autoFlowDetailKv("业务标签", tags.length ? escapeHtml(tags.join(" · ")) : "—"),
+    autoFlowDetailKv("公司简介", escapeHtml(autoFlowDetailValue(item.description)))
+  ].join(""));
+
+  const icpBody = [
+    autoFlowDetailKv("ICP 匹配分", escapeHtml(autoFlowDetailValue(icp.score))),
+    autoFlowDetailKv("评估状态", escapeHtml(autoFlowDetailValue(icp.status))),
+    autoFlowDetailKv("通过资格门禁", vqa.qualified === true ? "是" : vqa.qualified === false ? "否" : "—"),
+    autoFlowDetailKv("原因码", escapeHtml((Array.isArray(vqa.reasonCodes) ? vqa.reasonCodes : []).join("、") || "—")),
+    autoFlowDetailKv("ICP 证据引用", escapeHtml((Array.isArray(icp.evidenceRefs) ? icp.evidenceRefs : []).join("、") || "—"))
+  ].join("");
+  const icpSection = autoFlowDetailSection("ICP 评估", icpBody);
+
+  const research = autoFlowDetailSection("背调结论与证据", [
+    autoFlowDetailKv("核验等级", escapeHtml(autoFlowDetailValue(verification.levelLabel || verification.level))),
+    autoFlowDetailKv("结论", escapeHtml(autoFlowDetailValue(verification.conclusion))),
+    autoFlowDetailKv("生成时间", escapeHtml(autoFlowDetailValue(verification.generatedAt))),
+    checks.length
+      ? `<ul class="afd-list">${checks.map((check) => `<li><b>${escapeHtml(autoFlowDetailValue(check.label || check.code))}</b> · ${escapeHtml(autoFlowDetailValue(check.status))}<br>${escapeHtml(autoFlowDetailValue(check.summary))}<br><small>${escapeHtml(autoFlowDetailValue(check.source))}</small></li>`).join("")}</ul>`
+      : '<p class="afd-none">暂无逐项核验记录</p>',
+    autoFlowDetailKv("搜索报告", escapeHtml(autoFlowDetailValue(searchReport.summary))),
+    checkedSources.length
+      ? `<ul class="afd-list">${checkedSources.map((source) => `<li>${autoFlowDetailLink(source.url, autoFlowDetailValue(source.title))}<br>${escapeHtml(autoFlowDetailValue(source.finding))}<br><small>${escapeHtml((Array.isArray(source.verifiedFields) ? source.verifiedFields : []).join("、") || "—")}</small></li>`).join("")}</ul>`
+      : '<p class="afd-none">暂无已核查来源</p>'
+  ].join(""));
+
+  const sources = autoFlowDetailSection("来源链接", evidence.length
+    ? `<ul class="afd-list">${evidence.map((source) => `<li>${autoFlowDetailLink(source.sourceUrl, autoFlowDetailValue(source.providerId || source.sourceUrl))}${autoFlowDetailUrl(source.officialWebsite) ? ` · ${autoFlowDetailLink(source.officialWebsite, "官网")}` : ""}<br>${escapeHtml(autoFlowDetailValue(source.evidenceSummary))}<br><small>${escapeHtml(autoFlowDetailValue(source.recordType))} · ${escapeHtml(autoFlowDetailValue(source.fetchedAt))}</small></li>`).join("")}</ul>`
+    : '<p class="afd-none">暂无来源证据记录</p>');
+
+  const contactFinding = (searchReport.contactFinding || {}) as Record<string, unknown>;
+  const contactsSection = autoFlowDetailSection("联系人与联系方式", [
+    autoFlowDetailKv("联系方式核验", escapeHtml(autoFlowDetailValue(contactFinding.status))),
+    autoFlowDetailKv("联系方式来源", autoFlowDetailLink(contactFinding.sourceUrl)),
+    contacts.length
+      ? `<ul class="afd-list">${contacts.slice(0, 25).map((contact) => `<li><b>${escapeHtml(autoFlowDetailValue(contact.name))}</b> · ${escapeHtml(autoFlowDetailValue(contact.title))}<br>${contactChannelsHtml(contact as NonNullable<WebsiteOpportunity["extractedContacts"]>[number])}${contactScoreDimensionsHtml(contact as NonNullable<WebsiteOpportunity["extractedContacts"]>[number])}<br><small>${escapeHtml(autoFlowDetailValue(contact.sourceLabel || contact.source))} · ${autoFlowDetailLink(contact.evidenceUrl, "证据")}</small></li>`).join("")}</ul>`
+      : '<p class="afd-none">暂无结构化联系人</p>'
+  ].join(""));
+
+  let overlay = qs<HTMLElement>("#afCompanyDetail");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "afCompanyDetail";
+    overlay.className = "afd-overlay";
+    document.body.appendChild(overlay);
+  }
+  overlay.hidden = false;
+  overlay.innerHTML = `
+    <div class="afd-mask" data-afd-close></div>
+    <div class="afd-panel" role="dialog" aria-modal="true" aria-label="公司背景详情">
+      <div class="afd-head">
+        <div><small>自动流获客 · 本次产出</small><h3>${escapeHtml(autoFlowDetailValue(item.company))}</h3></div>
+        <button class="afd-close" type="button" data-afd-close aria-label="关闭">×</button>
+      </div>
+      <div class="afd-body">${basic}${website}${icpSection}${research}${sources}${contactsSection}</div>
+    </div>`;
+  bindContactChannelCopy(qs<HTMLElement>(".afd-panel", overlay));
+}
+
 function autoFlowRenderResult(key: string, payload?: AutoFlowResultPayload, error?: string) {
   const box = qs<HTMLElement>("#afResult");
   if (!box) return;
@@ -654,7 +784,7 @@ function autoFlowRenderResult(key: string, payload?: AutoFlowResultPayload, erro
             <tbody>${payload.rows
               .map(
                 (row) =>
-                  `<tr><td>${escapeHtml(row.c1)}</td><td>${escapeHtml(row.c2)}</td><td>${escapeHtml(row.c3)}${
+                  `<tr><td>${row.detailKey ? `<button class="link af-company-link" type="button" data-detail="${escapeHtml(row.detailKey)}" title="查看公司背景详情">${escapeHtml(row.c1)}</button>` : escapeHtml(row.c1)}</td><td>${escapeHtml(row.c2)}</td><td>${escapeHtml(row.c3)}${
                     row.tag ? ` <em class="${row.tone || "wait"}">${escapeHtml(row.tag)}</em>` : ""
                   }</td></tr>`
               )
@@ -665,7 +795,7 @@ function autoFlowRenderResult(key: string, payload?: AutoFlowResultPayload, erro
   box.innerHTML = `
     <div class="af-result-h">
       <b>${escapeHtml(step.title)} · 本次产出 ${payload ? escapeHtml(String(payload.total)) : "—"} 条</b>
-      <button class="link" type="button" data-open="${escapeHtml(step.view)}">去${escapeHtml(step.viewLabel)} →</button>
+      ${key === "prospect" ? '<span class="af-result-hint">点击公司名查看背景详情</span>' : `<button class="link" type="button" data-open="${escapeHtml(step.view)}">去${escapeHtml(step.viewLabel)} →</button>`}
     </div>
     ${body}`;
   box.hidden = false;
@@ -1164,7 +1294,9 @@ async function autoFlowRunProspect(token: number) {
           company: item.company,
           email: item.emailEligibility?.recipient
             || item.extractedContacts?.find((contact) => contact.emails?.length)?.emails[0]
-            || ""
+            || "",
+          // D7：保留后端统一引擎产出的完整联系人结构，不在前端裁剪成最小集
+          extractedContacts: item.extractedContacts
         }));
       }
       autoFlowSetProgress("prospect", Math.min(92, 14 + events.length * 6));
@@ -1623,9 +1755,20 @@ export function renderAutoFlow() {
     });
     // 详情区里的「打开」直达真实模块
     qs<HTMLElement>("#afResult")?.addEventListener("click", (event) => {
+      const detail = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-detail]");
+      if (detail?.dataset.detail) {
+        autoFlowShowCompanyDetail(detail.dataset.detail);
+        return;
+      }
       const trigger = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-open]");
       const target = trigger?.dataset.open || "";
       if (target) activateNavView(target);
+    });
+    document.addEventListener("click", (event) => {
+      if ((event.target as HTMLElement | null)?.closest<HTMLElement>("[data-afd-close]")) autoFlowCloseCompanyDetail();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") autoFlowCloseCompanyDetail();
     });
     qs<HTMLElement>("#afStage")?.addEventListener("click", (event) => {
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-open]");

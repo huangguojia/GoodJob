@@ -19,7 +19,7 @@ import {
 } from "./models";
 import { ACQUISITION_ROLE_LABELS } from "./models";
 import { formatTime, loadLeadProviders, renderTodos, requestDashboardRefresh, updateTodoChips } from "./dashboard";
-import { type LeadAiParsed, badge, escapeHtml, extractedContactTagsHtml, extractedContactsSummary, leadFinderDisplayText, prospectQualificationLoading, qs, qsa, sortExtractedContacts } from "./shared";
+import { type LeadAiParsed, badge, bindContactChannelCopy, contactChannelsHtml, contactScoreDimensionsHtml, escapeHtml, extractedContactTagsHtml, extractedContactsSummary, leadFinderDisplayText, prospectQualificationLoading, qs, qsa, sortExtractedContacts } from "./shared";
 import {
   leadFinderStreamConnected, leadFinderStreamRunId, leadTaskDetailLogs, leadTaskDetailTime, renderLeadFinderDetail,
   renderProspectScorecard, scheduleWebsiteProbeRefresh
@@ -1724,13 +1724,8 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
     if (source.status === "failed") return { text: "Review failed", cls: "is-blocked" };
     return { text: "Not identified", cls: "is-muted" };
   };
-  const channelLine = (c: { emails: string[]; phones: string[]; whatsapp: string[] }) => {
-    const parts: string[] = [];
-    if (c.emails.length) parts.push(`<span class="pe-tag">Email ${escapeHtml(c.emails.join(", "))}</span>`);
-    if (c.phones.length) parts.push(`<span class="pe-tag">Phone ${escapeHtml(c.phones.join(", "))}</span>`);
-    if (c.whatsapp.length) parts.push(`<span class="pe-tag">WhatsApp ${escapeHtml(c.whatsapp.join(", "))}</span>`);
-    return parts.join(" ") || `<span class="pe-tag">No channel</span>`;
-  };
+  // D1/D4：逐条渠道由统一渲染器生成；不在详情页另建一套链接/号码解析
+  const channelLine = (c: (typeof contacts)[number]) => contactChannelsHtml(c);
   return `
     <section class="prospect-contact-hub">
       <div class="prospect-contact-hub-head">
@@ -1772,8 +1767,9 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
               ${c.title ? `<div class="prospect-extracted-title">${escapeHtml(c.title)}</div>` : ""}
               ${c.kind === "person" ? `<div class="prospect-extracted-channels">${extractedContactTagsHtml(c)}</div>` : ""}
               <div class="prospect-extracted-channels">${channelLine(c)}</div>
-              ${c.evidenceQuote ? `<blockquote class="prospect-contact-evidence-quote">原文：${escapeHtml(c.evidenceQuote)}</blockquote>` : ""}
+              ${c.evidenceQuote ? `<blockquote class="prospect-contact-evidence-quote">联系人原文：${escapeHtml(c.evidenceQuote)}</blockquote>` : ""}
               ${c.evidenceExcerpt ? `<blockquote class="prospect-contact-evidence-quote">${escapeHtml(c.evidenceExcerpt)}</blockquote>` : ""}
+              ${contactScoreDimensionsHtml(c)}
               <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span>${typeof c.contactScore === "number" ? `<span>综合分 ${Math.round(c.contactScore)}</span>` : ""}${c.alternateTitles?.length ? `<span>其它来源职位 ${escapeHtml(c.alternateTitles.join(" / "))}</span>` : ""}<span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(c.evidenceUrl)}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
             </div>`).join("")}
         </div>
@@ -2026,6 +2022,7 @@ export function renderProspectDetail(item?: WebsiteOpportunity | null) {
       ${canWriteOutreach && item.status === "synced" && item.leadId ? `<button class="btn" id="prospectTodoButton">生成待办</button>` : ""}
     </div>
   `;
+  bindContactChannelCopy(box);
   qs<HTMLButtonElement>("#prospectSaveButton", box)?.addEventListener("click", (event) => void saveProspectVerification(item, event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#prospectRestoreButton", box)?.addEventListener("click", (event) => void updateProspectBatch("restore", [item.id], event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#prospectDetailSyncButton", box)?.addEventListener("click", (event) => void syncProspects([item.id], event.currentTarget as HTMLButtonElement));

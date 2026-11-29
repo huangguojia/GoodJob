@@ -564,6 +564,175 @@ export function extractedContactTagsHtml(contact: ExtractedContactList[number]) 
   return tags.join(" ");
 }
 
+// ---- 第一阶段 D1/D2/D3/D4：统一渠道渲染（详情页与自动流共用，不另建解析逻辑）----
+
+type ContactChannel = NonNullable<ExtractedContactList[number]["channels"]>[number];
+
+export const CONTACT_CHANNEL_LABELS: Record<ContactChannel["channelType"], string> = {
+  email: "Email", phone: "Phone", whatsapp: "WhatsApp", linkedin: "LinkedIn", social: "Social"
+};
+
+/** WhatsApp 入口：只接受 E.164 数字（7–15 位），保留原始号码，绝不补国家码 */
+export function whatsappHref(value: string) {
+  const raw = String(value || "").trim();
+  if (/^[+]?\d{7,15}$/u.test(raw)) return `https://wa.me/${raw.replace(/^\+/u, "")}`;
+  const fromLink = raw.match(/(?:wa\.me\/|whatsapp\.com\/(?:send\/?\?phone=)?)(\+?\d{7,15})/iu)?.[1];
+  return fromLink ? `https://wa.me/${fromLink.replace(/^\+/u, "")}` : "";
+}
+
+/** 只生成已保存真实值对应的安全链接，禁止按姓名/域名拼接；无效值返回空串（渲染为纯文本） */
+export function contactChannelHref(channel: Pick<ContactChannel, "channelType" | "value">) {
+  const value = String(channel.value || "").trim();
+  if (!value) return "";
+  switch (channel.channelType) {
+    case "email":
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value) ? `mailto:${value}` : "";
+    case "phone": {
+      const digits = value.replace(/\D/gu, "");
+      return digits.length >= 7 && digits.length <= 15 ? `tel:${value.replace(/[^\d+]/gu, "")}` : "";
+    }
+    case "whatsapp":
+      return whatsappHref(value);
+    case "linkedin":
+      return /^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|pub|company)\//iu.test(value) ? value : "";
+    case "social":
+      return /^https?:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|x\.com|twitter\.com|youtube\.com)\//iu.test(value) ? value : "";
+    default:
+      return "";
+  }
+}
+
+/** 来源验证标签：沿用 verificationStatus 原含义，不把来源确认说成身份验证 */
+export function channelSourceLabel(status?: string) {
+  if (status === "verified") return "来源已验证";
+  if (status === "source_confirmed") return "来源已确认";
+  if (status === "syntax_valid") return "仅语法有效";
+  return "来源未确认";
+}
+
+/** 身份归属标签：与来源验证分开；历史 JSON 缺字段统一显示「身份未确认」 */
+export function channelIdentityLabel(status?: string) {
+  if (status === "identity_confirmed") return "身份已确认";
+  if (status === "company_channel") return "公司公开渠道";
+  return "身份未确认";
+}
+
+export function contactChannelIdentityTone(status?: string) {
+  if (status === "identity_confirmed") return "green";
+  if (status === "company_channel") return "blue";
+  return "orange";
+}
+
+/** 复制联系方式并在按钮旁给出明确反馈；失败时如实提示，不假装成功 */
+export async function copyContactChannel(value: string, feedback?: HTMLElement | null) {
+  const text = String(value || "");
+  if (!text) {
+    if (feedback) feedback.textContent = "无内容可复制";
+    return false;
+  }
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else {
+      const input = document.createElement("textarea");
+      input.value = text;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const ok = document.execCommand("copy");
+      input.remove();
+      if (!ok) throw new Error("copy command failed");
+    }
+    if (feedback) feedback.textContent = "已复制 ✓";
+    return true;
+  } catch {
+    if (feedback) feedback.textContent = "复制失败，请手动选择";
+    return false;
+  }
+}
+
+/** 给联系人详情容器绑定复制按钮（事件委托，重渲染后无需重复绑定） */
+export function bindContactChannelCopy(root: HTMLElement | null) {
+  root?.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-copy-channel]");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const value = button.dataset.copyValue || "";
+    const index = button.dataset.copyChannel || "";
+    const feedback = root.querySelector<HTMLElement>(`[data-copy-feedback="${CSS.escape(index)}"]`);
+    void copyContactChannel(value, feedback);
+    window.setTimeout(() => { if (feedback) feedback.textContent = ""; }, 2200);
+  });
+}
+
+/**
+ * 逐条联系方式 HTML：类型 + 值（可点击/可复制）+ 来源 URL + 原文证据 + 来源状态 + 身份状态。
+ * 每条渠道独立渲染自己的证据，绝不共用一段无法区分归属的文字。
+ */
+export function contactChannelsHtml(contact: ExtractedContactList[number]) {
+  const channels: ContactChannel[] = Array.isArray(contact.channels) ? contact.channels : [];
+  if (!channels.length) {
+    // 旧 JSON 缺少 channels[]：仍以文本展示已保存的联系方式，并明确标注身份未确认，
+    // 不凭姓名/域名补造链接，也不把来源确认冒充身份确认。
+    const legacy = [
+      ...(contact.emails || []).map((value) => `Email ${value}`),
+      ...(contact.phones || []).map((value) => `电话 ${value}`),
+      ...(contact.whatsapp || []).map((value) => `WhatsApp ${value}`),
+      ...(contact.linkedin || []).map((value) => `LinkedIn ${value}`),
+      ...(contact.socialProfiles || []).map((value) => `Social ${value}`)
+    ];
+    if (!legacy.length) return `<div class="pe-channel-empty">无可逐条追溯的联系方式</div>`;
+    return `<div class="pe-channel-row">
+      <div class="pe-channel-head"><span class="pe-channel-type">旧记录联系方式</span><span class="pe-channel-value is-invalid">${escapeHtml(legacy.join(" · "))}</span></div>
+      <div class="pe-channel-statuses"><span class="badge orange">身份未确认</span><span class="badge gray">旧格式·无逐条证据</span></div>
+      <div class="pe-channel-evidence is-muted">该记录保存于新增逐条渠道字段之前；如需追溯请重新核验来源。</div>
+    </div>`;
+  }
+  return channels.map((channel, index) => {
+    const href = contactChannelHref(channel);
+    const label = CONTACT_CHANNEL_LABELS[channel.channelType] || channel.channelType;
+    const valueHtml = href
+      ? `<a class="pe-channel-value" href="${escapeHtml(href)}" ${channel.channelType === "email" || channel.channelType === "phone" ? "" : 'target="_blank" rel="noopener noreferrer"'} data-channel-copy="${escapeHtml(channel.value)}">${escapeHtml(channel.value)}</a>`
+      : `<span class="pe-channel-value is-invalid" data-channel-copy="${escapeHtml(channel.value)}">${escapeHtml(channel.value)}</span>`;
+    const evidence = String(channel.evidenceQuote || "").trim();
+    const sourceUrl = String(channel.sourceUrl || "").trim();
+    return `<div class="pe-channel-row">
+      <div class="pe-channel-head">
+        <span class="pe-channel-type">${escapeHtml(label)}</span>
+        ${valueHtml}
+        <button class="pe-channel-copy" type="button" data-copy-channel="${index}" data-copy-value="${escapeHtml(channel.value)}" aria-label="复制${escapeHtml(label)}">复制</button>
+        <span class="pe-channel-copy-feedback" data-copy-feedback="${index}" aria-live="polite"></span>
+      </div>
+      <div class="pe-channel-statuses">
+        <span class="badge ${channel.verificationStatus === "verified" || channel.verificationStatus === "source_confirmed" ? "green" : "gray"}">${escapeHtml(channelSourceLabel(channel.verificationStatus))}</span>
+        <span class="badge ${contactChannelIdentityTone(channel.identityAttribution)}">${escapeHtml(channelIdentityLabel(channel.identityAttribution))}</span>
+      </div>
+      ${evidence ? `<blockquote class="pe-channel-evidence">原文：${escapeHtml(evidence)}</blockquote>` : `<div class="pe-channel-evidence is-muted">该渠道无逐字证据</div>`}
+      ${sourceUrl ? `<a class="pe-channel-source" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">查看该条来源</a>` : `<span class="pe-channel-source is-muted">无来源 URL</span>`}
+    </div>`;
+  }).join("");
+}
+
+/** D3：11 维评分明细，逐项展示名称/分数/是否验证/证据/理由，不改变 contactScore 算法 */
+export function contactScoreDimensionsHtml(contact: ExtractedContactList[number]) {
+  const dimensions = Array.isArray(contact.scoreDimensions) ? contact.scoreDimensions : [];
+  if (!dimensions.length) return "";
+  const labels: Record<string, string> = {
+    jobRelevance: "岗位相关性", titleInfluence: "职位影响力", purchasingAuthority: "采购决策权",
+    technicalInfluence: "技术影响力", productionInfluence: "生产影响力", businessRelevance: "业务相关性",
+    emailValidity: "邮箱有效性", sourceCredibility: "来源可信度"
+  };
+  return `<details class="pe-score-dimensions">
+    <summary>评分明细（${dimensions.length} 维）${typeof contact.contactScore === "number" ? ` · 综合分 ${Math.round(contact.contactScore)}` : ""}</summary>
+    <div class="pe-score-dimension-list">${dimensions.map((dim) => `<div class="pe-score-dimension">
+      <div><b>${escapeHtml(labels[dim.key] || dim.key)}</b><span class="pe-score-value">${Math.round(dim.score)}</span>${dim.verified ? `<span class="badge green">已验证</span>` : dim.inferred ? `<span class="badge orange">推断</span>` : `<span class="badge gray">未验证</span>`}</div>
+      <small>${escapeHtml(dim.evidence || "")}</small>
+      <small>${escapeHtml(dim.reason || "")}</small>
+    </div>`).join("")}</div>
+  </details>`;
+}
+
 /** 联系人覆盖摘要：总人数 + 各阶段人数 + 覆盖的部门 */
 export function extractedContactsSummary(contacts: ExtractedContactList) {
   const people = contacts.filter((contact) => contact.kind === "person");

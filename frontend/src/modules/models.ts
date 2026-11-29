@@ -1976,6 +1976,19 @@ export interface WebsiteOpportunity {
     emails: string[];
     phones: string[];
     whatsapp: string[];
+    /** 公开页面逐字出现的 LinkedIn 主页；历史 JSON 缺省，按空数组处理 */
+    linkedin?: string[];
+    /** 其它公开商务社交主页（Facebook / X / Instagram / YouTube 等） */
+    socialProfiles?: string[];
+    /** 逐条联系方式：类型 / 值 / 来源 / 证据 / 来源验证 / 身份归属；历史 JSON 缺省 */
+    channels?: Array<{
+      channelType: "email" | "phone" | "whatsapp" | "linkedin" | "social";
+      value: string;
+      sourceUrl: string;
+      evidenceQuote: string;
+      verificationStatus: "verified" | "source_confirmed" | "syntax_valid" | "unverified";
+      identityAttribution?: "identity_confirmed" | "identity_unconfirmed" | "company_channel";
+    }>;
     source: string;
     sourceLabel?: string;
     sourceKind?: "source_record" | "contact_provider" | "web_search" | "official_website" | "local_runner" | "manual";
