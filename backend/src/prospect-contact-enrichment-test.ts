@@ -7,6 +7,7 @@ import {
   mergeWebsiteProbeCandidateProgress,
   providerContactEvidence,
   recommendProspectContact,
+  sourceBackedContactChannels,
   sourceRecordContactEvidence
 } from "./prospect-contact-enrichment.js";
 import type { WebsiteOpportunity } from "./types.js";
@@ -172,5 +173,21 @@ assert.equal(
   0,
   "AI 辅助结果不得直接成为联系人事实"
 );
+
+// ---- 第一阶段 D5：来源支持的多渠道识别（只有社交渠道时不再被判 no_contact）----
+const socialText = "LinkedIn https://www.linkedin.com/company/acme-distribution Facebook https://www.facebook.com/AcmeDist WhatsApp wa.me/14155550124";
+const socialChannels = sourceBackedContactChannels(socialText, socialText);
+assert.deepEqual(socialChannels.emails, [], "只有社交渠道时不应凭空生成邮箱");
+assert.deepEqual(socialChannels.phones, [], "只有社交渠道时不应凭空生成电话");
+assert.deepEqual(socialChannels.whatsapp, ["+14155550124"], "来源文本中的 WhatsApp 链接被识别");
+assert.deepEqual(socialChannels.linkedin, ["https://www.linkedin.com/company/acme-distribution"], "LinkedIn 主页被识别");
+assert.deepEqual(socialChannels.social, ["https://www.facebook.com/AcmeDist"], "Facebook 主页被识别");
+const unsupported = sourceBackedContactChannels("https://random-site.example/someone", "https://random-site.example/someone");
+assert.equal(unsupported.social.length, 0, "非白名单社交平台不得识别为商务社交账号");
+const notInEvidence = sourceBackedContactChannels("https://www.facebook.com/AcmeDist", "公开联系信息");
+assert.equal(notInEvidence.social.length, 0, "来源证据未包含的链接不得被采纳");
+const noGuess = sourceBackedContactChannels("Ava Chen", "Ava Chen");
+assert.equal(noGuess.emails.length + noGuess.phones.length + noGuess.linkedin.length + noGuess.social.length, 0,
+  "不得根据姓名或域名猜测任何联系方式");
 
 console.log("prospect contact enrichment tests passed");

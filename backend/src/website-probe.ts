@@ -696,7 +696,13 @@ export function buildExtractedContacts(
   const out: ExtractedWebsiteContact[] = [];
   const emails = evidence.publicContactEmail ? [evidence.publicContactEmail] : [];
   const phones = evidence.publicContactPhones || [];
-  if (emails.length || phones.length) {
+  // 官网 AI 抽出的公司级公开主页：只作为公司渠道，绝不挂到个人联系人
+  const companySocial = (evidence.aiStructuredContacts || []).filter((contact) => contact.kind === "company")
+    .flatMap((contact) => [...(contact.linkedin || []), ...(contact.socialProfiles || [])]);
+  const companyLinkedin = [...new Set(companySocial.filter((url) => /linkedin\.com\/(?:company|in|pub)\//iu.test(url)))];
+  const companyOtherSocial = [...new Set(companySocial.filter((url) =>
+    /(?:facebook\.com|instagram\.com|x\.com|twitter\.com|youtube\.com)\//iu.test(url)))];
+  if (emails.length || phones.length || companyLinkedin.length || companyOtherSocial.length) {
     out.push({
       kind: "company",
       name: evidence.organizationName || evidence.legalName || domain,
@@ -704,6 +710,8 @@ export function buildExtractedContacts(
       emails,
       phones,
       whatsapp: [],
+      ...(companyLinkedin.length ? { linkedin: companyLinkedin } : {}),
+      ...(companyOtherSocial.length ? { socialProfiles: companyOtherSocial } : {}),
       source: "website_probe",
       sourceLabel: "Foreign company website",
       sourceKind: "official_website",
@@ -1273,25 +1281,32 @@ async function executeAttempt(
       || evidence.businessCategory
     );
     const builtContacts = buildExtractedContacts(evidence, target.domain);
+    // 第一阶段 D6：公开社交主页也算公开联系证据（公司级链接只作公司渠道），
+    // 但个人渠道必须有联系人归属证据——统一引擎已在 evaluateContact 中按逐字证据校验。
+    const hasChannel = (contact: ExtractedWebsiteContact) => Boolean(
+      contact.emails.length || contact.phones.length || contact.whatsapp.length
+      || contact.linkedin?.length || contact.socialProfiles?.length
+    );
     const hasUsableEvidence = hasOrganizationEvidence
       || Boolean(evidence.publicContactEmail)
       || Boolean(evidence.publicContactPhones?.length)
-      || builtContacts.some((contact) => contact.emails.length || contact.phones.length || contact.whatsapp.length);
+      || builtContacts.some(hasChannel);
     const candidate = candidateById(store, candidateId);
     const primaryEvidenceContact = builtContacts.find((contact) =>
-      contact.kind === "person"
-      && (contact.emails.length || contact.phones.length || contact.whatsapp.length)
-    ) || builtContacts.find((contact) =>
-      contact.emails.length || contact.phones.length || contact.whatsapp.length
-    );
+      contact.kind === "person" && hasChannel(contact)
+    ) || builtContacts.find(hasChannel);
+    // 公司级社交主页可以作为公司联系渠道；公司链接不写到个人联系人头上。
     const primaryContact = primaryEvidenceContact ? [
       ...primaryEvidenceContact.emails,
       ...primaryEvidenceContact.phones,
-      ...primaryEvidenceContact.whatsapp
+      ...primaryEvidenceContact.whatsapp,
+      ...(primaryEvidenceContact.linkedin || []),
+      ...(primaryEvidenceContact.socialProfiles || [])
     ][0] : builtContacts.flatMap((contact) => [
       ...contact.emails,
       ...contact.phones,
-      ...contact.whatsapp
+      ...contact.whatsapp,
+      ...(contact.kind === "company" ? [...(contact.linkedin || []), ...(contact.socialProfiles || [])] : [])
     ])[0]
       || "";
     if (candidate && !candidate.contactInfo && primaryContact) {

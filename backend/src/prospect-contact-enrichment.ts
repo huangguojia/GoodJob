@@ -37,6 +37,40 @@ export function contactChannelsFromText(value: string) {
   return { emails, phones };
 }
 
+const SOCIAL_URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
+const WHATSAPP_URL_PATTERN = /(?:https?:\/\/)?(?:wa\.me\/|whatsapp\.com\/(?:send\/?\?phone=)?)(?:\+?\d[\d\s().-]{6,}\d)/giu;
+
+/**
+ * 第一阶段 D5：Lfind 的公开来源文本支持 email/phone/whatsapp/linkedin/social 五类渠道。
+ * 只接受文本中真实出现的 URL/号码；社交主页按平台白名单归类，未知平台一律不收。
+ * 不做姓名/域名拼接，也不因为出现任意链接就认定是合格采购联系人。
+ */
+export function sourceBackedContactChannels(contactInfo: string, evidenceText = "") {
+  const text = String(contactInfo || "");
+  // WhatsApp 链接里的数字不能再当成普通电话重复抽取
+  const nonWhatsappText = text.replace(new RegExp(WHATSAPP_URL_PATTERN.source, "giu"), " ");
+  const basic = contactChannelsFromText(nonWhatsappText);
+  const evidence = String(evidenceText || "").toLocaleLowerCase("en-US");
+  const inEvidence = (value: string) => !evidence || evidence.includes(value.toLocaleLowerCase("en-US"));
+  const whatsapp = unique([...text.matchAll(new RegExp(WHATSAPP_URL_PATTERN.source, "giu"))].map((match) => {
+    const digits = match[0].replace(/\D/gu, "");
+    return digits.length >= 7 && digits.length <= 15 ? `+${digits}` : "";
+  }).filter(Boolean)).filter((value) => {
+    if (inEvidence(value)) return true;
+    // 证据里是 wa.me/<digits> 原始形式，号码按数字逐字比对（不补国家码）
+    const digits = value.replace(/\D/gu, "");
+    return evidence.replace(/\D/gu, "").includes(digits);
+  });
+  const urls = unique((text.match(SOCIAL_URL_PATTERN) || []).map((url) => url.replace(/[),.;]+$/u, "")));
+  const linkedin = urls.filter((url) => /^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|pub|company)\//iu.test(url) && inEvidence(url));
+  const social = urls.filter((url) => {
+    if (linkedin.includes(url)) return false;
+    if (/(?:wa\.me\/|whatsapp\.com\/)/iu.test(url)) return false;
+    return /^https?:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|x\.com|twitter\.com|youtube\.com)\//iu.test(url) && inEvidence(url);
+  });
+  return { ...basic, whatsapp, linkedin, social };
+}
+
 const verificationRank: Record<ProspectContactEvidenceVerification, number> = {
   verified: 4,
   source_confirmed: 3,

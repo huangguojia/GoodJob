@@ -24,7 +24,7 @@ import { assertProviderBaseUrlAllowed } from "../provider-http-client.js";
 import { providerRequestFingerprint } from "../provider-request-logging.js";
 import { launchLeadFinder, launchLeadFinderSchema } from "../lead-finder-launch.js";
 import { createProviderExecutionContext, executeProviderHealth, executeProviderPreflight, executeProviderSearch, providerRequiresKey } from "../provider-runtime.js";
-import { contactChannelsFromText, mergeProspectContactEvidence, sourceRecordContactEvidence } from "../prospect-contact-enrichment.js";
+import { sourceBackedContactChannels, mergeProspectContactEvidence, sourceRecordContactEvidence } from "../prospect-contact-enrichment.js";
 import { acquisitionContactLimit, acquisitionExtractedContacts, normalizeAcquisitionCompanies } from "../ai-engine-prompts.js";
 import { prospectRunIdempotencyKeySchema } from "../prospect-runs.js";
 import { withProspectVerificationReport } from "../prospect-verification.js";
@@ -551,10 +551,13 @@ function lfindContactEvidence(
   observedAt = new Date().toISOString()
 ): ExtractedWebsiteContact[] {
   if (!opportunity.contactInfo) return [];
-  const channels = contactChannelsFromText(opportunity.contactInfo);
-  if (!channels.emails.length && !channels.phones.length) return [];
-  const contactSource = opportunity.sources.find((source) => lfindSourceCarriesContact(source, opportunity.contactInfo));
+  const contactInfo = String(opportunity.contactInfo || "");
+  const contactSource = opportunity.sources.find((source) => lfindSourceCarriesContact(source, contactInfo));
   if (!contactSource?.url) return [];
+  // 来源证据必须真的包含这些渠道；链接/号码只从 contactInfo 文本中抽取，不按姓名或域名构造
+  const channels = sourceBackedContactChannels(contactInfo, contactSource.evidence || "");
+  if (!channels.emails.length && !channels.phones.length && !channels.whatsapp.length
+    && !channels.linkedin.length && !channels.social.length) return [];
   // 带了具名联系人列表时，contactInfo 是公司级渠道，不能挂到某个人名下（2026-11-28 实测：info@ 与总机被挂给总裁）
   const asPerson = Boolean(opportunity.contact) && !opportunity.contacts?.length;
   return [{
@@ -563,7 +566,11 @@ function lfindContactEvidence(
     title: asPerson ? "公开联系人" : "公司公开联系",
     emails: channels.emails,
     phones: channels.phones,
-    whatsapp: [],
+    whatsapp: channels.whatsapp,
+    ...(channels.linkedin.length ? { linkedin: channels.linkedin } : {}),
+    ...(channels.social.length ? { socialProfiles: channels.social } : {}),
+    evidenceQuote: channels.whatsapp.length || channels.linkedin.length || channels.social.length
+      ? String(contactSource.evidence || contactInfo).slice(0, 500) || undefined : undefined,
     source: "lfind",
     sourceLabel,
     sourceKind: "local_runner",
@@ -754,7 +761,7 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     .map((item) => ({
       company: item.company || "未命名候选",
       reason: "no_contact",
-      detail: `未找到来源支持的公开邮箱、电话或 WhatsApp；已核验来源：${item.sources.map((source) => source.url || source.title).filter(Boolean).join("；") || "无可用来源"}`,
+      detail: `未找到来源支持的公开邮箱、电话、WhatsApp 或社交主页；已核验来源：${item.sources.map((source) => source.url || source.title).filter(Boolean).join("；") || "无可用来源"}`,
       sourceUrl: item.sources[0]?.url || item.website || ""
     }));
   const normalizedLfind = {

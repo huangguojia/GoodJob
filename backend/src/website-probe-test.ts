@@ -4,6 +4,7 @@ import { setProviderHttpTestTransport } from "./provider-http-client.js";
 import { getStore, type CrmStore } from "./store.js";
 import type { WebsiteOpportunity, WebsiteProbeAttempt } from "./types.js";
 import {
+  buildExtractedContacts,
   expireStaleWebsiteProbeAttempts,
   extractEvidence,
   queueWebsiteProbe,
@@ -645,6 +646,41 @@ async function main() {
     if (originalInterval === undefined) delete process.env.WEBSITE_PROBE_TEAM_INTERVAL_MS;
     else process.env.WEBSITE_PROBE_TEAM_INTERVAL_MS = originalInterval;
   }
+}
+
+// ---- 第一阶段 D6：官网 AI 只有公开社交渠道时仍保留有效证据 ----
+{
+  const socialEvidence = {
+    canonicalDomain: "acme.example", pageTitle: "Acme", language: "en",
+    organizationName: "Acme Distribution", legalName: "", addressCountry: "", businessCategory: "",
+    publicContactEmail: "", publicContactPhones: [], publicContactNames: [],
+    aiStructuredContacts: [{
+      kind: "company" as const, name: "Acme Distribution", title: "公司公开联系",
+      emails: [], phones: [], whatsapp: [],
+      linkedin: ["https://www.linkedin.com/company/acme-distribution"],
+      socialProfiles: ["https://www.facebook.com/AcmeDist"],
+      source: "website_probe", sourceLabel: "Foreign company website",
+      evidenceUrl: "https://acme.example/contact", evidenceQuote: "https://www.linkedin.com/company/acme-distribution https://www.facebook.com/AcmeDist"
+    }],
+    sourceUrl: "https://acme.example/contact", payloadHash: "d6-test", observedAt: new Date().toISOString()
+  };
+  const built = buildExtractedContacts(socialEvidence as never, "acme.example");
+  assert.ok(built.some((contact) => contact.kind === "company"
+    && contact.linkedin?.length === 1 && contact.socialProfiles?.length === 1),
+    "只有社交渠道时，官网证据保留为公司公开渠道");
+  assert.ok(!built.some((contact) => contact.kind === "person" && contact.linkedin?.length),
+    "公司级社交主页不得写入个人联系人");
+  const personEvidence = {
+    ...socialEvidence,
+    aiStructuredContacts: [{
+      ...socialEvidence.aiStructuredContacts[0]!,
+      kind: "person" as const, name: "Ava Chen", title: "Purchasing Manager",
+      evidenceQuote: "Ava Chen Purchasing Manager"
+    }]
+  };
+  const personBuilt = buildExtractedContacts(personEvidence as never, "acme.example");
+  assert.ok(!personBuilt.some((contact) => contact.kind === "person" && contact.linkedin?.length),
+    "个人记录没有归属证据时不得保留社交链接");
 }
 
 void main();
