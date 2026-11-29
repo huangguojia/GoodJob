@@ -29,7 +29,7 @@ import {
 } from "./engine-output.js";
 import { repairJsonText } from "./ai-model-runtime.js";
 import { classifyRoleByTitle } from "./development-email-skill.js";
-import type { ExtractedWebsiteContact } from "./types.js";
+import type { ExtractedContactChannel, ExtractedWebsiteContact } from "./types.js";
 
 export interface EnginePromptSection {
   title: string;
@@ -241,7 +241,8 @@ export function buildAcquisitionCliPrompt(input: {
     engineSkillDirective(ENGINE_CLI_SKILLS.acquisition),
     "You are a B2B export-sales prospecting researcher working inside a CRM.",
     "Follow the loaded Skill's rules: use public sources only (web search, official websites, public directories).",
-    "Do not log in anywhere, do not bypass paywalls, do not scrape LinkedIn or social platforms.",
+    "Do not log in anywhere, do not bypass paywalls, do not scrape or navigate LinkedIn or social platforms.",
+    "You MAY record a public LinkedIn / WhatsApp / business social link ONLY when it is visibly printed on a public page you actually visited, and copy that exact link into the contact's evidence quote.",
     "First VERIFY that each target company really exists (via web search or its website); never invent company names, domains, contacts, emails or phone numbers.",
     "If a website cannot be confirmed, leave it empty rather than guessing.",
     "Prefer companies that plausibly match the product/keywords and are plausible B2B buyers.",
@@ -267,6 +268,8 @@ export function buildAcquisitionCliPrompt(input: {
     "Never guess an email pattern (firstname.lastname@, initial+lastname@). Report only an email or phone you actually saw next to that person on a public page.",
     "A person shown with name + job title but no personal email/phone is STILL valuable: include them with email and phone left empty. The CRM records them as 'discovered'.",
     "Generic inboxes (info@, sales@, contact@, export@, office@, admin@, purchasing@) are not a person's email — never put them in a person's email field.",
+    "For public profile links: 'linkedin' takes a LinkedIn person/company URL, 'whatsapp' takes a wa.me / WhatsApp number shown on the page, 'socialProfiles' takes other public business profile URLs. Never construct them from a name, email domain or guessed handle. Leave them empty when you did not see them on the page.",
+    "The CRM stores each channel with an explicit channelType (email / phone / whatsapp / linkedin / social) plus its source and verbatim evidence; empty fields are never filled in by the CRM.",
     "Use the job title printed on the page; never infer a role from an email prefix or a person's name.",
     "A management title alone is NOT purchasing authority. Only claim purchasing authority when the page explicitly states purchasing duties or approval responsibility.",
     "For each contact include 'evidence': a short verbatim quote from the page that shows the name, title and (if present) the email/phone. Without such a quote the CRM keeps the person as unverified.",
@@ -294,6 +297,9 @@ export function buildAcquisitionCliPrompt(input: {
     '      "buyingRoles": ["decision_maker | purchaser | influencer | technical_evaluator | end_user"],',
     '      "email": "此人的公开工作邮箱，必须是你实际看到的；没看到就留空",',
     '      "phone": "此人的公开直线/手机，必须是你实际看到的；没看到就留空",',
+    '      "whatsapp": ["页面上实际看到的 wa.me 链接或 WhatsApp 号码；没看到留空数组"],',
+    '      "linkedin": ["页面上实际看到的 LinkedIn 个人主页链接；没看到留空数组"],',
+    '      "socialProfiles": ["页面上实际看到的其它公开商务主页链接；没看到留空数组"],',
     '      "sourceUrl": "看到这个人的页面 URL",',
     '      "evidence": "页面上逐字出现的姓名/职位/联系方式短句；没看到就留空"',
     '    }]',
@@ -306,7 +312,7 @@ export function buildAcquisitionCliPrompt(input: {
     "## Streaming findings (IMPORTANT — incremental ingestion)",
     "The CRM ingests results incrementally: users see companies and people as soon as they are found, not after the whole task ends.",
     "As soon as a company is verified with its first confirmed person, print a single line in exactly this format (no code fences):",
-    '@@FOUND@@ {"company": "...", "website": "https://...", "country": "...", "business": "...", "description": "...", "sourceUrl": "...", "confidence": 0, "contacts": [{"name": "...", "title": "...", "department": "...", "roles": ["purchasing"], "buyingRoles": ["purchaser"], "email": "...", "phone": "", "sourceUrl": "https://...", "evidence": "..."}]}',
+    '@@FOUND@@ {"company": "...", "website": "https://...", "country": "...", "business": "...", "description": "...", "sourceUrl": "...", "confidence": 0, "contacts": [{"name": "...", "title": "...", "department": "...", "roles": ["purchasing"], "buyingRoles": ["purchaser"], "email": "...", "phone": "", "whatsapp": [], "linkedin": [], "socialProfiles": [], "sourceUrl": "https://...", "evidence": "..."}]}',
     "Then KEEP researching the same company's other functions. Each time you confirm more people, print another @@FOUND@@ line for the same company containing the new people — the CRM merges them into the same company.",
     "Move to the next company only after you have checked all functions above or reached the per-company ceiling.",
     "Each @@FOUND@@ line must be valid JSON on a single line.",
@@ -409,6 +415,12 @@ export interface EngineAcquisitionContact {
   phone: string;
   /** 此人的全部公开电话：直线在前；总机分机写成「号码 x分机」 */
   phones: string[];
+  /** 公开可见的 WhatsApp 商务号码（来自页面原文，不猜造） */
+  whatsapp?: string[];
+  /** 公开页面上逐字可见的 LinkedIn 个人主页链接（不登录、不抓取平台） */
+  linkedin?: string[];
+  /** 其它公开商务社交主页链接 */
+  socialProfiles?: string[];
   /** 逐字证据是否同时出现姓名与该邮箱 */
   evidenceEmail: boolean;
   /** 逐字证据里出现过的电话 */
@@ -604,6 +616,9 @@ export function acquisitionDepartment(declared: string, roles: EngineAcquisition
 }
 
 const ACQUISITION_CONTACT_PHONE_KEYS = ["phone", "tel", "telephone", "directPhone", "direct_phone", "mobile", "电话", "手机", "直线"];
+const ACQUISITION_CONTACT_WHATSAPP_KEYS = ["whatsapp", "whatsApp", "whatsappNumber", "whatsapp_number", "wa", "WhatsApp", "瓦次普"];
+const ACQUISITION_CONTACT_LINKEDIN_KEYS = ["linkedin", "linkedIn", "linkedinUrl", "linkedin_url", "linkedinProfile", "linkedin_profile", "领英"];
+const ACQUISITION_CONTACT_SOCIAL_KEYS = ["socialProfiles", "social_profiles", "socialLinks", "social_links", "social", "其他社交账号", "其它社交账号", "商务社交账号"];
 const ACQUISITION_CONTACT_DEPARTMENT_KEYS = ["department", "dept", "division", "部门"];
 const ACQUISITION_CONTACT_BUYING_ROLE_KEYS = ["buyingRoles", "buying_roles", "buyerRoles", "buyingCenterRoles", "采购角色"];
 
@@ -643,6 +658,136 @@ export function parseAcquisitionContactPhones(value: unknown): string[] {
   });
   const ordered = [...parsed.filter((item) => item.direct), ...parsed.filter((item) => !item.direct)];
   return [...new Set(ordered.map((item) => item.number))];
+}
+
+/**
+ * 公开社交主页链接规范化。
+ *
+ * 只接受 http(s) 链接或裸域名，且域名必须在白名单内；领英链接还必须有 /in/、/pub/ 或 /company/ 路径。
+ * 这里只校验「链接看起来是不是公开主页」，不访问平台、不抓取、不登录；链接本身仍须在来源页上逐字可见。
+ */
+const SOCIAL_PLATFORM_HOSTS = new Set([
+  "x.com", "twitter.com", "facebook.com", "instagram.com", "youtube.com", "tiktok.com",
+  "weibo.com", "zhihu.com", "mastodon.social", "bluesky.app", "bsky.app", "about.me"
+]);
+
+export function normalizeAcquisitionSocialUrl(value: unknown, kind: "linkedin" | "social" | "any" = "any") {
+  const raw = String(value || "").trim().replace(/^mailto:\s*/iu, "");
+  if (!raw || raw.length > 500) return "";
+  const candidate = /^https?:\/\//iu.test(raw)
+    ? raw
+    : /^(?:www\.)?[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/u.test(raw) ? `https://${raw}` : "";
+  if (!candidate) return "";
+  let url: URL;
+  try { url = new URL(candidate); } catch { return ""; }
+  if (!["http:", "https:"].includes(url.protocol)) return "";
+  const host = url.hostname.toLocaleLowerCase("en-US").replace(/^www\./u, "");
+  const linkedin = host === "linkedin.com" || host.endsWith(".linkedin.com") || host === "lnkd.in";
+  if (kind === "linkedin" && !linkedin) return "";
+  if (kind === "social" && (linkedin || !SOCIAL_PLATFORM_HOSTS.has(host))) return "";
+  if (kind === "any" && !linkedin && !SOCIAL_PLATFORM_HOSTS.has(host)) return "";
+  if (linkedin && host !== "lnkd.in" && !/^\/(?:in|pub|company)\/[^/]+/iu.test(url.pathname)) return "";
+  url.search = "";
+  url.hash = "";
+  return url.toString().replace(/\/$/u, "").toLocaleLowerCase("en-US");
+}
+
+/** 公开主页链接是否逐字出现在来源文本里（允许裸域名省略 https://） */
+export function acquisitionSocialUrlInText(text: string, value: unknown) {
+  const url = normalizeAcquisitionSocialUrl(value, "any");
+  if (!url) return false;
+  const haystack = String(text || "").toLocaleLowerCase("en-US");
+  if (haystack.includes(url)) return true;
+  try {
+    const parsed = new URL(url);
+    const compact = `${parsed.hostname.replace(/^www\./u, "")}${parsed.pathname.replace(/\/$/u, "")}`.toLocaleLowerCase("en-US");
+    return compact.length > 6 && haystack.includes(compact);
+  } catch { return false; }
+}
+
+/** WhatsApp 号码：支持 wa.me / whatsapp.com/send?phone= 链接，只取实际看到的号码 */
+export function normalizeAcquisitionWhatsapp(value: unknown) {
+  const raw = String(value || "").trim();
+  const fromUrl = raw.match(/(?:wa\.me\/|whatsapp\.com\/(?:send\/?\?phone=)?)(\+?\d{7,15})/iu)?.[1];
+  return normalizeAcquisitionContactPhone(fromUrl || raw);
+}
+
+/** 逐条联系方式：类型 + 值 + 来源页 + 逐字证据 + 验证状态；与数组同源，不会生成数组里没有的值 */
+export function buildExtractedContactChannels(input: {
+  emails?: string[];
+  phones?: string[];
+  whatsapp?: string[];
+  linkedin?: string[];
+  socialProfiles?: string[];
+  sourceUrl?: string;
+  evidence?: string;
+  /** 联系人身份归属上下文；缺省（旧调用/旧 JSON）一律按未确认处理 */
+  kind?: "company" | "person";
+  name?: string;
+  /** 公司级回退来源（evidenceUrlFallback）：不得据此把渠道归属到个人 */
+  sourceFromCompany?: boolean;
+}): ExtractedContactChannel[] {
+  const evidence = String(input.evidence || "");
+  const evidenceLower = evidence.toLocaleLowerCase("en-US");
+  const channels: ExtractedContactChannel[] = [];
+  const seen = new Set<string>();
+  // 身份归属：只认「同一段逐字证据同时出现姓名与该渠道值」，且来源不是公司级回退。
+  // 姓名相似、邮箱前缀、公司域名、页脚公司主页都不能作为归属证据。
+  const personName = String(input.name || "").trim();
+  // 公司主页链接（linkedin.com/company/…、facebook.com/pages/… 等）恒为公司渠道，不归到个人
+  const isCompanySocial = (value: string) => /\/(?:company|pages|page)\//iu.test(value);
+  // 只按换行与分号切段：英文句点会切断邮箱/URL，不能作为证据段边界
+  const evidenceSegments = evidence.split(/[\n\r]+|[;；]+/u).map((segment) => segment.trim()).filter(Boolean);
+  const channelBelongsToPerson = (channelType: ExtractedContactChannel["channelType"], value: string) => {
+    if (!personName || input.sourceFromCompany) return false;
+    if ((channelType === "linkedin" || channelType === "social") && isCompanySocial(value)) return false;
+    return evidenceSegments.some((segment) => {
+      // 去掉邮箱/URL 后再核对姓名：邮箱前缀里的姓氏不是「姓名出现在证据里」
+      const nameText = segment.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, " ")
+        .replace(/https?:\/\/\S+/giu, " ");
+      if (!acquisitionEvidenceNamesPerson(nameText, personName)) return false;
+      if (channelType === "phone" || channelType === "whatsapp") {
+        return acquisitionEvidencePhones(segment, [value]).length > 0;
+      }
+      if (channelType === "linkedin" || channelType === "social") {
+        return acquisitionSocialUrlInText(segment, value);
+      }
+      return segment.toLocaleLowerCase("en-US").includes(value.toLocaleLowerCase("en-US"));
+    });
+  };
+  const isCompanyRecord = input.kind !== "person";
+  const push = (channelType: ExtractedContactChannel["channelType"], values: string[] = []) => {
+    for (const raw of values) {
+      const value = String(raw || "").trim();
+      if (!value) continue;
+      const key = `${channelType}|${value.toLocaleLowerCase("en-US")}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const phoneLike = channelType === "phone" || channelType === "whatsapp";
+      const onPage = Boolean(evidenceLower && evidenceLower.includes(value.toLocaleLowerCase("en-US")))
+        || (phoneLike && acquisitionEvidencePhones(evidence, [value]).length > 0);
+      channels.push({
+        channelType,
+        value,
+        sourceUrl: String(input.sourceUrl || ""),
+        evidenceQuote: onPage ? evidence.slice(0, 500) : "",
+        // 逐字证据（电话按号码数字逐字）出现才算来源确认；仅语法有效保留原值并标记，绝不升级为已验证
+        verificationStatus: onPage ? "source_confirmed"
+          : phoneLike || channelType === "email" ? "syntax_valid" : "unverified",
+        // 归属必须同时满足：来源已在页面上逐字出现 + 姓名与渠道值在同一段证据中；
+        // 公司主页链接恒为 company_channel；无证据的个人记录保持 identity_unconfirmed。
+        identityAttribution: isCompanyRecord || (channelType === "linkedin" || channelType === "social") && isCompanySocial(value)
+          ? "company_channel"
+          : onPage && channelBelongsToPerson(channelType, value) ? "identity_confirmed" : "identity_unconfirmed"
+      });
+    }
+  };
+  push("email", input.emails);
+  push("phone", input.phones);
+  push("whatsapp", input.whatsapp);
+  push("linkedin", input.linkedin);
+  push("social", input.socialProfiles);
+  return channels;
 }
 
 /** 号码主体（去掉分机） */
@@ -1087,9 +1232,20 @@ function normalizeAcquisitionContact(
   const phones = parseAcquisitionContactPhones(pickRaw(record, ACQUISITION_CONTACT_PHONE_KEYS));
   const phone = phones[0] || "";
   const title = readText(record, ACQUISITION_CONTACT_TITLE_KEYS, 120);
-  // 提供了邮箱但无效/是部门信箱：丢掉该邮箱；此人若既无职位也无电话，则没有可保存的信息
+  const evidenceText = readText(record, ACQUISITION_CONTACT_EVIDENCE_KEYS, 1000);
+  // 社交主页只收公开页面上逐字出现的链接；没有逐字证据就丢掉，绝不因为域名/姓名推断主页
+  const readSocial = (keys: string[], kind: "linkedin" | "social", limit: number) =>
+    [...new Set(readTextList(record, keys, limit)
+      .map((value) => normalizeAcquisitionSocialUrl(value, kind))
+      .filter((url) => url && (!evidenceText || acquisitionSocialUrlInText(evidenceText, url))))].slice(0, limit);
+  const linkedin = readSocial(ACQUISITION_CONTACT_LINKEDIN_KEYS, "linkedin", 2);
+  const socialProfiles = readSocial(ACQUISITION_CONTACT_SOCIAL_KEYS, "social", 4);
+  const whatsapp = [...new Set(readTextList(record, ACQUISITION_CONTACT_WHATSAPP_KEYS, 4)
+    .map(normalizeAcquisitionWhatsapp)
+    .filter((value) => value && (!evidenceText || acquisitionEvidencePhones(evidenceText, [value]).length > 0)))].slice(0, 2);
+  // 提供了邮箱但无效/是部门信箱：丢掉该邮箱；此人若既无职位也无联系方式，则没有可保存的信息
   const genericEmailDropped = Boolean(rawEmail.trim()) && !email;
-  if (!email && !phone && !title) return null;
+  if (!email && !phone && !title && !whatsapp.length && !linkedin.length && !socialProfiles.length) return null;
   const roles = title
     ? acquisitionContactRoles(title)
     : [contactRoleFromDeclaration(readText(record, ACQUISITION_CONTACT_DECLARED_ROLE_KEYS, 40))];
@@ -1101,7 +1257,6 @@ function normalizeAcquisitionContact(
   // 公司级来源只在联系人自身没有来源时回退，且只参与来源可信度，绝不充当联系人身份证据
   const sourceUrl = contactSourceUrl || companySourceUrl;
   const sourceFromCompany = !contactSourceUrl && Boolean(companySourceUrl);
-  const evidenceText = readText(record, ACQUISITION_CONTACT_EVIDENCE_KEYS, 1000);
   const roleFromTitle = Boolean(title);
   const score = scoreAcquisitionContact({
     role, roles, roleFromTitle, title, email, sourceUrl,
@@ -1111,7 +1266,7 @@ function normalizeAcquisitionContact(
   });
   if (genericEmailDropped) score.reasons.push("CONTACT_GENERIC_EMAIL_DROPPED");
   const identified = role !== "other";
-  const saved = Boolean(name && (email || phone || title));
+  const saved = Boolean(name && (email || phone || title || whatsapp.length || linkedin.length || socialProfiles.length));
   // qualified 是业务开发资格：还需角色来自职位原文、来源可信，且有可触达邮箱
   const qualified = identified && roleFromTitle && saved
     && Boolean(email)
@@ -1131,6 +1286,9 @@ function normalizeAcquisitionContact(
     department: acquisitionDepartment(readText(record, ACQUISITION_CONTACT_DEPARTMENT_KEYS, 80), roles),
     phone,
     phones,
+    whatsapp,
+    linkedin,
+    socialProfiles,
     evidence: evidenceText,
     evidenceEmail,
     evidencePhones,
@@ -1289,7 +1447,24 @@ export function acquisitionExtractedContacts(
       title: contact.title,
       emails: contact.email ? [contact.email] : [],
       phones: contact.phones,
-      whatsapp: [],
+      whatsapp: contact.whatsapp || [],
+      ...(contact.linkedin?.length ? { linkedin: contact.linkedin } : {}),
+      ...(contact.socialProfiles?.length ? { socialProfiles: contact.socialProfiles } : {}),
+      ...(() => {
+        const channels = buildExtractedContactChannels({
+          emails: contact.email ? [contact.email] : [],
+          phones: contact.phones,
+          whatsapp: contact.whatsapp,
+          linkedin: contact.linkedin,
+          socialProfiles: contact.socialProfiles,
+          sourceUrl: contact.sourceUrl || record.sourceUrl || record.website || "",
+          evidence: contact.evidence,
+          kind: "person",
+          name: contact.name,
+          sourceFromCompany: false
+        });
+        return channels.length ? { channels } : {};
+      })(),
       source: origin.source || "cli_acquisition",
       sourceLabel: origin.sourceLabel || "本机 CLI 获客",
       ...(origin.sourceKind ? { sourceKind: origin.sourceKind } : {}),

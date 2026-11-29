@@ -27,6 +27,7 @@ import {
   extractAcquisitionFindings,
   extractEngineJson,
   normalizeAcquisitionCompanies,
+  normalizeAcquisitionSocialUrl,
   normalizeEmailPatch,
   normalizeResearchPatch,
   scoreAcquisitionContact,
@@ -821,6 +822,21 @@ async function main() {
     { kind: "person", name: "Kebra Ramsey", title: "Shipping Coordinator", emails: [], phones: ["2485458862 x318"], whatsapp: [], source: "cli_acquisition", evidenceUrl: site }
   ]);
   check(mergedExt[0]?.phones[0] === "2485458862 x318", "落库合并时分机格式不能被抹成纯数字");
+
+  // 第一阶段补齐：提示词契约与公开主页链接白名单
+  const socialContractPrompt = buildAcquisitionCliPrompt({
+    goal: "buyers", productKeywords: "tires", countries: "US", industry: "auto",
+    customerType: "distributor", excludeKeywords: "", limit: 2
+  });
+  check(socialContractPrompt.includes('"linkedin"') && socialContractPrompt.includes('"whatsapp"')
+    && socialContractPrompt.includes('"socialProfiles"') && socialContractPrompt.includes("channelType"),
+    "获客提示词必须要求公开可见的 LinkedIn / WhatsApp / 其它社交链接及其逐字证据");
+  check(normalizeAcquisitionSocialUrl("https://www.linkedin.com/in/ava-chen", "linkedin") === "https://www.linkedin.com/in/ava-chen"
+    && normalizeAcquisitionSocialUrl("https://x.com/avachen", "social") === "https://x.com/avachen",
+    "公开商务主页链接规范化保留平台主页");
+  check(!normalizeAcquisitionSocialUrl("https://not-linkedin.example/in/ava", "linkedin")
+    && !normalizeAcquisitionSocialUrl("https://www.linkedin.com/in/ava?tracking=x", "social"),
+    "非白名单域名不算 LinkedIn，领英链接也不当成其它社交主页");
 
   console.log(JSON.stringify({
     ok: true,

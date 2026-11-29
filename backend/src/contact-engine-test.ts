@@ -375,4 +375,142 @@ const channels = mergeCompanyContacts([], [
 ], { companyWebsite: site }).contacts;
 check(channels.length === 1 && channels[0]!.kind === "company", "信箱标签「Sales Desk」改记为公司渠道并与同渠道公司记录合并");
 
+// ── 10. 第一阶段补齐：公开社交链接、WhatsApp 与逐条 channelType ─────────────────
+const socialQuote = "Ava Chen Purchasing Manager ava@socialco.example LinkedIn https://www.linkedin.com/in/ava-chen WhatsApp wa.me/14155550123 X https://x.com/avachen";
+const socialRecord = normalizeAcquisitionCompanies({ companies: [{
+  company: "Social Co", website: site, sourceUrl: site, contacts: [{
+    name: "Ava Chen", title: "Purchasing Manager", email: "ava@socialco.example",
+    whatsapp: ["wa.me/14155550123"], linkedin: ["https://www.linkedin.com/in/ava-chen"],
+    socialProfiles: ["https://x.com/avachen"], sourceUrl: teamPage, evidence: socialQuote
+  }]
+}] })[0]!;
+const socialContact = acquisitionExtractedContacts(socialRecord, "2026-11-29T00:00:00.000Z")[0]!;
+check(socialContact.linkedin?.[0] === "https://www.linkedin.com/in/ava-chen"
+  && socialContact.whatsapp?.[0] === "14155550123"
+  && socialContact.socialProfiles?.[0] === "https://x.com/avachen",
+"公开页面上实际看到的 LinkedIn / WhatsApp / 其它社交链接都随 extracted_contacts_json 保存");
+const channelTypes = (socialContact.channels || []).map((item) => item.channelType).sort().join(",");
+check(channelTypes === "email,linkedin,social,whatsapp",
+  "每条联系方式都带显式 channelType：email / phone / whatsapp / linkedin / social");
+check((socialContact.channels || []).filter((item) => item.verificationStatus === "source_confirmed").length >= 3,
+  "逐字证据里出现的联系方式标记为 source_confirmed，不是凭空升级");
+
+const fabricatedRecord = normalizeAcquisitionCompanies({ companies: [{
+  company: "Fake Co", website: site, contacts: [{
+    name: "No Evidence", title: "Buyer",
+    linkedin: ["https://www.linkedin.com/in/guessed-person"],
+    socialProfiles: ["https://facebook.com/guessed-handle"],
+    whatsapp: ["+14155559999"],
+    evidence: "No Evidence Buyer"
+  }]
+}] })[0]!;
+const fabricated = acquisitionExtractedContacts(fabricatedRecord, "2026-11-29T00:00:00.000Z")[0]!;
+check(!fabricated.linkedin?.length && !fabricated.socialProfiles?.length && !fabricated.whatsapp?.length,
+  "没有逐字证据的 LinkedIn / 社交主页 / WhatsApp 一律丢弃，不按姓名或域名猜造");
+const invalidHost = normalizeAcquisitionCompanies({ companies: [{
+  company: "Bad Host Co", website: site, contacts: [{
+    name: "Bad Host", title: "Buyer", linkedin: ["https://not-linkedin.example/in/bad-host"],
+    evidence: "Bad Host Buyer https://not-linkedin.example/in/bad-host"
+  }]
+}] })[0]!;
+check(!acquisitionExtractedContacts(invalidHost, "2026-11-29T00:00:00.000Z")[0]?.linkedin?.length,
+  "冒充领英链接的非白名单域名不进联系人");
+
+const websiteSocial = validateAiWebsiteContacts({ contacts: [{
+  pageIndex: 1, name: "Ava Chen", title: "Purchasing Manager",
+  emails: ["ava@socialco.example"], linkedin: ["https://www.linkedin.com/in/ava-chen"],
+  socialProfiles: ["https://x.com/avachen"], evidenceQuote: socialQuote
+}] }, [{
+  sourceUrl: teamPage,
+  text: `Team\n${socialQuote}\nhttps://www.linkedin.com/in/ava-chen\nhttps://x.com/avachen`
+}]);
+const websiteSocialRejected = validateAiWebsiteContacts({ contacts: [{
+  pageIndex: 1, name: "Ava Chen", title: "Purchasing Manager",
+  linkedin: ["https://www.linkedin.com/in/not-on-page"],
+  evidenceQuote: socialQuote
+}] }, [{ sourceUrl: teamPage, text: socialQuote }]);
+check(websiteSocial[0]?.linkedin?.[0] === "https://www.linkedin.com/in/ava-chen"
+  && websiteSocial[0]?.socialProfiles?.[0] === "https://x.com/avachen",
+  "官网 AI 抽取：页面上逐字出现的社交链接保留");
+check(websiteSocialRejected.length === 1 && !websiteSocialRejected[0]?.linkedin?.length
+  && websiteSocialRejected[0]?.reasonCodes?.includes("AI_CHANNELS_REJECTED_NOT_ON_PAGE"),
+  "官网 AI 抽取：不在页面上的社交链接被丢弃并留痕");
+
+const mergedSocial = mergeCompanyContacts([], [person({
+  name: "Ava Chen", title: "Purchasing Manager", emails: ["ava@socialco.example"],
+  linkedin: ["https://www.linkedin.com/in/ava-chen"], whatsapp: ["+14155550123"],
+  evidenceQuote: socialQuote
+})], { companyWebsite: site }).contacts;
+const mergedAgain = mergeCompanyContacts(mergedSocial, [person({
+  name: "Ava Chen", title: "Purchasing Manager", emails: ["ava@socialco.example"],
+  linkedin: ["https://www.linkedin.com/in/ava-chen"], whatsapp: ["+14155550123"],
+  evidenceQuote: socialQuote
+})], { companyWebsite: site }).contacts;
+check(mergedSocial.length === 1 && mergedAgain.length === 1
+  && mergedAgain[0]!.linkedin?.length === 1 && mergedAgain[0]!.whatsapp?.length === 1
+  && mergedAgain[0]!.channels?.filter((item) => item.channelType === "linkedin").length === 1,
+  "社交链接与逐条联系方式合并幂等，重复导入不会翻倍");
+check(mergedAgain[0]!.channels?.some((item) => item.channelType === "whatsapp" && item.value === "+14155550123"),
+  "合并后 WhatsApp 逐条类型不丢失");
+
+const detached = mergeCompanyContacts([], [person({
+  name: "Ava Chen", title: "Purchasing Manager", emails: ["info@socialco.example"],
+  linkedin: ["https://www.linkedin.com/in/ava-chen"], evidenceQuote: socialQuote
+})], { companyName: "Social Co", companyWebsite: site }).contacts;
+check(detached.some((item) => item.kind === "company" && item.channels?.some((channel) =>
+  channel.channelType === "email" && channel.value === "info@socialco.example")),
+  "公共信箱移到公司渠道时逐条 channelType 同步移动");
+check(detached.some((item) => item.kind === "person" && item.linkedin?.length === 1),
+  "拆公共信箱不会丢掉此人的公开 LinkedIn 链接");
+
+// ---- 第一阶段 D2：来源验证与身份归属分离（不把 source_confirmed 当 identity_confirmed）----
+const identityEvidence = "Purchasing Mikael Edh Purchasing Manager +46 76-050 67 64 mikael.edh@wtbcontrol.se";
+const identityFinal = finalizeCompanyContacts([{
+  kind: "person", name: "Mikael Edh", title: "Purchasing Manager", department: "Purchasing",
+  emails: ["mikael.edh@wtbcontrol.se"], phones: ["+46 76-050 67 64"], whatsapp: [],
+  source: "website_probe", sourceLabel: "真实公开页", evidenceUrl: "https://scanwill.com/contact/",
+  evidenceQuote: identityEvidence
+}], { companyWebsite: "https://scanwill.com" });
+const identityChannels = identityFinal[0]!.channels || [];
+check(identityChannels.length === 2
+  && identityChannels.every((channel) => channel.verificationStatus === "source_confirmed")
+  && identityChannels.every((channel) => channel.identityAttribution === "identity_confirmed"),
+"同一段逐字证据同时出现姓名与邮箱/电话时，来源验证与身份归属都确认");
+const noNameFinal = finalizeCompanyContacts([{
+  kind: "person", name: "Mikael Edh", title: "Purchasing Manager",
+  emails: ["mikael.edh@wtbcontrol.se"], phones: [], whatsapp: [],
+  source: "website_probe", sourceLabel: "公开页", evidenceUrl: "https://scanwill.com/contact/",
+  evidenceQuote: "Purchasing Manager mikael.edh@wtbcontrol.se"
+}], { companyWebsite: "https://scanwill.com" });
+check((noNameFinal[0]!.channels || []).every((channel) =>
+  channel.verificationStatus === "source_confirmed" && channel.identityAttribution === "identity_unconfirmed"),
+"证据里没有姓名时，来源确认但身份未确认");
+const companySocial = finalizeCompanyContacts([{
+  kind: "company", name: "ScanWill", title: "公司公开联系", emails: [], phones: [], whatsapp: [],
+  linkedin: ["https://www.linkedin.com/company/scanwill-fluid-power-aps/"],
+  source: "website_probe", sourceLabel: "公开页", evidenceUrl: "https://scanwill.com/contact/",
+  evidenceQuote: "https://www.linkedin.com/company/scanwill-fluid-power-aps/"
+}], { companyWebsite: "https://scanwill.com" });
+check(companySocial[0]!.channels?.some((channel) => channel.channelType === "linkedin"
+  && channel.identityAttribution === "company_channel"),
+"公司主页社交链接标记 company_channel，不归属到个人");
+const companySocialOnPerson = finalizeCompanyContacts([{
+  kind: "person", name: "Mikael Edh", title: "Purchasing Manager",
+  emails: [], phones: [], whatsapp: [],
+  linkedin: ["https://www.linkedin.com/company/scanwill-fluid-power-aps/"],
+  source: "website_probe", sourceLabel: "公开页", evidenceUrl: "https://scanwill.com/contact/",
+  evidenceQuote: "Mikael Edh Purchasing Manager https://www.linkedin.com/company/scanwill-fluid-power-aps/"
+}], { companyWebsite: "https://scanwill.com" })[0]!.channels || [];
+check(companySocialOnPerson.some((channel) => channel.channelType === "linkedin"
+  && channel.identityAttribution === "company_channel"),
+"公司主页链接即使出现在个人证据里，也不归属于该员工");
+const legacyChannels = mergeCompanyContacts([], [person({
+  name: "Ava Chen", title: "Purchasing Manager", emails: ["ava@socialco.example"],
+  channels: [{ channelType: "email", value: "ava@socialco.example", sourceUrl: site, evidenceQuote: "", verificationStatus: "syntax_valid" }],
+  evidenceQuote: "Purchasing Manager ava@socialco.example"
+})], { companyWebsite: site }).contacts;
+check(legacyChannels[0]!.channels?.every((channel) =>
+  channel.verificationStatus === "source_confirmed" && channel.identityAttribution === "identity_unconfirmed"),
+"旧 JSON 缺少身份归属字段时安全重建；证据无姓名则保持 identity_unconfirmed，不自动升级");
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

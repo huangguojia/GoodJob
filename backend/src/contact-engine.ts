@@ -25,16 +25,19 @@ import {
   acquisitionDepartment,
   acquisitionEvidenceNamesPerson,
   acquisitionEvidencePhones,
+  acquisitionSocialUrlInText,
   applyAcquisitionContactStages,
+  buildExtractedContactChannels,
   compareAcquisitionContacts,
   isPlaceholderContactName,
   normalizeAcquisitionContactEmail,
+  normalizeAcquisitionSocialUrl,
   parseAcquisitionContactPhones,
   scoreAcquisitionContact,
   type EngineAcquisitionContact,
   type EngineAcquisitionContactRole
 } from "./ai-engine-prompts.js";
-import type { ExtractedWebsiteContact, ProspectContactEvidenceVerification } from "./types.js";
+import type { ExtractedContactChannel, ExtractedWebsiteContact, ProspectContactEvidenceVerification } from "./types.js";
 
 export interface ContactEngineContext {
   /** 公司名：从个人记录上剥离出的公共信箱，记到以公司名命名的公司公开渠道 */
@@ -175,6 +178,11 @@ interface EvaluatedContact {
 
 /** 单个联系人：规范化 + 角色 + 评分 + 验证前提（阶段与位次在公司级 finalize 里定） */
 function evaluateContact(contact: ExtractedWebsiteContact, context: ContactEngineContext): EvaluatedContact {
+  const rawEvidence = contactVerbatimEvidence(contact);
+  // 公开主页链接必须是合法平台主页，且如果本条记录带逐字证据，链接必须逐字出现在证据里
+  const socialLinks = (values: string[] | undefined, kind: "linkedin" | "social") =>
+    unique((values || []).map((value) => normalizeAcquisitionSocialUrl(value, kind)))
+      .filter((url) => url && (!rawEvidence || acquisitionSocialUrlInText(rawEvidence, url)));
   const normalized: ExtractedWebsiteContact = {
     ...contact,
     name: String(contact.name || "").trim(),
@@ -182,13 +190,29 @@ function evaluateContact(contact: ExtractedWebsiteContact, context: ContactEngin
     emails: normalizeEmails(contact.emails),
     phones: normalizeContactPhones(contact.phones),
     whatsapp: normalizeContactPhones(contact.whatsapp),
+    linkedin: socialLinks(contact.linkedin, "linkedin"),
+    socialProfiles: socialLinks(contact.socialProfiles, "social"),
     // 规范形式：每条记录都带来源清单（未合并过的记录也一样），否则合并前后形态不同，重复导入不幂等
     corroboratedSources: contact.corroboratedSources?.length
       ? contact.corroboratedSources
       : [{ sourceId: contact.source, sourceLabel: contact.sourceLabel || contact.source, evidenceUrl: contact.evidenceUrl }]
   };
+  const channels = buildExtractedContactChannels({
+    emails: normalized.emails,
+    phones: normalized.phones,
+    whatsapp: normalized.whatsapp,
+    linkedin: normalized.linkedin,
+    socialProfiles: normalized.socialProfiles,
+    sourceUrl: normalized.evidenceUrl,
+    evidence: rawEvidence,
+    kind: normalized.kind,
+    name: normalized.name,
+    sourceFromCompany: normalized.evidenceUrlFallback === true
+  });
+  if (channels.length) normalized.channels = channels;
+  else delete normalized.channels;
   // 空数组一律去掉（原地删除，保持其余键的顺序）：同一份数据的规范形式唯一，重复合并才幂等
-  for (const key of ["declaredBuyingRoles", "alternateTitles", "nameVariants"] as const) {
+  for (const key of ["declaredBuyingRoles", "alternateTitles", "nameVariants", "linkedin", "socialProfiles"] as const) {
     if (!normalized[key]?.length) delete normalized[key];
   }
   if (normalized.kind !== "person") delete normalized.nameVariants;
@@ -264,7 +288,9 @@ function stageVerification(
   // 「verified」只保留来源自己给出的投递级验证（如联系人补全服务高置信结果），引擎不凭空授予
   if (previous === "verified" && stage !== "discovered") return "verified";
   if (stage !== "discovered") return "source_confirmed";
-  return contact.emails.length || contact.phones.length || contact.whatsapp.length ? "syntax_valid" : "unverified";
+  return contact.emails.length || contact.phones.length || contact.whatsapp.length
+    || contact.linkedin?.length || contact.socialProfiles?.length || contact.channels?.length
+    ? "syntax_valid" : "unverified";
 }
 
 /**
@@ -303,8 +329,17 @@ export function finalizeCompanyContacts(
           evidence: dim.evidence, code: dim.code, reason: dim.reason
         }))
       : undefined;
-    return {
+    const finalEvidence = engine.evidence || item.contact.evidenceQuote || "";
+    const finalChannels = buildExtractedContactChannels({
+      emails: item.contact.emails, phones: item.contact.phones, whatsapp: item.contact.whatsapp,
+      linkedin: item.contact.linkedin, socialProfiles: item.contact.socialProfiles,
+      sourceUrl: item.contact.evidenceUrl, evidence: finalEvidence,
+      kind: item.contact.kind, name: item.contact.name,
+      sourceFromCompany: item.contact.evidenceUrlFallback === true
+    });
+    const merged: ExtractedWebsiteContact = {
       ...item.contact,
+      ...(finalChannels.length ? { channels: finalChannels } : {}),
       roles: engine.roles,
       buyingRoles: engine.buyingRoles,
       department: engine.department,
@@ -320,6 +355,8 @@ export function finalizeCompanyContacts(
         ...engineReasons
       ])
     };
+    if (!finalChannels.length) delete merged.channels;
+    return merged;
   });
 }
 
@@ -395,15 +432,38 @@ const verificationRank: Record<ProspectContactEvidenceVerification, number> = {
 /** 两条同一人的记录合并：只追加不覆盖；真正有变化才写 mergeLog（幂等） */
 function mergeSameContact(previous: ExtractedWebsiteContact, next: ExtractedWebsiteContact): ExtractedWebsiteContact {
   const changes: string[] = [];
-  const addChannels = (field: "emails" | "phones" | "whatsapp") => {
-    const merged = unique([...previous[field], ...next[field]]);
-    const added = merged.filter((value) => !previous[field].includes(value));
-    if (added.length) changes.push(`新增${field === "emails" ? "邮箱" : field === "phones" ? "电话" : " WhatsApp"} ${added.join(", ")}`);
+  const addChannels = (field: "emails" | "phones" | "whatsapp" | "linkedin" | "socialProfiles") => {
+    const before = previous[field] || [];
+    const after = next[field] || [];
+    const merged = unique([...before, ...after]);
+    const added = merged.filter((value) => !before.includes(value));
+    if (added.length) changes.push(`新增${field === "emails" ? "邮箱" : field === "phones" ? "电话" : field === "whatsapp" ? " WhatsApp" : field === "linkedin" ? " LinkedIn" : "社交主页"} ${added.join(", ")}`);
     return merged;
   };
   const emails = addChannels("emails");
   const phones = addChannels("phones");
   const whatsapp = addChannels("whatsapp");
+  const linkedin = addChannels("linkedin");
+  const socialProfiles = addChannels("socialProfiles");
+  // 逐条联系方式：以「类型 + 值」为键只追加，不覆盖已有证据与验证状态；重复合并保持幂等。
+  // 身份归属取更「保守但更强」的一档：company_channel > identity_confirmed > identity_unconfirmed，
+  // 且只在两边都指向公司时才记为公司渠道，避免把个人渠道误降级。
+  const identityRank: Record<NonNullable<ExtractedContactChannel["identityAttribution"]>, number> = {
+    company_channel: 3, identity_confirmed: 2, identity_unconfirmed: 1
+  };
+  const channels = [...new Map([
+    ...(next.channels || []),
+    ...(previous.channels || [])
+  ].map((channel) => [`${channel.channelType}|${channel.value.toLocaleLowerCase("en-US")}`, channel]))
+    .values()].map((channel) => {
+      const counterpart = [...(previous.channels || []), ...(next.channels || [])]
+        .find((item) => item.channelType === channel.channelType && item.value.toLocaleLowerCase("en-US") === channel.value.toLocaleLowerCase("en-US"));
+      const status: NonNullable<ExtractedContactChannel["identityAttribution"]> = channel.identityAttribution || "identity_unconfirmed";
+      const other: NonNullable<ExtractedContactChannel["identityAttribution"]> = counterpart?.identityAttribution || "identity_unconfirmed";
+      const stronger = identityRank[status] >= identityRank[other] ? status : other;
+      // 公司渠道不能被个人记录idgets 升级；反过来个人渠道也不能因合并变成公司渠道
+      return status === other ? channel : { ...channel, identityAttribution: stronger };
+    });
   // 姓名写法只对个人有意义（防止经由无中间名记录的间接合并）；公司渠道不记录，避免无意义的字段变化
   const isPerson = previous.kind === "person" || next.kind === "person";
   const nameVariants = isPerson
@@ -453,6 +513,9 @@ function mergeSameContact(previous: ExtractedWebsiteContact, next: ExtractedWebs
     emails,
     phones,
     whatsapp,
+    ...(linkedin.length ? { linkedin } : {}),
+    ...(socialProfiles.length ? { socialProfiles } : {}),
+    ...(channels.length ? { channels } : {}),
     ...(alternateTitles.length ? { alternateTitles } : {}),
     ...(nameVariants.length ? { nameVariants } : {}),
     department: previous.department || next.department,
@@ -501,11 +564,11 @@ function flagDuplicateReview(contact: ExtractedWebsiteContact): ExtractedWebsite
  */
 function placeContact(list: ExtractedWebsiteContact[], incoming: ExtractedWebsiteContact) {
   if (!isPersonContact(incoming)) {
-    const channels = new Set([...incoming.emails, ...incoming.phones, ...incoming.whatsapp]);
+    const channels = new Set([...incoming.emails, ...incoming.phones, ...incoming.whatsapp, ...(incoming.linkedin || []), ...(incoming.socialProfiles || [])]);
     // 公司公开渠道：任一渠道相同，或同一公司名，即为同一条（同一家公司的公共渠道合并保存）
     const incomingName = String(incoming.name || "").trim().toLocaleLowerCase("en-US");
     const index = list.findIndex((item) => !isPersonContact(item)
-      && ((channels.size && sharesAny(channels, new Set([...item.emails, ...item.phones, ...item.whatsapp])))
+      && ((channels.size && sharesAny(channels, new Set([...item.emails, ...item.phones, ...item.whatsapp, ...(item.linkedin || []), ...(item.socialProfiles || [])])))
         || (Boolean(incomingName) && String(item.name || "").trim().toLocaleLowerCase("en-US") === incomingName)));
     if (index >= 0) list[index] = mergeSameContact(list[index]!, incoming);
     else list.push(incoming);
@@ -560,11 +623,19 @@ function detachGenericMailboxes(contacts: ExtractedWebsiteContact[], context: Co
     if (!isPersonContact(contact)) return [contact];
     const generic = contact.emails.filter((email) => !normalizeAcquisitionContactEmail(email));
     if (!generic.length) return [contact];
+    // 公共信箱从个人移到公司渠道时，逐条联系方式也要跟着走；LinkedIn/社交主页仍留在个人身上
+    const personChannels = (contact.channels || []).filter((channel) =>
+      !(channel.channelType === "email" && generic.includes(channel.value)));
     const person: ExtractedWebsiteContact = {
       ...contact,
       emails: contact.emails.filter((email) => normalizeAcquisitionContactEmail(email)),
+      ...(personChannels.length ? { channels: personChannels } : {}),
       reasonCodes: unique([...(contact.reasonCodes || []), "GENERIC_MAILBOX_DETACHED"])
     };
+    const genericChannels = buildExtractedContactChannels({
+      emails: generic, sourceUrl: contact.evidenceUrl, evidence: contactVerbatimEvidence(contact),
+      kind: "company"  // 公共信箱恒属公司公开渠道，不归属到个人
+    });
     const channel: ExtractedWebsiteContact = {
       kind: "company",
       name: context.companyName || "公司公开渠道",
@@ -572,6 +643,7 @@ function detachGenericMailboxes(contacts: ExtractedWebsiteContact[], context: Co
       emails: generic,
       phones: [],
       whatsapp: [],
+      ...(genericChannels.length ? { channels: genericChannels } : {}),
       source: contact.source,
       sourceLabel: contact.sourceLabel,
       sourceKind: contact.sourceKind,
@@ -602,9 +674,9 @@ function consolidateContacts(list: ExtractedWebsiteContact[]) {
         const bPerson = isPersonContact(b);
         let same = false;
         if (!aPerson && !bPerson) {
-          const channels = new Set([...a.emails, ...a.phones, ...a.whatsapp]);
+          const channels = new Set([...a.emails, ...a.phones, ...a.whatsapp, ...(a.linkedin || []), ...(a.socialProfiles || [])]);
           const nameA = String(a.name || "").trim().toLocaleLowerCase("en-US");
-          same = sharesAny(channels, new Set([...b.emails, ...b.phones, ...b.whatsapp]))
+          same = sharesAny(channels, new Set([...b.emails, ...b.phones, ...b.whatsapp, ...(b.linkedin || []), ...(b.socialProfiles || [])]))
             || (Boolean(nameA) && nameA === String(b.name || "").trim().toLocaleLowerCase("en-US"));
         } else if (aPerson && bPerson) {
           same = sharesAny(personalEmailSet(a), personalEmailSet(b)) && contactNamesRelation(a, b) !== "different";
