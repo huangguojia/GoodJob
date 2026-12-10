@@ -1,0 +1,261 @@
+        <div class="view" id="profile">
+          <div class="page-head">
+            <div><h1>个人主页</h1></div>
+            <div class="head-actions"><button class="btn" id="profileRefreshButton">刷新资料</button><button class="btn primary" id="profileSaveButton">保存个人资料</button></div>
+          </div>
+
+          <div class="profile-grid">
+            <div class="email-config-reminder missing" id="profileDevelopmentEmailReady" role="button" tabindex="0" title="去邮件中心 → 邮箱设置"><i></i><div><span>开发信发件配置</span><b>正在检查</b></div></div>
+            <section class="profile-hero-panel">
+              <div class="profile-identity">
+                <div class="profile-avatar-xl" id="profileAvatarLarge">--</div>
+                <div>
+                  <h2 id="profileNameTitle">账号资料加载中</h2>
+                  <p id="profileRoleText">正在读取当前登录账号</p>
+                  <div class="profile-hero-badges">
+                    <span class="badge green" id="profileStatusBadge">账号正常</span>
+                    <span class="badge" id="profileTeamBadge">团队加载中</span>
+                    <span class="badge amber" id="profileEmailBadge">邮箱待绑定</span>
+                  </div>
+                </div>
+              </div>
+              <div class="profile-hero-metrics">
+                <div><span>数据范围</span><b id="profileScopeMetric">本人业务</b></div>
+                <div><span>账号角色</span><b id="profileRoleMetric">业务员</b></div>
+                <div class="is-link" data-goto-mail-settings role="button" tabindex="0" title="去邮件中心 → 邮箱设置"><span>发件身份</span><b id="profileMailMetric">未绑定</b><small>邮箱设置 →</small></div>
+              </div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><div><h2>账号资料</h2></div></div></div>
+              <div class="profile-info-list">
+                <div class="profile-info-row"><span>登录账号</span><b id="profileLoginEmailText">--</b></div>
+                <div class="profile-info-row"><span>账号 ID</span><b id="profileIdText">--</b></div>
+                <div class="profile-info-row"><span>权限范围</span><b id="profileScopeText">--</b></div>
+              </div>
+              <div class="profile-form-grid" style="margin-top:12px">
+                <div class="form-field"><label>登录账号</label><input id="profileLoginEmail" readonly></div>
+              </div>
+            </section>
+
+            <section class="panel section profile-password-panel">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V8a5 5 0 0 1 10 0v3"/><path d="M12 15v3"/></svg></span><div><h2>登录安全</h2><small>修改当前账号的登录密码，修改成功后需要重新登录。</small></div></div></div>
+              <div class="profile-password-form">
+                <div class="form-field"><label for="profileCurrentPassword">当前密码</label><input id="profileCurrentPassword" type="password" autocomplete="current-password" placeholder="输入当前登录密码"></div>
+                <div class="form-field"><label for="profileNewPassword">新密码</label><input id="profileNewPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="至少 8 位"></div>
+                <div class="form-field"><label for="profileConfirmPassword">确认新密码</label><input id="profileConfirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="再次输入"></div>
+                <div class="profile-password-actions"><small>密码长度为 8 至 128 位。保存后，旧密码和当前登录会话都会失效。</small><button class="btn primary" id="profileChangePasswordButton" type="button">修改登录密码</button></div>
+              </div>
+            </section>
+
+          </div>
+        </div>
+
+
+        <div class="view" id="database-maintenance" data-scope="admin">
+          <div class="page-head database-maintenance-head">
+            <div><h1>数据库维护</h1></div>
+            <div class="head-actions"><span class="badge gray" id="databaseMaintenanceState">正在连接</span><button class="btn" id="databaseMaintenanceRefresh">刷新</button></div>
+          </div>
+
+          <section class="database-status-strip" aria-label="数据库维护状态">
+            <div><span>MySQL 连接</span><b id="databaseStoreState">正在检查</b><small id="databaseStoreMeta">等待服务响应</small></div>
+            <div><span>备份策略</span><b id="databaseBackupPolicy">正在检查</b><small id="databaseBackupPolicyMeta">读取部署配置</small></div>
+            <div><span>最近任务</span><b id="databaseLatestTask">暂无任务</b><small id="databaseLatestTaskMeta">迁移与备份记录</small></div>
+          </section>
+
+          <section class="database-workspace">
+            <aside class="database-operation-pane">
+              <div class="database-mode-switch" role="tablist" aria-label="数据库维护模式">
+                <button class="active" type="button" data-database-mode="migration">迁移数据</button>
+                <button type="button" data-database-mode="backup">本地备份</button>
+              </div>
+
+              <div class="database-operation-content" id="databaseMigrationControls">
+                <button type="button" class="database-file-picker" id="mysqlImportPicker">
+                  <span class="database-operation-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg></span>
+                  <span><b id="mysqlImportFileName">选择 MySQL 文件</b><small id="mysqlImportFileMeta">.sql / .sql.gz，文件仅在浏览器解析</small></span>
+                  <em>选择</em>
+                </button>
+                <input id="mysqlImportFile" type="file" accept=".sql,.sql.gz,application/sql,application/gzip" hidden>
+                <label class="database-control-field"><span>重复数据处理</span><select id="mysqlImportConflict"><option value="skip">跳过已有记录</option><option value="overwrite">覆盖相同 ID</option></select></label>
+                <div class="database-file-summary"><span>数据表 <b id="mysqlImportTableCount">0</b></span><span>文件记录 <b id="mysqlImportRowCount">0</b></span><span>可迁移 <b id="mysqlImportAppliedCount">0</b></span><span>跳过 <b id="mysqlImportSkippedCount">0</b></span></div>
+              </div>
+
+              <div class="database-operation-content is-hidden" id="databaseBackupControls">
+                <div class="database-backup-policy" id="databaseBackupPolicyBox">
+                  <span class="database-operation-icon"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+                  <div><b id="databaseBackupPolicyTitle">正在读取备份策略</b><small id="databaseBackupPolicyDescription">部署配置决定服务器是否允许写入备份文件</small></div>
+                </div>
+                <div class="database-backup-facts"><span>格式 <b>SQL.GZ</b></span><span>保留策略 <b id="databaseBackupRetention">--</b></span></div>
+              </div>
+
+              <label class="database-control-field database-token-field"><span>数据库维护授权码</span><input id="mysqlImportToken" type="password" autocomplete="off" placeholder="输入部署配置中的授权码"></label>
+              <div class="database-operation-actions">
+                <button class="btn primary" id="mysqlImportStart" disabled>开始迁移</button>
+                <button class="btn primary is-hidden" id="databaseBackupStart" disabled>创建备份</button>
+                <button class="btn is-hidden" id="databaseTaskCancel">停止任务</button>
+              </div>
+            </aside>
+
+            <div class="database-execution-pane">
+              <header class="database-execution-head">
+                <div><span id="databaseExecutionEyebrow">任务执行</span><h2 id="databaseExecutionTitle">等待开始</h2><small id="databaseExecutionMeta">选择迁移文件或切换到备份</small></div>
+                <span class="database-run-status is-idle" id="databaseExecutionStatus"><i></i>等待任务</span>
+              </header>
+              <div class="database-total-progress">
+                <div><b id="mysqlImportProgressText">等待任务</b><span id="mysqlImportProgressPercent">0%</span></div>
+                <div class="database-progress-track"><i id="mysqlImportProgressBar"></i></div>
+              </div>
+              <div class="database-execution-body">
+                <section class="database-table-progress">
+                  <div class="database-section-title"><b>逐表进度</b><span id="databaseTableProgressMeta">0 / 0</span></div>
+                  <div class="database-table-head"><span>数据表</span><span>状态</span><span>进度</span><span>总量</span><span>写入</span><span>跳过</span><span>失败</span></div>
+                  <div class="database-table-list" id="mysqlImportTableList"><div class="empty-cell">暂无任务数据</div></div>
+                </section>
+                <section class="database-stream-panel">
+                  <div class="database-section-title"><b>运行记录</b><div><button type="button" id="databaseLogFollow">暂停滚动</button><button type="button" id="databaseLogLatest">回到最新</button><button type="button" id="databaseLogCopy">复制</button><button type="button" id="databaseLogDownload">下载日志</button></div></div>
+                  <div class="database-stream" id="databaseStreamLog" aria-live="polite"><div class="database-stream-empty">任务开始后将在这里持续输出执行过程</div></div>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <section class="database-history">
+            <div class="section-head"><div class="section-title"><div><h2>维护记录</h2></div></div></div>
+            <div class="table-wrap"><table><thead><tr><th>任务</th><th>类型</th><th>状态</th><th>数据量</th><th>文件</th><th>执行时间</th><th>操作</th></tr></thead><tbody id="databaseMaintenanceHistory"><tr><td colspan="7" class="empty-cell">暂无维护记录</td></tr></tbody></table></div>
+          </section>
+        </div>
+
+	        <div class="view iam-view" id="member-management" data-scope="admin" data-iam-page="members"><div class="ac-root" aria-live="polite"></div></div>
+	        <div class="view iam-view" id="organization-structure" data-scope="admin" data-iam-page="organization"><div class="ac-root" aria-live="polite"></div></div>
+	        <div class="view iam-view" id="role-management" data-scope="admin" data-iam-page="roles"><div class="ac-root" aria-live="polite"></div></div>
+	        <div class="view iam-view" id="ui-access" data-scope="admin" data-iam-page="ui"><div class="ac-root" aria-live="polite"></div></div>
+	        <div class="view iam-view" id="member-authorization" data-scope="admin" data-iam-page="authorization"><div class="ac-root" aria-live="polite"></div></div>
+	        <div class="view iam-view" id="permission-audit" data-scope="admin" data-iam-page="audit"><div class="ac-root" aria-live="polite"></div></div>
+
+          <div class="view" id="platform-operations">
+            <div class="platform-page">
+              <header class="platform-head">
+                <div class="platform-head-row"><div><h1>GoodJob 平台运维</h1><p>公司生命周期、支持访问与系统安全运行</p><div class="platform-account-notice"><b>运维专用账号</b><span>当前账号仅用于平台运维。业务模块，请登录其他账号。</span></div></div><div class="platform-environment"><i></i><span>生产控制域</span></div></div>
+                <nav class="platform-tabs" id="platformTabs" aria-label="平台运维模块">
+                  <button type="button" class="active" data-platform-tab="overview">平台概览</button>
+                  <button type="button" data-platform-tab="tenants">公司管理</button>
+                  <button type="button" data-platform-tab="support">支持访问</button>
+                  <button type="button" data-platform-tab="operators">平台人员</button>
+                  <button type="button" data-platform-tab="health">服务健康</button>
+                  <button type="button" data-platform-tab="audit">平台审计</button>
+                </nav>
+              </header>
+              <div class="platform-content" id="platformOperationsRoot"><div class="platform-loading">正在读取平台运行状态</div></div>
+            </div>
+          </div>
+
+	        <div class="view" id="settings" data-scope="manager">
+          <div class="page-head">
+	          <div><h1>系统设置</h1></div>
+            <div class="head-actions"><button class="btn primary" id="systemSettingsSaveButton">保存设置</button></div>
+          </div>
+
+          <section class="panel section company-profile-panel" id="companyProfileForm">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 21V7l6-4 6 4v14"/><path d="M9 10h6"/><path d="M9 14h6"/></svg></span><div><h2>公司资料</h2><p class="section-subtitle">开发信署名、AI 写信时的公司上下文都读这一份；这里缺什么，发出去的信里就缺什么。</p></div></div><div class="head-actions"><span class="badge amber" id="companyProfileReadiness">检查中…</span><button class="btn primary" id="companyProfileSaveButton">保存公司资料</button></div></div>
+            <div class="company-profile-form">
+              <label><span>公司名称</span><input id="companyProfileName"></label>
+              <label><span>公司官网</span><input id="companyProfileWebsite"></label>
+              <label><span>对外邮箱</span><input id="companyProfileEmail"></label>
+              <label class="wide"><span>主营产品</span><textarea id="companyProfileProducts"></textarea></label>
+              <label><span>公司电话</span><input id="companyProfilePhone"></label>
+              <label class="wide"><span>公司地址</span><input id="companyProfileAddress"></label>
+            </div>
+          </section>
+
+          <section class="panel section" id="trialAccountsPanel" style="margin-top:24px;" hidden>
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span><div><h2>临时账号</h2><p class="section-subtitle">每个账号 7 天有效，到期自动禁止登录；密码只显示一次，生成后请当场导出。</p></div></div><div class="head-actions"><button class="btn" id="trialRefreshButton">刷新</button><button class="btn" id="trialExportButton">导出 CSV</button><button class="btn primary" id="trialGenerateButton">生成临时账号</button></div></div>
+            <div style="overflow-x:auto;">
+              <table class="items-table">
+                <thead><tr><th>账号</th><th>角色 / 团队</th><th>有效期</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="trialAccountsBody"><tr><td colspan="5" style="color:#8490a1;font-size:11px;">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+
+          <div class="settings-grid">
+            <div class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5"/></svg></span><div><h2>单据设置</h2></div></div></div>
+              <div class="setting-row"><span>Excel 正式导出审批</span><div class="system-setting-control"><span class="badge green" id="documentExcelApprovalStatus">默认关闭</span><label class="system-setting-switch" title="控制正式 Excel 导出是否需要审批"><input id="documentExcelApprovalSetting" type="checkbox"><i></i></label></div></div>
+              <p class="system-setting-help">关闭时，已保存的单据可直接预览和导出；开启后，只有正式 Excel 导出需要审批，预览始终可用。</p>
+            </div>
+          </div>
+
+          <section class="panel section" id="tradeDocumentOcrSettingsSection">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M7 9h10M7 13h6"/></svg></span><div><h2>单据 OCR 来源</h2><p class="section-subtitle">已申请免费 OCR 时优先使用；未配置或外部服务失败，自动回落当前 AI 视觉模型。</p></div></div><div class="head-actions"><span class="badge amber" id="tradeDocumentOcrProviderStatus">未启用，使用 AI 视觉模型</span><button class="btn primary" id="tradeDocumentOcrSaveButton">保存 OCR 配置</button></div></div>
+            <div class="company-profile-form" style="margin-top:14px;">
+              <label><span>识别来源</span><select id="tradeDocumentOcrProvider"><option value="none">仅使用 AI 视觉模型</option><option value="baidu">百度 OCR 文字预处理</option><option value="siliconflow">硅基流动视觉模型</option></select></label>
+              <label class="system-setting-switch" style="display:flex;align-items:center;gap:9px;padding-top:22px;"><input id="tradeDocumentOcrEnabled" type="checkbox"><i></i><span>启用外部 OCR 优先</span></label>
+              <label><span>API Key</span><input id="tradeDocumentOcrApiKey" type="password" autocomplete="off" placeholder="填写已申请的 API Key"></label>
+              <label><span>Secret Key（仅百度）</span><input id="tradeDocumentOcrSecretKey" type="password" autocomplete="off" placeholder="百度 OCR Secret Key"></label>
+              <label class="wide"><span>硅基流动模型（仅硅基流动）</span><input id="tradeDocumentOcrModel" placeholder="Qwen/Qwen2.5-VL-32B-Instruct"></label>
+            </div>
+            <p class="system-setting-help">百度 OCR 负责低成本文字识别，识别结构不足时会自动交给 AI 视觉模型复核；硅基流动直接作为视觉识别模型。API Key 只写入服务器加密凭据，不会返回明文。</p>
+          </section>
+
+          <section class="panel section" id="aiEngineSettingsSection">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><circle cx="12" cy="12" r="4"/></svg></span><div><h2>AI 执行来源</h2><p class="section-subtitle">背调与开发信可以由谁来做：CRM 本地分析、AI API，或本机已配对的 WorkBuddy / Codex CLI。这里设的是默认值，操作时还可以临时切换。</p></div></div><div class="head-actions"><span class="badge amber" id="aiEngineCliStatus">未就绪</span><button class="btn primary" id="aiEngineSaveButton">保存 AI 来源</button></div></div>
+            <div class="company-profile-form" style="margin-top:14px;">
+              <label><span>默认背调来源</span><select id="aiEngineResearchSource"><option value="crm">CRM 本地分析</option><option value="ai">AI API</option><option value="cli">本机 CLI</option></select></label>
+              <label><span>默认开发信来源</span><select id="aiEngineEmailSource"><option value="template">规则模板</option><option value="ai">AI API</option><option value="cli">本机 CLI</option></select></label>
+              <label><span>CLI 适配器</span><select id="aiEngineCliAdapter"><option value="workbuddy">WorkBuddy CLI</option><option value="codex">Codex CLI</option><option value="muse">Muse Code（Meta）</option><option value="antigravity">Antigravity CLI（Google）</option></select></label>
+              <label><span>CLI 模型</span><select id="aiEngineCliModel" title="系统默认 deepseek-v4.1-flash；选「跟随 CLI 默认」则改由 CLI 当前登录账号决定（会随切账号变化）"></select></label>
+              <label><span>思考档位</span><select id="aiEngineCliEffort" title="留空 = 跟随 CLI 默认"></select></label>
+              <label><span>CLI 超时（分钟）</span><input id="aiEngineCliTimeout" type="number" min="1" max="1440" step="1" value="15"></label>
+              <label class="wide"><span>CLI 工作目录（留空自动用 Runner 的首个授权目录）</span><input id="aiEngineCliWorkspace" placeholder="/Users/you/Desktop/GoodJob_private"></label>
+              <label class="wide"><span>指定 Runner（留空自动选择在线机器）</span><select id="aiEngineRunner"><option value="">自动选择在线的 Runner</option></select></label>
+              <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <button class="btn" id="aiEngineCliProbeButton" type="button">检测 CLI 连接并自动配置</button>
+                <button class="btn" id="aiEngineAddRunnerButton" type="button">新增执行机</button>
+                <span id="aiEngineCliProbeResult" class="badge" hidden></span>
+              </div>
+            </div>
+            <p class="system-setting-help"><b>配置逻辑一句话说清：CRM 存配置、发任务；真正跑 CLI 的是「配对过的执行机」上的 Runner 进程。</b>浏览器在哪台电脑打开都行（BS 架构），CLI 任务永远在执行机上跑，CLI 登录态只存执行机本机。所以部署到新服务器、换电脑后：点「新增执行机」生成一段接入指令，粘贴发给那台电脑的 WorkBuddy，由它自动完成装 Runner、引导 CLI 登录和配对——人不用手动敲命令。链路异常时点「检测 CLI 连接并自动配置」，会发一条探针任务实测整条链路，能自动修的（适配器/工作目录/执行机对齐）直接自动保存，修不了的会告诉你具体在哪台机器、跑什么命令修。<br><b>WorkBuddy CLI / Codex CLI / Muse Code 三选一。</b>团队选定一个首选 CLI；执行机上只装了别的时会按 WorkBuddy → Codex → Muse 的顺序自动改用可用的那个，三个都装了就按这里的选择执行。三个 CLI 的模型分开保存：切换「CLI 适配器」后，模型（与思考档位）显示的是该 CLI 自己的那一份。<b>Muse Code（Meta）</b>用你的 Meta 账号（订阅走 muse login 浏览器登录，或 muse auth set 填 API Key）；国内网络需先让 Runner 能访问 api.meta.ai（给 Runner 配 GOODJOB_MUSE_PROXY 或系统代理），并在执行机执行 curl -fsSL https://dev.meta.ai/install.sh | bash 装好 muse。Muse 没有思考档位参数，只有模型可选（muse-spark-1.3 / muse-wonder-1.0）。<br><b>模型决定 CLI 有多聪明。</b>WorkBuddy CLI 没配过模型时默认使用 fast-model（最快档，但思考最少，做背调、写开发信这类需要判断力的任务会显得「变傻」），建议这类任务选 deep-model 或具体强模型；Codex CLI 出厂默认 gpt-5.6-sol，选「跟随本机 Codex 配置」则用 ~/.codex/config.toml 里的模型。资料识别等纯抽取任务保持默认即可。<br>CLI 通道是「读为主」的执行：任务以只读模式在本机运行，超时上限 24 小时（1440 分钟）。机器没配对或离线时，把来源切回 AI API 或 CRM 本地分析即可继续工作，不影响已有数据。</p>
+          </section>
+
+          <section class="panel section" id="wecomPushSection">
+            <div class="section-head">
+              <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.5 9.5 0 0 1-3.2-.6L3 21l1.7-4.8A8.3 8.3 0 0 1 3.6 11 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg></span><div><h2>消息推送 · 企业微信</h2><p class="section-subtitle">开发信被打开、客户回信、广告表单新线索，实时推到企业微信。推送失败不影响业务本身，结果全部留在下方记录里。</p></div></div>
+              <div class="head-actions"><span class="badge amber" id="wecomPushStatus">未配置</span><button class="btn" id="wecomPushTestButton" type="button" data-wecom-action="test">发送测试消息</button><button class="btn primary" id="wecomPushSaveButton" type="button" data-wecom-action="save">保存推送配置</button></div>
+            </div>
+            <div class="wecom-push-form" style="margin-top:14px;">
+              <label class="wecom-push-toggle"><input id="wecomPushEnabled" type="checkbox"><i></i><span>启用企业微信推送</span></label>
+              <label class="wecom-push-field"><span>推送方式</span><select id="wecomPushMode"><option value="app">自建应用（可私聊指定成员）</option><option value="robot">群机器人（只发到群里）</option></select></label>
+              <div class="wecom-push-fields" id="wecomPushAppFields">
+                <label class="wecom-push-field"><span>CorpID</span><input id="wecomPushCorpId" autocomplete="off" placeholder="企业微信「我的企业」里的企业 ID"></label>
+                <label class="wecom-push-field"><span>AgentID</span><input id="wecomPushAgentId" inputmode="numeric" autocomplete="off" placeholder="自建应用的 AgentID（纯数字）"></label>
+                <label class="wecom-push-field is-wide"><span>Secret</span><input id="wecomPushSecret" type="password" autocomplete="new-password" placeholder="应用详情页里的 Secret"></label>
+              </div>
+              <div class="wecom-push-fields" id="wecomPushRobotFields" hidden>
+                <label class="wecom-push-field is-wide"><span>群机器人 Webhook</span><input id="wecomPushRobotWebhook" autocomplete="off" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"></label>
+              </div>
+              <label class="wecom-push-field is-wide"><span>接收人（一行一个：企业微信成员 UserID 或企业邮箱）</span><textarea id="wecomPushRecipients" rows="3" placeholder="huangguojia@longtec.com"></textarea></label>
+              <label class="wecom-push-toggle"><input id="wecomPushSendToOwner" type="checkbox"><i></i><span>同时推给这封信负责的业务员本人（按 CRM 邮箱匹配企业微信成员）</span></label>
+              <div class="wecom-push-rules-wrap">
+                <span class="wecom-push-label">推送哪些事件</span>
+                <div class="wecom-push-rules" id="wecomPushRules"></div>
+              </div>
+            </div>
+            <p class="system-setting-help"><b>两条路，任选一条即可。</b><br><b>① 自建应用（能私聊到人，推荐）</b>：企业微信管理后台 → 应用管理 → 应用 → 自建 → 创建应用，记下 AgentID 与 Secret；CorpID 在「我的企业」页最下方。2022 年后创建的应用还要在应用详情里把 CRM 服务器的公网 IP 加进「企业可信 IP」，否则会报 60020；接收人也要在这个应用的「可见范围」里，否则报 81013。<br><b>② 群机器人（最快，只发到群里）</b>：在企业微信群里点右上角 → 群机器人 → 添加 → 复制 Webhook 地址粘到上面。不需要 CorpID、不需要可信 IP，但不能私聊指定某个人。<br>保存后点「发送测试消息」，企业微信收到就说明链路通了；之后开发信被打开、客户回信会自动推过去。</p>
+            <p class="system-setting-help wecom-push-note">「打开 / 点击」类通知依赖邮件中心的「已读追踪」公网地址：追踪地址若填的是 127.0.0.1 或内网 IP，客户在公网打不开，就不会产生打开事件（回信通知不受影响，它走 IMAP 收信）。</p>
+            <p class="system-setting-help" id="wecomPushUpdatedAt">还没有保存过配置。</p>
+            <p class="system-setting-help wecom-push-readonly" id="wecomPushReadonlyHint" hidden>当前账号没有消息推送配置权限，只能查看。需要管理员（integration.manage）才能修改。</p>
+            <div class="wecom-push-log">
+              <div class="wecom-push-log-head"><b>最近推送记录</b><button class="btn" id="wecomPushRefreshButton" type="button">刷新记录</button></div>
+              <div style="overflow-x:auto;">
+                <table class="items-table wecom-push-table">
+                  <thead><tr><th>时间</th><th>事件</th><th>接收人</th><th>结果</th><th>说明</th></tr></thead>
+                  <tbody id="wecomPushLogBody"><tr><td colspan="5" class="wecom-push-empty">正在读取…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </section>

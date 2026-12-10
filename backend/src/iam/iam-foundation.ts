@@ -99,7 +99,12 @@ export const IAM_PERMISSION_CATALOG: IamPermissionDefinition[] = [
   { code: "permission.assign", module: "权限", name: "授予成员权限", riskLevel: "critical", scopeModes: ["org_unit", "org_subtree", "tenant"] },
   { code: "audit.read", module: "权限", name: "查看权限审计", riskLevel: "high", scopeModes: ["tenant"] },
   { code: "system.settings.manage", module: "系统", name: "维护公司设置", riskLevel: "critical", scopeModes: ["tenant"] },
-  { code: "database.maintain", module: "系统", name: "执行数据库维护", riskLevel: "critical", scopeModes: ["tenant"] }
+  { code: "database.maintain", module: "系统", name: "执行数据库维护", riskLevel: "critical", scopeModes: ["tenant"] },
+  // 社媒 · 抖音：read 决定能否进视图，reply / publish 是两个高危外发动作，
+  // 服务端强制二次校验（前端置灰只是体验，不是门禁）。
+  { code: "social.douyin.read", module: "社媒", name: "查看抖音数据", riskLevel: "normal", scopeModes: ["self", "org_subtree", "tenant"] },
+  { code: "social.douyin.reply", module: "社媒", name: "回复抖音评论", riskLevel: "high", scopeModes: ["self", "tenant"] },
+  { code: "social.douyin.publish", module: "社媒", name: "发布抖音作品", riskLevel: "high", scopeModes: ["self", "tenant"] }
 ];
 
 export const PLATFORM_PERMISSION_CODES = [
@@ -127,7 +132,8 @@ const salesPermissions = new Set([
   "communication.read", "communication.send", "agent.use", "integration.read", "integration.connect",
   "integration.execute", "training.read",
   "product.read", "shipment.read", "shipment.manage", "approval.read",
-  "order.read", "order.manage"
+  "order.read", "order.manage",
+  "social.douyin.read"
 ]);
 
 const managerExtraPermissions = new Set([
@@ -135,7 +141,8 @@ const managerExtraPermissions = new Set([
   "deal.stage.override",
   "order.status.override",
   "commission.manage", "document.approve", "agent.manage", "integration.manage", "integration.approval.act", "training.manage",
-  "product.manage", "approval.task.act", "approval.workflow.manage"
+  "product.manage", "approval.task.act", "approval.workflow.manage",
+  "social.douyin.reply", "social.douyin.publish"
 ]);
 
 export function legacyPermissionScope(
@@ -507,7 +514,7 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
     LEFT JOIN company_profiles cp ON cp.team_id = u.team_id
     WHERE u.role <> 'super_admin' AND u.team_id <> '' AND u.team_id <> 'all'
     ON DUPLICATE KEY UPDATE name=VALUES(name), updated_at=NOW(3)`);
-  // 只给「完全没有根组织」的租户补一条。自助开通与平台开通各有自己的根组织 id 方案，
+  // 只给「完全没有根组织」的租户补一条。内测注册与平台开通各有自己的根组织 id 方案，
   // 老逻辑用哈希派生 id 硬插：会先撞掉 (tenant_id, code) 唯一键 → 自己没建成，
   // 紧接着把 membership 的 primary_org_unit_id 回写成那个不存在的 id → 外键报错、后端起不来。
   // 所以这里必须先按 unit_type='company' 判断「有没有根组织」，而不是假设 id 一定是哈希值。

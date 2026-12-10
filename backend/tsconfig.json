@@ -10,5 +10,13 @@
     "outDir": "dist"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*-test.ts", "src/**/*.test.ts", "src/**/*.spec.ts"]
+  "exclude": [
+    "src/**/*-test.ts",
+    "src/**/*-test/**",
+    "src/**/*.test.ts",
+    "src/**/*.test/**",
+    "src/**/*.spec.ts",
+    "src/**/*.spec/**",
+    "src/self-test/**"
+  ]
 }

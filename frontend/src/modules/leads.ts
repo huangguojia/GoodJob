@@ -4,9 +4,9 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import { activateNavView, closeModal, openBackgroundResearch, openModal, renderProspectList, state } from "../prototype-api";
+import { activateNavView, closeModal, isResearchInFlight, markResearchInFlight, openBackgroundResearch, openModal, renderProspectList, state, viewBackgroundResearch } from "../prototype-api";
 import {
-  type Customer, type Deal, type DealRecommendation, type Lead, type LeadActivity, type LeadConversionMatch,
+  type AiEngineJobView, type BackgroundResearch, type Customer, type Deal, type DealRecommendation, type Lead, type LeadActivity, type LeadConversionMatch,
   type LeadSourceEvent, type ProcurementContext
 } from "./models";
 import {
@@ -21,11 +21,193 @@ import {
 import { amount, badge, escapeHtml, qs, qsa } from "./shared";
 import { countryFlag, isContactDockRowAction, leadContactDockSubject, refreshContactDock, selectLeadForContact } from "./customer-detail";
 import { openDevelopmentEmail, openWhatsAppForContact, researchButtonIcon } from "./development-email";
+import { awaitAiEngineJob } from "./ai-engine-settings";
+import { openLeadTouchModal, touchEntryLabel } from "./lead-touch";
 import { whatsAppEntryAttrs, whatsAppEntryClass } from "./whatsapp";
 import { api, toast } from "./ui";
 import { defaultFutureDate, renderPipeline } from "./deals";
+import { startWorldClock, tickWorldClocks, worldClockCell, worldClockField, worldClockMeta } from "./world-clock";
+
+/** 分页条上可选的每页条数。默认仍是 LEAD_PAGE_SIZE（10），用户切换只影响本页会话。 */
+const LEAD_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+
+/**
+ * 订阅背调进行中状态：批量派单 / 单条背调开始与结束时重绘列表，
+ * 让对应行从「未背调」切到转圈的「进行中」，跑完再切回分数。
+ * 只绑一次——renderLeads 本身会被这个事件触发，重复绑会指数级重绘。
+ */
+let researchStateBound = false;
+let researchReloadTimer = 0;
+function bindResearchStateListener() {
+  if (researchStateBound) return;
+  researchStateBound = true;
+  window.addEventListener("gj:research-state-change", (event) => {
+    if (!qs("#leadsTableBody")) return;
+    renderLeads();
+    const detail = (event as CustomEvent<{ inFlight?: boolean }>).detail;
+    // 跑完只把图标摘掉是不够的：state.leads 里还是旧数据（没有 research），
+    // 必须回服务端重读一次，否则格子会从「进行中」直接掉回「未背调」。
+    if (detail?.inFlight === false) {
+      window.clearTimeout(researchReloadTimer);
+      researchReloadTimer = window.setTimeout(() => void reloadLeads().catch(() => undefined), 300);
+    }
+  });
+}
+
+function leadPageSize() {
+  const size = Number(state.leadPageSize);
+  return LEAD_PAGE_SIZE_OPTIONS.includes(size) ? size : LEAD_PAGE_SIZE;
+}
+
+function leadResearchTone(score: number) {
+  if (score >= 75) return "green";
+  if (score >= 50) return "amber";
+  return "red";
+}
+
+/**
+ * 列表里的「背调」单元格。
+ *
+ * 没背调过也要明确写「未背调」——空着会被当成「不适用」，用户就不知道这里
+ * 到底能不能看背调结果（这也是原来「界面没有展示背调信息的地方」的根因之一）。
+ */
+function leadResearchCell(lead: Lead) {
+  // 在跑的先给个转圈图标：背调可能要等几分钟，只显示「未背调」会被当成没反应
+  if (isResearchInFlight("lead", lead.id)) {
+    return `<span class="lead-research-chip is-running" title="AI 背调进行中，出结果后自动回填分数">
+      <i class="lead-research-spinner" aria-hidden="true"></i>
+      <span>背调中</span>
+    </span>`;
+  }
+  const research = lead.research;
+  if (!research) return `<span class="lead-research-empty">未背调</span>`;
+  const summary = research.verdict || research.summary || "已背调";
+  return `<button class="lead-research-chip" type="button" data-lead-research="${escapeHtml(lead.id)}" title="${escapeHtml(summary)}（${escapeHtml(formatLeadDate(research.at))}）">
+    ${badge(`${Math.round(research.score)}分`, leadResearchTone(research.score))}
+    <span>${escapeHtml(summary)}</span>
+    <small>${escapeHtml(formatLeadDate(research.at))}</small>
+  </button>`;
+}
+
+/**
+ * 线索列表的批量操作条。
+ *
+ * 行首复选框原本只服务「生成发信批次」，没有全选、也没有计数提示，用户根本
+ * 不知道勾了没勾；这里把「全选本页 / 已选 N 条 / 批量背调 / 清空」集中到一条
+ * 工具条上，和客户列表（#customerBulkToolbar）保持同一套交互。
+ */
+function renderLeadBulkBar(pageRows: Lead[]) {
+  const toolbar = qs<HTMLElement>("#leadBulkToolbar");
+  if (!toolbar) return;
+  const selectedCount = state.selectedLeadIds.length;
+  const pageIds = pageRows.map((lead) => lead.id);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => state.selectedLeadIds.includes(id));
+  toolbar.innerHTML = `
+    <label class="lead-select-all"><input type="checkbox" id="leadSelectAll" ${allSelected ? "checked" : ""} ${pageIds.length ? "" : "disabled"}>全选本页</label>
+    <span class="filter">已选 ${selectedCount} 条</span>
+    <button class="btn primary" id="leadBatchResearchButton" type="button" ${selectedCount ? "" : "disabled"} title="对勾选的线索逐个发起 AI 背调">批量背调${selectedCount ? `（${selectedCount}）` : ""}</button>
+    <button class="btn" id="leadBatchTouchButton" type="button" data-selected="${selectedCount}" title="对勾选的线索排队发送 WhatsApp 触达消息">${escapeHtml(touchEntryLabel(selectedCount))}</button>
+    <button class="btn" id="leadBatchClearButton" type="button" ${selectedCount ? "" : "disabled"}>清空勾选</button>
+  `;
+  qs<HTMLInputElement>("#leadSelectAll", toolbar)?.addEventListener("change", (event) => {
+    const pageIdSet = new Set(pageIds);
+    state.selectedLeadIds = (event.currentTarget as HTMLInputElement).checked
+      ? Array.from(new Set([...state.selectedLeadIds, ...pageIds]))
+      : state.selectedLeadIds.filter((id) => !pageIdSet.has(id));
+    renderLeads();
+  });
+  qs<HTMLButtonElement>("#leadBatchClearButton", toolbar)?.addEventListener("click", () => {
+    state.selectedLeadIds = [];
+    renderLeads();
+  });
+  qs<HTMLButtonElement>("#leadBatchResearchButton", toolbar)?.addEventListener("click", () => void runLeadBatchResearch());
+  qs<HTMLButtonElement>("#leadBatchTouchButton", toolbar)?.addEventListener("click", () => void openLeadTouchModal(state.selectedLeadIds));
+}
+
+/**
+ * 批量背调：按勾选顺序逐个派单，等这条真正出结果再派下一条。
+ *
+ * 串行而不是并发——本机引擎/CLI 一次只跑一个作业，同时发出去只会互相排队，
+ * 还把进度条搅乱。走 AI API 时接口同步返回报告；走本机 CLI 时只回 202 +
+ * engineJob，要一直轮询到作业结束才算完成（否则「进行中」会提前消失，
+ * 格子掉回「未背调」）。每完成一条就回读列表，分数逐条出现。
+ */
+async function runLeadBatchResearch() {
+  const targets = state.leads.filter((lead) => state.selectedLeadIds.includes(lead.id) && !lead.deletedAt);
+  if (!targets.length) {
+    toast("先勾选要背调的线索", "error");
+    return;
+  }
+  const confirmed = window.confirm(`将对 ${targets.length} 条线索逐个发起 AI 背调。\n背调会调用外部模型或本机引擎，条数多时比较慢，期间请保持页面打开。\n\n继续？`);
+  if (!confirmed) return;
+  // 每派一条都会触发列表重绘（行内「进行中」图标），所以按钮不能缓存引用，只能每次重新取
+  const setBatchLabel = (label: string, disabled: boolean) => {
+    const button = qs<HTMLButtonElement>("#leadBatchResearchButton");
+    if (!button) return;
+    button.disabled = disabled;
+    button.textContent = label;
+  };
+  let finished = 0;
+  let engineDone = 0;
+  let failed = 0;
+  for (const [index, lead] of targets.entries()) {
+    markResearchInFlight("lead", lead.id, true);
+    setBatchLabel(`背调中 ${index + 1}/${targets.length}…`, true);
+    try {
+      const result = await api<{
+        research: unknown | null;
+        pending?: boolean;
+        engineJob?: AiEngineJobView;
+        runnerName?: string;
+        engine?: string;
+      }>("/api/ai-background-research", {
+        method: "POST",
+        body: JSON.stringify({ entityType: "lead", entityId: lead.id })
+      });
+      if (result.pending && result.engineJob) {
+        // 本机 CLI 只回 202，真正跑完要几分钟。这里必须等作业结束再摘「进行中」，
+        // 否则图标转一圈就消失、格子掉回「未背调」，看起来像什么都没发生。
+        setBatchLabel(`背调中 ${index + 1}/${targets.length}（本机引擎执行中）…`, true);
+        await awaitAiEngineJob(result.engineJob);
+        engineDone += 1;
+      } else if (result.research) {
+        finished += 1;
+      } else {
+        failed += 1;
+      }
+    } catch (error) {
+      failed += 1;
+      console.error("批量背调失败", lead.id, error);
+    } finally {
+      markResearchInFlight("lead", lead.id, false);
+    }
+  }
+  setBatchLabel(`批量背调（${targets.length}）`, false);
+  const parts = [`完成 ${finished + engineDone} 条`];
+  if (engineDone) parts.push(`其中本机引擎 ${engineDone} 条`);
+  if (failed) parts.push(`失败 ${failed} 条`);
+  toast(`批量背调：${parts.join("，")}`, failed ? "error" : "success");
+  await reloadLeads();
+}
+
+/** 点列表里的背调结果：取回留档报告直接展示，不重新执行背调。 */
+async function openLeadResearchReport(leadId: string) {
+  const lead = [...state.leads, ...state.leadTrash].find((item) => item.id === leadId);
+  if (!lead) return;
+  try {
+    const result = await api<{ research: BackgroundResearch | null }>(`/api/leads/${leadId}/background-research`);
+    if (!result.research) {
+      toast("这条线索还没有背调记录", "error");
+      return;
+    }
+    viewBackgroundResearch(result.research, "lead", lead.id, lead.company, "leads");
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "背调记录读取失败", "error");
+  }
+}
 
 export function renderLeads() {
+  bindResearchStateListener();
   const tbody = qs<HTMLElement>("#leadsTableBody");
   const cards = qs<HTMLElement>("#leadMobileList");
   if (!tbody || !cards) return;
@@ -44,19 +226,46 @@ export function renderLeads() {
     sourceSelect.innerHTML = `<option value="all">全部来源</option>${sourceOptions.map((source) => `<option value="${escapeHtml(source)}">${escapeHtml(source)}</option>`).join("")}`;
     sourceSelect.value = selected;
   }
+  // 「已回复」维度：聊天 + 邮件统一口径，选项上带条数，一眼看出有多少客户回话了
+  const hasReply = (lead: { lastReplyAt?: string; lastEmailReplyAt?: string }) => Boolean(lead.lastReplyAt || lead.lastEmailReplyAt);
+  const replySelect = qs<HTMLSelectElement>("#leadReplyFilter");
+  if (replySelect) {
+    const repliedCount = activeLeads.filter(hasReply).length;
+    replySelect.innerHTML = `<option value="all">全部回复 ${activeLeads.length}</option>`
+      + `<option value="replied">已回复 ${repliedCount}</option>`
+      + `<option value="none">未回复 ${activeLeads.length - repliedCount}</option>`;
+    replySelect.value = state.leadReplyFilter;
+  }
+  // 「触达」维度：只看一键触达的发送记录，与「跟进」的人工活动流是两条口径
+  const isTouched = (lead: { touch?: { count: number } }) => (lead.touch?.count || 0) > 0;
+  const touchSelect = qs<HTMLSelectElement>("#leadTouchFilter");
+  if (touchSelect) {
+    const touchedCount = activeLeads.filter(isTouched).length;
+    touchSelect.innerHTML = `<option value="all">全部触达 ${activeLeads.length}</option>`
+      + `<option value="touched">已触达 ${touchedCount}</option>`
+      + `<option value="untouched">未触达 ${activeLeads.length - touchedCount}</option>`;
+    touchSelect.value = state.leadTouchFilter;
+  }
   const filtered = activeLeads.filter((lead) => {
     const matchStage = state.leadStageFilter === "all" || lead.stage === state.leadStageFilter;
     const matchIntent = state.leadIntentFilter === "all" || lead.intent === state.leadIntentFilter;
     const matchSource = state.leadSourceFilter === "all" || leadSourceLabel(lead) === state.leadSourceFilter;
-    const matchFollow = state.leadFollowFilter === "all" || leadFollowState(lead) === state.leadFollowFilter;
-    const matchReply = state.leadReplyFilter === "all" || Boolean(lead.lastEmailReplyAt);
+    const matchFollow = state.leadFollowFilter === "all"
+      || (state.leadFollowFilter === "done" || state.leadFollowFilter === "pending"
+        ? (leadFollowUpView(lead).done === (state.leadFollowFilter === "done"))
+        : leadFollowState(lead) === state.leadFollowFilter);
+    const matchReply = state.leadReplyFilter === "all"
+      || (state.leadReplyFilter === "replied" ? hasReply(lead) : !hasReply(lead));
+    const matchTouch = state.leadTouchFilter === "all"
+      || (state.leadTouchFilter === "touched" ? isTouched(lead) : !isTouched(lead));
     const haystack = [lead.company, lead.contact, lead.country, lead.email, lead.phone, lead.source, lead.sourceChannel, lead.externalId, lead.inquiryContent]
       .filter(Boolean).join(" ").toLowerCase();
-    return matchStage && matchIntent && matchSource && matchFollow && matchReply && (!q || haystack.includes(q));
+    return matchStage && matchIntent && matchSource && matchFollow && matchReply && matchTouch && (!q || haystack.includes(q));
   });
-  const totalPages = Math.max(1, Math.ceil(filtered.length / LEAD_PAGE_SIZE));
+  const pageSize = leadPageSize();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   state.leadPage = Math.min(state.leadPage, totalPages);
-  const pageRows = filtered.slice((state.leadPage - 1) * LEAD_PAGE_SIZE, state.leadPage * LEAD_PAGE_SIZE);
+  const pageRows = filtered.slice((state.leadPage - 1) * pageSize, state.leadPage * pageSize);
 
   if (chipsWrap) {
     const counts = LEAD_STAGES.map((stage) => [stage, activeLeads.filter((lead) => lead.stage === stage).length] as const);
@@ -71,30 +280,43 @@ export function renderLeads() {
     });
   }
 
-  const replyFlag = (lead: { lastEmailReplyAt?: string }) => lead.lastEmailReplyAt
-    ? `<span class="lead-reply-flag" title="客户已回复：${escapeHtml(new Date(lead.lastEmailReplyAt).toLocaleString("zh-CN"))}">✉</span>`
-    : "";
+  // 「已回复」标记：聊天（💬）与邮件（✉）统一口径，回复监测写入的 lastReplyAt 优先
+  const replyFlag = (lead: { lastEmailReplyAt?: string; lastReplyAt?: string; lastReplyChannel?: "whatsapp" | "email"; replyCount?: number }) => {
+    const at = lead.lastReplyAt || lead.lastEmailReplyAt;
+    if (!at) return "";
+    const channel = lead.lastReplyChannel || "email";
+    const icon = channel === "whatsapp" ? "💬" : "✉";
+    const when = new Date(at).toLocaleString("zh-CN");
+    const extra = lead.replyCount && lead.replyCount > 1 ? ` · 共 ${lead.replyCount} 条` : "";
+    return `<span class="lead-reply-flag is-${channel}" title="客户已回复（${channel === "whatsapp" ? "聊天" : "邮件"}）：${escapeHtml(when)}${extra}">${icon}</span>`;
+  };
   tbody.innerHTML = pageRows.length ? pageRows.map((lead) => `<tr data-lead-id="${lead.id}" class="${lead.id === state.selectedLeadId ? "selected" : ""}">
     <td><div class="company"><input type="checkbox" class="lead-row-check" data-lead-check="${lead.id}" ${state.selectedLeadIds.includes(lead.id) ? "checked" : ""} title="勾选加入发信批次">${countryFlag(lead.country)}<div><button class="lead-name" data-open-lead="${lead.id}">${escapeHtml(lead.company)}</button>${replyFlag(lead)}<span>${escapeHtml(lead.contact || "联系人待补充")} · ${escapeHtml(lead.country || "国家待补充")}${lead.email ? ` · ${escapeHtml(lead.email)}` : ""}</span></div></div></td>
     <td><div class="lead-decision-cell">${badge("意向" + lead.intent, lead.intent === "高" ? "red" : lead.intent === "中" ? "amber" : "gray")}${badge(lead.stage, leadStageTone(lead.stage))}</div></td>
     <td><div class="lead-follow-cell"><b>${escapeHtml(lead.nextFollowAt || "未安排")}</b><span>${leadFollowState(lead) === "overdue" ? "已逾期" : leadFollowState(lead) === "unset" ? "待安排" : "已计划"}</span></div></td>
+    <td>${worldClockCell(lead)}</td>
+    <td>${leadFollowUpCell(lead)}</td>
     <td><div class="lead-source-cell"><b>${escapeHtml(leadSourceLabel(lead))}</b><span>${escapeHtml(lead.sourceCampaign || lead.externalId || "无活动编号")}</span></div></td>
     <td><div class="lead-created-cell"><b>${escapeHtml(formatLeadDate(lead.createdAt))}</b></div></td>
+    <td>${leadResearchCell(lead)}</td>
     <td>${badge(state.leadView === "trash" ? "垃圾箱" : (LEAD_STATUS_LABEL[lead.status] || lead.status), state.leadView === "trash" ? "red" : (LEAD_STATUS_TONE[lead.status] || ""))}</td>
     <td><div class="lead-row-actions">${state.leadView === "trash"
       ? `<button class="btn tiny" type="button" data-lead-row-action="restore" data-lead-row-id="${lead.id}">恢复</button>${lead.convertedCustomerId ? "" : `<button class="btn tiny danger" type="button" data-lead-row-action="permanent" data-lead-row-id="${lead.id}">永久删除</button>`}`
       : `${assignableLead(lead) ? `<button class="btn tiny" type="button" data-lead-row-action="assign" data-lead-row-id="${lead.id}">指派</button>` : ""}<button class="btn tiny danger subtle" type="button" data-lead-row-action="trash" data-lead-row-id="${lead.id}">删除</button>`}</div></td>
-  </tr>`).join("") : `<tr><td colspan="7" class="empty-cell">${state.leadView === "trash" ? "垃圾箱中没有符合条件的线索" : "暂无符合条件的线索"}</td></tr>`;
+  </tr>`).join("") : `<tr><td colspan="10" class="empty-cell">${state.leadView === "trash" ? "垃圾箱中没有符合条件的线索" : "暂无符合条件的线索"}</td></tr>`;
 
-  cards.innerHTML = pageRows.length ? pageRows.map((lead) => `
+  cards.innerHTML = pageRows.length ? pageRows.map((lead) => {
+    const followed = leadFollowUpView(lead);
+    return `
     <article class="lead-mobile-card ${lead.id === state.selectedLeadId ? "selected" : ""}" data-lead-id="${lead.id}">
       <span class="lead-mobile-top"><button class="lead-name" data-open-lead="${lead.id}">${escapeHtml(lead.company)}</button>${replyFlag(lead)}${badge("意向" + lead.intent, lead.intent === "高" ? "red" : lead.intent === "中" ? "amber" : "gray")}</span>
       <span>${escapeHtml(lead.contact || "联系人待补充")} · ${escapeHtml(lead.country || "国家待补充")}${lead.email ? ` · ${escapeHtml(lead.email)}` : ""}</span>
-      <span class="lead-mobile-meta"><i>${escapeHtml(lead.stage)}</i><i>${escapeHtml(leadSourceLabel(lead))}</i><i>${escapeHtml(lead.nextFollowAt || "待安排跟进")}</i><i>${escapeHtml(formatLeadDate(lead.createdAt))}</i></span>
+      <span class="lead-mobile-meta"><i>${escapeHtml(lead.stage)}</i><i>${escapeHtml(leadSourceLabel(lead))}</i><i class="${followed.done ? "is-followed" : ""}">${followed.done ? `已跟进 · ${escapeHtml(formatFollowUpAt(followed.at))}` : "未跟进"}</i>${worldClockMeta(lead)}<i>${escapeHtml(lead.nextFollowAt || "待安排跟进")}</i><i>${escapeHtml(formatLeadDate(lead.createdAt))}</i></span>
       <span class="lead-mobile-actions">${state.leadView === "trash"
         ? `<button class="btn tiny" type="button" data-lead-row-action="restore" data-lead-row-id="${lead.id}">恢复</button>${lead.convertedCustomerId ? "" : `<button class="btn tiny danger" type="button" data-lead-row-action="permanent" data-lead-row-id="${lead.id}">永久删除</button>`}`
         : `${assignableLead(lead) ? `<button class="btn tiny" type="button" data-lead-row-action="assign" data-lead-row-id="${lead.id}">指派</button>` : ""}<button class="btn tiny danger subtle" type="button" data-lead-row-action="trash" data-lead-row-id="${lead.id}">删除</button>`}</span>
-    </article>`).join("") : `<div class="empty-cell">${state.leadView === "trash" ? "垃圾箱中没有符合条件的线索" : "暂无符合条件的线索"}</div>`;
+    </article>`;
+  }).join("") : `<div class="empty-cell">${state.leadView === "trash" ? "垃圾箱中没有符合条件的线索" : "暂无符合条件的线索"}</div>`;
 
   qsa<HTMLButtonElement>("[data-open-lead]", qs("#leads")!).forEach((button) => button.addEventListener("click", () => {
     const id = button.dataset.openLead || "";
@@ -134,11 +356,31 @@ export function renderLeads() {
     if (!box.checked) state.selectedLeadIds = state.selectedLeadIds.filter((item) => item !== id);
     const createButton = qs<HTMLButtonElement>("#leadCreateOutreachBatchButton");
     if (createButton) createButton.textContent = state.selectedLeadIds.length ? `✉ 生成发信批次（${state.selectedLeadIds.length}）` : "✉ 生成发信批次";
+    // 勾单行也要让上面的批量条跟着变（原来只改了发信按钮，已选/批量背调一直是旧数字）
+    renderLeadBulkBar(pageRows);
   }));
+  qsa<HTMLButtonElement>("[data-lead-research]", tbody).forEach((button) => button.addEventListener("click", (event) => {
+    // 行点击会选中联系条，背调是独立动作，别被行事件吃掉
+    event.stopPropagation();
+    void openLeadResearchReport(button.dataset.leadResearch || "");
+  }));
+  renderLeadBulkBar(pageRows);
+  // 「当地时刻」靠自己每分钟走字，不靠整表重绘；首次渲染后先对齐一次真实时间
+  startWorldClock();
+  tickWorldClocks();
 
   const pagination = qs<HTMLElement>("#leadPagination");
   if (pagination) {
-    pagination.innerHTML = `<span>共 ${filtered.length} 条 · 第 ${state.leadPage}/${totalPages} 页</span><div><button class="btn tiny" id="leadPrevPage" ${state.leadPage <= 1 ? "disabled" : ""}>上一页</button><button class="btn tiny" id="leadNextPage" ${state.leadPage >= totalPages ? "disabled" : ""}>下一页</button></div>`;
+    const sizeOptions = LEAD_PAGE_SIZE_OPTIONS
+      .map((size) => `<option value="${size}" ${size === pageSize ? "selected" : ""}>每页 ${size} 条</option>`)
+      .join("");
+    pagination.innerHTML = `<span>共 ${filtered.length} 条 · 第 ${state.leadPage}/${totalPages} 页</span><div><select id="leadPageSizeSelect" aria-label="每页条数" title="每页显示条数">${sizeOptions}</select><button class="btn tiny" id="leadPrevPage" ${state.leadPage <= 1 ? "disabled" : ""}>上一页</button><button class="btn tiny" id="leadNextPage" ${state.leadPage >= totalPages ? "disabled" : ""}>下一页</button></div>`;
+    qs<HTMLSelectElement>("#leadPageSizeSelect", pagination)?.addEventListener("change", (event) => {
+      const next = Number((event.currentTarget as HTMLSelectElement).value);
+      state.leadPageSize = LEAD_PAGE_SIZE_OPTIONS.includes(next) ? next : LEAD_PAGE_SIZE;
+      state.leadPage = 1;
+      renderLeads();
+    });
     qs<HTMLButtonElement>("#leadPrevPage", pagination)?.addEventListener("click", () => { state.leadPage -= 1; renderLeads(); });
     qs<HTMLButtonElement>("#leadNextPage", pagination)?.addEventListener("click", () => { state.leadPage += 1; renderLeads(); });
   }
@@ -191,6 +433,89 @@ export function formatLeadDate(value?: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN", { hour12: false });
 }
 
+/**
+ * 触达型活动类型白名单，与后端 routes/leads.ts 的同名常量保持一致。
+ * 系统留痕（线索创建 system、阶段变更 stage）不计入跟进。
+ */
+const LEAD_FOLLOW_UP_TYPES = new Set(["call", "wechat", "whatsapp", "linkedin", "email", "meeting", "note"]);
+
+/**
+ * 「跟进状态」列的取值。
+ *
+ * 已跟进的唯一依据是后端聚合的触达型活动（电话/微信/WhatsApp/邮件…），
+ * 不拿 lastActivityAt 猜——新建线索、阶段变更也会把它写成「刚刚」，
+ * 用它判断会让刚同步进来的线索一上来就显示「已跟进」。
+ */
+function leadFollowUpView(lead: Lead) {
+  const count = lead.followUp?.count || 0;
+  return {
+    done: count > 0,
+    count,
+    at: lead.followUp?.lastAt || "",
+    channel: lead.followUp ? (LEAD_ACTIVITY_LABEL[lead.followUp.lastType] || lead.followUp.lastType) : ""
+  };
+}
+
+/** 抽屉里拿详情接口返回的完整活动流现算，口径与列表一致（只认触达型） */
+function leadFollowUpFromActivities(activities: LeadActivity[]) {
+  let count = 0;
+  let at = "";
+  let type = "";
+  for (const activity of activities) {
+    if (!LEAD_FOLLOW_UP_TYPES.has(activity.type)) continue;
+    count += 1;
+    if (String(activity.createdAt) > at) {
+      at = String(activity.createdAt);
+      type = activity.type;
+    }
+  }
+  return { done: count > 0, count, at, channel: type ? (LEAD_ACTIVITY_LABEL[type] || type) : "" };
+}
+
+/** 抽屉头部的小胶囊：已跟进（实心绿点 + 最近时间）/ 未跟进（空心灰点） */
+function followUpPill(view: { done: boolean; at: string }) {
+  return `<span class="lead-followup-pill ${view.done ? "is-done" : "is-pending"}"><i></i>${view.done ? `已跟进 · ${escapeHtml(formatFollowUpAt(view.at))}` : "未跟进"}</span>`;
+}
+
+/** 跟进时间走相对口径：刚刚 / 12 分钟前 / 今天 10:16 / 昨天 09:20 / 3 天前 / 11-28 10:12 */
+export function formatFollowUpAt(value: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (value2: number) => String(value2).padStart(2, "0");
+  const now = new Date();
+  const startOfDay = (input: Date) => new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (dayDiff <= 0) {
+    const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+    if (minutes < 1) return "刚刚";
+    if (minutes < 60) return `${minutes} 分钟前`;
+    return `今天 ${clock}`;
+  }
+  if (dayDiff === 1) return `昨天 ${clock}`;
+  if (dayDiff < 7) return `${dayDiff} 天前`;
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+}
+
+/** 跟进渠道简写：列宽只有 13%，"WhatsApp" 摆不下，"WA" 够用且不歧义 */
+const LEAD_FOLLOW_CHANNEL_SHORT: Record<string, string> = {
+  call: "电话", wechat: "微信", whatsapp: "WA", linkedin: "LI", email: "邮件", meeting: "会面", note: "备注"
+};
+
+/** 跟进状态单元格：已跟进=实心绿点+相对时间+渠道次数；未跟进=空心灰点 */
+function leadFollowUpCell(lead: Lead) {
+  const view = leadFollowUpView(lead);
+  if (!view.done) {
+    return `<div class="lead-followup-cell is-pending"><b>未跟进</b><span>尚未触达客户</span></div>`;
+  }
+  const channel = LEAD_FOLLOW_CHANNEL_SHORT[lead.followUp?.lastType || ""] || lead.followUp?.lastType || "";
+  const detail = [channel, view.count > 1 ? `${view.count} 次` : ""].filter(Boolean).join(" · ");
+  const exact = new Date(view.at).toLocaleString("zh-CN", { hour12: false });
+  const title = `最近一次跟进：${exact}${view.channel ? ` · ${view.channel}` : ""}${view.count > 1 ? ` · 共 ${view.count} 次` : ""}`;
+  return `<div class="lead-followup-cell is-done"><b>已跟进</b><span title="${escapeHtml(title)}">${escapeHtml(formatFollowUpAt(view.at))}${detail ? ` · ${escapeHtml(detail)}` : ""}</span></div>`;
+}
+
 function sourceTypeText(value?: string) {
   const labels: Record<string, string> = { outbound: "主动开发", inbound: "主动询盘", offline: "线下活动", referral: "转介绍", import: "批量导入" };
   return labels[value || ""] || value || "未标注";
@@ -223,9 +548,10 @@ function renderLeadDrawer(
   const dedupeBasis = sourceEvent?.externalId
     ? `按业务员 + ${sourceEvent.channel} + ${sourceEvent.externalId} 去重`
     : "未提供平台外部编号，本次以系统线索编号留档";
+  const followUp = leadFollowUpFromActivities(activities);
   drawer.innerHTML = `
     <div class="drawer-head">
-      <div><h2>${escapeHtml(lead.company)}</h2><p>${escapeHtml(lead.country || "—")} · ${escapeHtml(lead.contact || "—")}</p></div>
+      <div><h2>${escapeHtml(lead.company)}</h2><p>${escapeHtml(lead.country || "—")} · ${escapeHtml(lead.contact || "—")}${followUpPill(followUp)}</p></div>
       <div class="lead-drawer-head-actions">${inTrash ? "" : `<button class="${whatsAppEntryClass(lead.phone || "")}" id="leadWhatsAppButton" ${whatsAppEntryAttrs(lead.phone || "", "该线索未维护电话 / WhatsApp 号码，补齐后再联系")}>WhatsApp</button><button class="btn" id="leadDevelopmentEmailButton">写开发信</button><button class="btn primary ai-entry-button" id="leadAiResearchButton">${researchButtonIcon()}AI 背调</button>`}${badge(inTrash ? "垃圾箱" : (LEAD_STATUS_LABEL[lead.status] || lead.status), inTrash ? "red" : (LEAD_STATUS_TONE[lead.status] || ""))}<button class="btn icon-only" id="leadDrawerClose" title="关闭">×</button></div>
     </div>
     ${lead.remark ? `<p class="lead-remark">${escapeHtml(lead.remark)}</p>` : ""}
@@ -256,8 +582,12 @@ function renderLeadDrawer(
       </div>
     `}
     ${sourceProspect ? renderProcurementContextPanel(procurement, sourceProspect) : ""}
-    <section class="lead-detail-section"><h3>联系与需求</h3><div class="info-grid">${fields.map(([label, value]) => `<div class="info"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join("")}</div></section>
+    <section class="lead-detail-section"><h3>联系与需求</h3><div class="info-grid">${fields.map(([label, value]) => `<div class="info"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join("")}${worldClockField(lead)}</div></section>
     <section class="lead-detail-section lead-inquiry-section"><div class="lead-section-head"><h3>询盘内容</h3><span>保存客户发来的原始需求，和内部备注分开管理</span></div><textarea id="leadInquiryContentInput" rows="7" placeholder="粘贴客户发来的询盘、邮件或平台留言">${escapeHtml(lead.inquiryContent || "")}</textarea><div class="lead-section-actions"><button class="btn" id="leadInquiryContentSaveButton">保存询盘内容</button></div></section>
+    <section class="lead-detail-section" id="leadReplySection">
+      <div class="lead-section-head"><h3>客户回复</h3><span>聊天 / 邮件的回信自动记到这里</span></div>
+      <div class="lead-reply-loading">正在读取回复…</div>
+    </section>
     <section class="lead-detail-section">
       <h3>来源证据</h3>
       <div class="info-grid">${sourceFields.map(([label, value]) => `<div class="info"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join("")}</div>
@@ -268,7 +598,7 @@ function renderLeadDrawer(
       <div class="lead-section-head"><h3>开发信历史</h3><span>发出去的每一封、打开与回复</span></div>
       <div class="lead-dev-email-loading">正在读取开发信记录…</div>
     </section>
-    <section class="lead-detail-section"><h3>跟进记录</h3>
+    <section class="lead-detail-section"><div class="lead-section-head"><h3>跟进记录</h3><span>${followUp.done ? `已跟进 ${followUp.count} 次 · 最近 ${escapeHtml(formatFollowUpAt(followUp.at))}` : "还没有触达记录，记一条就变成「已跟进」"}</span></div>
     <div class="timeline">
       ${activities.length ? activities.map((activity) => `<div class="timeline-item"><b>${LEAD_ACTIVITY_LABEL[activity.type] || activity.type}</b><span>${escapeHtml(activity.content)}</span><small>${new Date(activity.createdAt).toLocaleString("zh-CN")}${activity.nextFollowAt ? " · 下次：" + escapeHtml(activity.nextFollowAt) : ""}</small></div>`).join("") : `<div class="timeline-item"><span>暂无跟进记录</span></div>`}
     </div></section>`;
@@ -300,6 +630,63 @@ function renderLeadDrawer(
     bindProcurementContextActions(drawer, sourceProspect, procurement);
   }
   void loadLeadDevEmailHistory(lead);
+  void loadLeadReplySection(lead);
+}
+
+// ── 线索抽屉里的「客户回复」：回复监测自动入库的聊天 / 邮件回信 ──
+interface LeadReplyRow {
+  id: string;
+  channel: "whatsapp" | "email";
+  counterpart: string;
+  subject: string;
+  content: string;
+  taskId: string;
+  autoReply: boolean;
+  occurredAt: string;
+}
+
+interface LeadReplyView {
+  replies: LeadReplyRow[];
+  monitor: { lookbackDays: number; pollSeconds: number; lastScanAt: string };
+}
+
+async function loadLeadReplySection(lead: Lead) {
+  const box = qs<HTMLElement>("#leadReplySection");
+  if (!box) return;
+  let data: LeadReplyView | null = null;
+  try {
+    data = await api<LeadReplyView>(`/api/lead-replies?leadId=${encodeURIComponent(lead.id)}`);
+  } catch {
+    data = null;
+  }
+  if (!box.isConnected) return;
+  if (!data) {
+    box.innerHTML = `<div class="lead-section-head"><h3>客户回复</h3><span>读取失败</span></div>
+      <div class="lead-reply-empty">回复监测暂时读不到（需要 MySQL 持久化档位）。客户的聊天回信仍可在「即刻沟通」里看到。</div>`;
+    return;
+  }
+  const replies = data.replies || [];
+  const head = `<div class="lead-section-head"><h3>客户回复</h3><span>${replies.length
+    ? `共 ${replies.length} 条 · 最近 ${escapeHtml(new Date(replies[0].occurredAt).toLocaleString("zh-CN"))}`
+    : `每 ${data.monitor?.pollSeconds || 60} 秒检查一次「即刻沟通」与收件箱`}</span></div>`;
+  if (!replies.length) {
+    box.innerHTML = `${head}<div class="lead-reply-empty">还没有收到回复。触达发出后，客户在 WhatsApp 或邮件里回话会自动记到这里，并取消这条线索剩余的自动触达。</div>`;
+    return;
+  }
+  box.innerHTML = `${head}<div class="lead-reply-list">${replies.map((reply) => {
+    const body = (reply.content || "").trim();
+    return `<article class="lead-reply-item is-${reply.channel}">
+      <header>
+        <b>${reply.channel === "whatsapp" ? "聊天" : "邮件"}</b>
+        <span>${escapeHtml(new Date(reply.occurredAt).toLocaleString("zh-CN"))}</span>
+        ${reply.autoReply ? badge("自动回复", "gray") : ""}
+        ${reply.taskId ? badge("自动触达", "blue") : ""}
+      </header>
+      ${reply.subject ? `<strong>${escapeHtml(reply.subject)}</strong>` : ""}
+      <p>${escapeHtml(body.length > 600 ? `${body.slice(0, 600)}…` : body || "（空正文）")}</p>
+      <small>${escapeHtml(reply.counterpart || "")}</small>
+    </article>`;
+  }).join("")}</div>`;
 }
 
 // ── 线索抽屉里的「开发信历史」：与客户详情同一口径（/api/outreach-journey）──

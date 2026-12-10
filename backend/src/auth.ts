@@ -5,6 +5,8 @@ import { promisify } from "node:util";
 import { getStore } from "./store.js";
 import type { SessionUser } from "./types.js";
 import { legacyPermissionScope } from "./iam/iam-foundation.js";
+import { assertBetaTeamUsable } from "./beta/beta-access.js";
+import { BetaError } from "./beta/beta-errors.js";
 
 export {
   assertObjectScope,
@@ -204,6 +206,17 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
   if (userExpired(user)) {
     res.status(401).json({ message: "账号已过有效期，请联系管理员续期", code: "TEAM_EXPIRED" });
+    return;
+  }
+  // 内测团队到期/封禁的懒判定：不依赖到期扫描是否跑过（30 秒缓存，非内测团队直接放行）
+  try {
+    await assertBetaTeamUsable(user.teamId);
+  } catch (error) {
+    if (error instanceof BetaError) {
+      res.status(error.status).json(error.toBody());
+      return;
+    }
+    res.status(503).json({ message: "身份状态校验暂不可用，请稍后重试" });
     return;
   }
   const resolvedDataScope = req.user?.id === user.id ? req.user.iamDataScope : undefined;

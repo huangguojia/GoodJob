@@ -4,9 +4,9 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import * as echarts from "echarts";
+import type * as echartsTypes from "echarts";
 import { isLeadSourceAutoSelected } from "../lead-source-selection";
-import { activateNavView, confirmAction, createCliAcquireJob, loadProspectRuns, renderMemos, renderProspectList, state } from "../prototype-api";
+import { activateNavView, closeModal, confirmAction, createCliAcquireJob, loadProspectRuns, openModal, renderMemos, renderProspectList, state } from "../prototype-api";
 import {
   type AiEngineJobView, type AiModelConfig, type CaseStudy, type CommissionCalculation, type CommissionItem,
   type CommissionOwner, type CommissionProduct, type CommissionRule, type Competitor, type Customer,
@@ -28,7 +28,6 @@ import {
 } from "./shared";
 import { loadIdentityConflicts, loadProspectFeedback, loadProspectSchedules, renderLeadFinderJobs, scheduleWebsiteProbeRefresh } from "./lead-finder";
 import { cliWaitPanelHtml, startCliWaitTicker } from "./ai-engine-settings";
-import { loadAgentConversations, loadAgentRuns, renderAgent } from "./agent";
 import { renderAccounts } from "./access-control";
 import { loadIamCapabilities, refreshPlatformOperations } from "./platform-approvals";
 import { renderAiConfig, renderOcr } from "./tools";
@@ -38,16 +37,21 @@ import { formatDateTime, refreshClosedDeals, renderPipeline } from "./deals";
 import { renderCommission } from "./commission";
 import { openReminderTaskResult, renderCaseStudies, renderCompetitors, renderPeers, renderProblems, renderReminders } from "./workspace";
 import { renderJobs, renderTradeDocuments } from "./trade-documents";
+import { withAgent, withShipments } from "./view-chunks";
 import { renderWecom } from "./wecom";
 import { renderKnowledge } from "./knowledge";
 import { renderProducts } from "./products";
-import { renderShipments } from "./shipments";
 import { type CliAcquirePayload, renderLeadFinder, renderLeadSourceChips, restoreCliAcquireJobs, runCliAcquireJob } from "./lead-sources";
 import { openTodoModal, renderPlanTasks, renderPlanTemplates } from "./plan-tasks";
 import { refreshDailyReports, refreshInternalMessages } from "./collaboration";
 import { renderTopbarStats } from "./navigation";
 
-let dashboardLeadFunnelChart: ReturnType<typeof echarts.init> | null = null;
+let dashboardLeadFunnelChart: ReturnType<typeof echartsTypes.init> | null = null;
+/**
+ * echarts 按需加载：整包 1.1MB，只有工作台漏斗图用得到，实测占首屏 JS 的 28%。
+ * 放在模块级缓存，加载一次后常驻；首屏不再为它付传输与解析成本。
+ */
+let echartsModule: typeof import("echarts") | null = null;
 /** 上一次成功渲染的漏斗：同一节点、数据与主题配色都没变时复用，见 renderLeadFunnel */
 let leadFunnelRendered: { element: HTMLElement; signature: string } | null = null;
 let dashboardLeadFunnelResizeObserver: ResizeObserver | null = null;
@@ -159,7 +163,7 @@ export async function refreshAll(user: User) {
   renderProducts();
   const shipmentsResp = await api<{ shipments: Shipment[] }>("/api/tools/shipments").catch(() => ({ shipments: state.shipments || [] }));
   state.shipments = shipmentsResp.shipments;
-  renderShipments();
+  withShipments((m) => m.renderShipments());
   state.selectedCustomerId = state.selectedCustomerId || customers.customers[0]?.id || null;
   state.selectedProblemId = state.selectedProblemId || problems.problems[0]?.id || null;
   state.selectedMemoId = state.selectedMemoId || memos.memos[0]?.id || null;
@@ -193,9 +197,9 @@ export async function refreshAll(user: User) {
   await renderAccounts(user);
   renderOcr(ocr.job);
   renderAiConfig(state.aiConfig);
-  renderAgent(state.agentRun);
-  void loadAgentRuns();
-  void loadAgentConversations();
+  withAgent((m) => m.renderAgent(state.agentRun));
+  withAgent((m) => void m.loadAgentRuns());
+  withAgent((m) => void m.loadAgentConversations());
   renderWebsiteOpportunities(state.websiteOpportunities);
   renderLeadFinder(state.websiteOpportunities);
   renderProspectList();
@@ -427,6 +431,204 @@ export function renderDashboard(summary: DashboardSummary, todos: Todo[], custom
   renderDashboardControls();
   renderMorningPanel(summary);
   ensureTenderDaily();
+  void loadDashboardSalesTargets();
+}
+
+type DashboardSalesTargetsResponse = {
+  targets: { yearTarget: number; quarterTarget: number; monthTarget: number; currency: string; updatedAt: string; updatedBy: string };
+  actuals: { year: number; quarter: number; month: number; currency: string };
+  progress: { yearPct: number; quarterPct: number; monthPct: number };
+  territory: {
+    totalCountries: number;
+    wonCountries: number;
+    owners: Array<{ ownerId: string; ownerName: string; wonCount: number; wonAmount: number; countries: string[] }>;
+  };
+};
+
+let latestSalesTargetsData: DashboardSalesTargetsResponse | null = null;
+let salesTargetsButtonsBound = false;
+let dashboardGlobeController: import("../customer-map").CustomerMapController | null = null;
+let dashboardGlobeLoading = false;
+
+async function ensureDashboardWorldMap() {
+  const host = qs<HTMLElement>("#dashboardWorldMapHost");
+  const wrap = qs<HTMLElement>("#dashboardWorldMapWrap");
+  if (!host || !wrap || wrap.hidden) return;
+  const records = state.customers.map((c) => {
+    const wonDeals = state.deals.filter((d) => d.customerId === c.id && d.stage === "成交");
+    return {
+      ...c,
+      hasWonDeal: c.lifecycleStatus === "won" || wonDeals.length > 0,
+      wonDealCount: wonDeals.length || (c.lifecycleStatus === "won" ? 1 : 0)
+    };
+  });
+  if (dashboardGlobeController) {
+    dashboardGlobeController.update(records);
+    return;
+  }
+  if (dashboardGlobeLoading) return;
+  dashboardGlobeLoading = true;
+  try {
+    const { createCustomerMap } = await import("../customer-map");
+    dashboardGlobeController = createCustomerMap({
+      host,
+      customers: records,
+      onRegionSelect: (region) => {
+        const hint = qs<HTMLElement>("#dashboardWorldMapHint");
+        if (!hint) return;
+        if (!region) {
+          hint.textContent = "拖拽旋转地球 · 点击旗帜查看占领国家";
+          return;
+        }
+        const won = region.customers.filter((c) => c.hasWonDeal).length;
+        hint.textContent = `${region.name}：${region.customers.length} 家客户（已成交 ${won} 家）`;
+      }
+    });
+  } catch {
+    // WebGL 不可用时静默降级为下方插旗统计卡片
+    wrap.hidden = true;
+  } finally {
+    dashboardGlobeLoading = false;
+  }
+}
+
+const DASHBOARD_FLAG_PALETTE = [
+  { color: "#0f766e", shape: "pennant" },
+  { color: "#b45309", shape: "triangle" },
+  { color: "#2563eb", shape: "swallowtail" },
+  { color: "#be123c", shape: "diamond" },
+  { color: "#7c3aed", shape: "banner" },
+  { color: "#0369a1", shape: "pennant" },
+  { color: "#15803d", shape: "triangle" },
+  { color: "#c2410c", shape: "swallowtail" }
+] as const;
+
+function dashboardSalesFlagSvg(ownerName: string, size = 15) {
+  const key = (ownerName || "未分配").trim();
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  const { color, shape } = DASHBOARD_FLAG_PALETTE[Math.abs(hash) % DASHBOARD_FLAG_PALETTE.length];
+  const flagPath = shape === "triangle"
+    ? `<polygon points="6,3 20,8 6,13" fill="${color}"/>`
+    : shape === "swallowtail"
+      ? `<polygon points="6,3 20,3 16,8 20,13 6,13" fill="${color}"/>`
+      : shape === "diamond"
+        ? `<polygon points="6,8 13,3 20,8 13,13" fill="${color}"/>`
+        : shape === "banner"
+          ? `<rect x="6" y="3" width="13" height="9" rx="2" fill="${color}"/>`
+          : `<path d="M6 3h13l-2.5 5L19 13H6z" fill="${color}"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;vertical-align:middle;"><path d="M5 2v20" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>${flagPath}</svg>`;
+}
+
+function renderSalesTargetsPanel(data: DashboardSalesTargetsResponse) {
+  const targetsBody = qs<HTMLElement>("#dashboardSalesTargetsBody");
+  const territoryBody = qs<HTMLElement>("#dashboardTerritoryBody");
+  const currency = data.targets.currency || "USD";
+  const fmt = (val: number) => `${currency} ${Math.round(val).toLocaleString("en-US")}`;
+  if (targetsBody) {
+    const rows = [
+      { label: "年度目标", actual: data.actuals.year, target: data.targets.yearTarget, pct: data.progress.yearPct },
+      { label: "季度目标", actual: data.actuals.quarter, target: data.targets.quarterTarget, pct: data.progress.quarterPct },
+      { label: "月度目标", actual: data.actuals.month, target: data.targets.monthTarget, pct: data.progress.monthPct }
+    ];
+    targetsBody.innerHTML = rows.map((row) => {
+      const barWidth = Math.min(100, Math.max(0, row.pct));
+      const barColor = row.pct >= 100 ? "#15803d" : row.pct >= 60 ? "#0f766e" : "#b45309";
+      return `<div style="display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:13px;">
+          <strong>${row.label}</strong>
+          <span style="font-variant-numeric:tabular-nums;color:var(--muted,#64748b);">${escapeHtml(fmt(row.actual))} / ${escapeHtml(fmt(row.target))} <b style="color:${barColor};margin-left:4px;">${row.pct}%</b></span>
+        </div>
+        <div style="height:7px;border-radius:999px;background:rgba(15,23,42,.08);overflow:hidden;">
+          <div style="height:100%;width:${barWidth}%;background:${barColor};border-radius:999px;transition:width .35s ease;"></div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+  if (territoryBody) {
+    const { wonCountries, totalCountries, owners } = data.territory;
+    const ownerBadges = owners.length
+      ? owners.slice(0, 6).map((owner) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(15,23,42,.03);font-size:12px;">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">${dashboardSalesFlagSvg(owner.ownerName, 15)}${escapeHtml(owner.ownerName)}</span>
+          <span style="color:var(--muted,#64748b);">${owner.countries.length} 国 · ${owner.wonCount} 单 · ${escapeHtml(fmt(owner.wonAmount))}</span>
+        </div>`).join("")
+      : `<div class="todo-history-empty" style="padding:10px 0;">暂无已成交插旗国家，商机成交后将自动在地图插旗</div>`;
+    territoryBody.innerHTML = `
+      <div style="display:flex;gap:14px;font-size:12px;color:var(--muted,#64748b);">
+        <span>已插旗国家 <b style="color:var(--ink,#0f172a);font-size:15px;margin-left:3px;">${wonCountries}</b></span>
+        <span>覆盖市场国别 <b style="color:var(--ink,#0f172a);font-size:15px;margin-left:3px;">${totalCountries}</b></span>
+        <span>占领业务员 <b style="color:var(--ink,#0f172a);font-size:15px;margin-left:3px;">${owners.length}</b></span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">${ownerBadges}</div>
+    `;
+  }
+}
+
+function openSalesTargetsModal() {
+  const current = latestSalesTargetsData?.targets || { yearTarget: 1200000, quarterTarget: 300000, monthTarget: 100000, currency: "USD" };
+  openModal("设置团队业绩目标", `
+    <div class="form-grid">
+      <div class="form-field"><label>统计币种</label><input id="salesTargetCurrencyInput" value="${escapeHtml(current.currency || "USD")}" placeholder="USD"></div>
+      <div class="form-field"><label>年度目标金额</label><input id="salesTargetYearInput" type="number" min="0" step="1000" value="${current.yearTarget}"></div>
+      <div class="form-field"><label>季度目标金额</label><input id="salesTargetQuarterInput" type="number" min="0" step="1000" value="${current.quarterTarget}"></div>
+      <div class="form-field"><label>月度目标金额</label><input id="salesTargetMonthInput" type="number" min="0" step="1000" value="${current.monthTarget}"></div>
+    </div>
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveSalesTargetsButton">保存目标</button>`);
+  qs<HTMLButtonElement>("#saveSalesTargetsButton")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    setButtonPending(button, true, "保存目标", "保存中");
+    try {
+      const payload = {
+        currency: qs<HTMLInputElement>("#salesTargetCurrencyInput")?.value.trim() || "USD",
+        yearTarget: Number(qs<HTMLInputElement>("#salesTargetYearInput")?.value || 0),
+        quarterTarget: Number(qs<HTMLInputElement>("#salesTargetQuarterInput")?.value || 0),
+        monthTarget: Number(qs<HTMLInputElement>("#salesTargetMonthInput")?.value || 0)
+      };
+      const updated = await api<DashboardSalesTargetsResponse>("/api/dashboard/sales-targets", {
+        method: "PUT",
+        body: JSON.stringify(payload)
+      });
+      latestSalesTargetsData = updated;
+      renderSalesTargetsPanel(updated);
+      closeModal();
+      toast("业绩目标已更新");
+    } catch (error) {
+      setButtonPending(button, false, "保存目标", "保存中");
+      toast(error instanceof Error ? error.message : "保存目标失败", "error");
+    }
+  });
+}
+
+async function loadDashboardSalesTargets() {
+  if (!state.user || !qs<HTMLElement>("#dashboardSalesTargetsBody")) return;
+  if (!salesTargetsButtonsBound) {
+    salesTargetsButtonsBound = true;
+    qs<HTMLButtonElement>("#editSalesTargetsButton")?.addEventListener("click", openSalesTargetsModal);
+    qs<HTMLButtonElement>("#toggleDashboardGlobeButton")?.addEventListener("click", (event) => {
+      const wrap = qs<HTMLElement>("#dashboardWorldMapWrap");
+      const btn = event.currentTarget as HTMLButtonElement;
+      if (!wrap) return;
+      wrap.hidden = !wrap.hidden;
+      btn.textContent = wrap.hidden ? "展开地图" : "收起地图";
+      if (!wrap.hidden) void ensureDashboardWorldMap();
+    });
+    qs<HTMLButtonElement>("#openCustomerMapFromDashboard")?.addEventListener("click", () => {
+      state.customerViewMode = "map";
+      const modeSelect = qs<HTMLSelectElement>("#customerViewModeSelect");
+      if (modeSelect) modeSelect.value = "map";
+      activateNavView("customers");
+      renderCustomers(state.customers);
+    });
+  }
+  void ensureDashboardWorldMap();
+  try {
+    const data = await api<DashboardSalesTargetsResponse>("/api/dashboard/sales-targets");
+    latestSalesTargetsData = data;
+    renderSalesTargetsPanel(data);
+  } catch {
+    const body = qs<HTMLElement>("#dashboardSalesTargetsBody");
+    if (body) body.innerHTML = `<div class="todo-history-empty">暂无法加载业绩目标</div>`;
+  }
 }
 
 async function loadBadges(containerId = "leaderboardBadges", tagId?: string) {
@@ -1031,6 +1233,19 @@ function leadFunnelSignature(funnel: HTMLElement, data: DashboardSummary["leadFu
 function renderLeadFunnel(summary: DashboardSummary) {
   const funnel = qs<HTMLElement>("#dashboardLeadFunnel");
   if (!funnel) return;
+  if (!echartsModule) {
+    // 首次进入工作台才去取图表引擎（1.1MB）。取到后用同一份 summary 立即重画，
+    // 不额外发请求；取不到就退化成「阶段数据已加载」的静态兜底，不影响其它卡片。
+    funnel.innerHTML = `<div class="todo-history-empty">线索漏斗图表加载中</div>`;
+    void import("echarts").then((mod) => {
+      echartsModule = mod;
+      renderLeadFunnel(summary);
+    }).catch(() => {
+      funnel.innerHTML = `<div class="todo-history-empty">线索漏斗图表暂时不可用</div>`;
+    });
+    return;
+  }
+  const echarts = echartsModule;
   // 性能：工作台每 10 秒自动刷新。漏斗数据与主题都没变时直接复用现有图表——
   // 销毁重建会重跑 ECharts 入场动画并重播流光，空闲时也持续占用 CPU。
   const funnelSignature = leadFunnelSignature(funnel, summary.leadFunnel);
@@ -1823,6 +2038,8 @@ export function resetLeadFilters() {
   setFieldValue("#leadSourceFilter", "all");
   setFieldValue("#leadFollowFilter", "all");
   state.leadReplyFilter = "all";
-  qs<HTMLButtonElement>("#leadReplyFilterButton")?.classList.remove("primary");
+  setFieldValue("#leadReplyFilter", "all");
+  state.leadTouchFilter = "all";
+  setFieldValue("#leadTouchFilter", "all");
   renderLeads();
 }

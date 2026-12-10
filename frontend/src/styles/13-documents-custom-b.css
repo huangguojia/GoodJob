@@ -1,0 +1,490 @@
+/* 13-documents-custom-b · 原 index.html <style> 块 1 第 4010–4498 行 · 顺序由 styles/index.css 维系 */
+
+    /* ===== 定制B（PI）：黑白制式 PI =====
+       版式严格照 桌面/新模板 里的参考 PI（595×842pt）逐块量取：
+       页边距 28.34pt、Logo 右上（40.33–83.97 / 322.33–544.03pt）、标题 24pt、
+       右列 Date/Expiry/Quote Number/Reference 9pt、抬头固定五行 10pt Bold、
+       明细表只有横线（表头下 1pt、行下 .75pt）、合计右对齐两条线、Terms 全宽线、
+       右下角深紫衬线签署块。1pt = 1.334px（794px / 595.24pt），下列数值均由参考坐标换算。
+       Logo 不写死在模板里：取卖方公司档案上传的 logoUrl（见 renderCustomBPiPreview）。 */
+    .doc-paper.custom-b-pi {
+      min-height: 1123px;
+      padding: 54px 37px 60px;
+      border: 0;
+      border-radius: 0;
+      color: #000;
+      background: #fff;
+      font-family: Arial, "Songti SC", "STSong", SimSun, sans-serif;
+      font-size: 12px;
+      box-shadow: 0 16px 36px rgba(33,45,62,.12);
+    }
+    /* 上半部分固定高度：明细表顶端落在参考件的 338.27pt（451px）处 */
+    .custom-b-pi .cbq-head { min-height: 397px; }
+    .custom-b-pi .cbq-top { display: flex; align-items: flex-start; justify-content: flex-end; }
+    .custom-b-pi .cbq-logo { display: flex; align-items: flex-start; justify-content: flex-end; height: 58px; }
+    .custom-b-pi .cb-logo-image { display: block; width: auto; height: auto; max-width: 296px; max-height: 58px; object-fit: contain; object-position: right center; }
+    .custom-b-pi .cb-logo-text { display: block; max-width: 296px; overflow: hidden; color: #000; font-size: 46px; font-weight: 800; letter-spacing: 2.5px; line-height: 1.26; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+    .custom-b-pi .cbq-body { display: grid; grid-template-columns: minmax(0, 1fr) 287px; column-gap: 32px; align-items: start; margin-top: 41px; }
+    .custom-b-pi .cbq-title { margin: 0; color: #000; font-size: 32px; font-weight: 400; letter-spacing: 0; line-height: 1.1; white-space: nowrap; }
+    .custom-b-pi .cbq-meta { font-size: 12px; line-height: 16.8px; }
+    .custom-b-pi .cbq-meta p { display: flex; align-items: baseline; gap: 5px; margin: 0; }
+    .custom-b-pi .cbq-meta p b { flex: none; font-weight: 400; }
+    .custom-b-pi .cbq-meta p span { min-width: 0; overflow-wrap: anywhere; }
+    .custom-b-pi .cbq-meta p:nth-child(1) { padding-bottom: 21.5px; }
+    .custom-b-pi .cbq-meta p:nth-child(2) { padding-bottom: 23.1px; }
+    .custom-b-pi .cbq-meta p:nth-child(3) { padding-bottom: 7.1px; }
+    .custom-b-pi .cbq-party { margin-top: 6px; font-size: 13.3px; }
+    .custom-b-pi .cbq-party p { display: flex; align-items: baseline; gap: 5px; margin: 0; line-height: 14.9px; }
+    .custom-b-pi .cbq-party p:nth-child(1),
+    .custom-b-pi .cbq-party p:nth-child(2) { line-height: 22.3px; }
+    .custom-b-pi .cbq-party p:nth-child(3) { margin-top: 10.5px; }
+    .custom-b-pi .cbq-party p b { flex: none; font-weight: 700; }
+    .custom-b-pi .cbq-party p span { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+    .custom-b-pi .cbq-table { width: 100%; min-width: 0; margin: 0 !important; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+    .custom-b-pi .cbq-table th,
+    .custom-b-pi .cbq-table td { border: 0 !important; background: transparent !important; }
+    .custom-b-pi .cbq-table th { padding: 0 3.8px 8.5px !important; border-bottom: 1.3px solid #000 !important; color: #000 !important; font-size: 12px; font-weight: 400; line-height: 1.3; text-align: right; }
+    .custom-b-pi .cbq-table th.cbq-col-no,
+    .custom-b-pi .cbq-table th.cbq-col-desc { text-align: left; }
+    .custom-b-pi .cbq-table td { padding: 6.8px 3.8px 22.1px !important; border-bottom: 1px solid #000 !important; line-height: 1.3; vertical-align: top; }
+    .custom-b-pi .cbq-desc span { margin-left: 5px; color: #333; font-size: 10px; }
+    .custom-b-pi .cbq-col-no { width: 10%; }
+    .custom-b-pi .cbq-col-image { width: 46px; }
+    .custom-b-pi .cbq-col-desc { width: 35%; }
+    .custom-b-pi .cbq-col-qty { width: 15%; }
+    .custom-b-pi .cbq-col-price { width: 15%; }
+    .custom-b-pi .cbq-col-vat { width: 10%; }
+    .custom-b-pi .cbq-col-amount { width: 15%; }
+    .custom-b-pi .cbq-money { text-align: right; white-space: nowrap; }
+    .custom-b-pi .cbq-vat { color: #000; font-size: 12px; }
+    .custom-b-pi .cbq-totals { width: 323px; margin: 7px 0 0 auto; font-size: 12px; }
+    .custom-b-pi .cbq-totals p { display: flex; align-items: baseline; margin: 0; line-height: 16.8px; }
+    .custom-b-pi .cbq-totals p span { flex: 1 1 auto; text-align: right; }
+    .custom-b-pi .cbq-totals p b { flex: none; width: 112px; text-align: right; font-weight: 400; }
+    .custom-b-pi .cbq-totals p:nth-child(1) { padding-bottom: 12.8px; }
+    .custom-b-pi .cbq-totals p:nth-child(2) { padding-bottom: 6.5px; border-bottom: 1px solid #000; }
+    .custom-b-pi .cbq-totals p:nth-child(3) { padding-top: 6.2px; padding-bottom: 6.5px; border-bottom: 1px solid #000; }
+    .custom-b-pi .cbq-terms-title { margin: 94px 0 0; padding-bottom: 8.4px; border-bottom: 1px solid #000; color: #000; font-size: 12px; font-weight: 400; line-height: 16.8px; }
+    .custom-b-pi .cbq-lower { display: grid; grid-template-columns: 405px 251px; align-items: start; margin-top: 9.1px; }
+    .custom-b-pi .cbq-terms { padding-right: 8px; }
+    .custom-b-pi .cbq-terms p { margin: 0; font-size: 12px; line-height: 14.4px; }
+    .custom-b-pi .cbq-terms p.cbq-bank { margin: 29px 0 0; font-size: 12.6px; line-height: 18.3px; letter-spacing: -.1px; white-space: pre-line; }
+    .custom-b-pi .cbq-conditions { margin-top: 21px; }
+    .custom-b-pi .cbq-conditions p { font-size: 12px; line-height: 13.6px; }
+    .custom-b-pi .cbq-conditions p b { font-weight: 700; }
+    .custom-b-pi .cbq-notes { margin-top: 10px !important; color: #333; font-size: 11px; line-height: 1.4; white-space: pre-line; }
+    .custom-b-pi .cbq-sign { width: 251px; margin-top: 122.3px; }
+    .custom-b-pi .cbq-sign-for { margin: 0; color: #241a7d; font-family: "Times New Roman", Times, serif; font-size: 11.5px; font-style: italic; font-weight: 700; line-height: 1; }
+    .custom-b-pi .cbq-sign-company { margin: 3px 0 0; color: #241a7d; font-family: "Times New Roman", Georgia, serif; font-size: 23px; font-weight: 700; letter-spacing: .2px; line-height: 1.1; }
+    .custom-b-pi .cbq-sign-rule { position: relative; height: 10.2px; margin-top: 31.6px; border-top: 3px dotted #241a7d; }
+    .custom-b-pi .cbq-sign-image { position: absolute; left: 20%; bottom: -6.5px; max-width: 150px; max-height: 67px; object-fit: contain; }
+    .custom-b-pi .cbq-stamp-image { position: absolute; right: -6px; bottom: 4px; max-width: 62px; max-height: 62px; object-fit: contain; opacity: .92; }
+    .custom-b-pi .cbq-sign-caption { margin: 0; color: #241a7d; font-family: "Times New Roman", Times, serif; font-size: 11px; font-style: italic; font-weight: 700; line-height: 1.2; text-align: right; }
+    @media (max-width: 600px) {
+      .doc-paper.custom-b-pi { padding: 26px 18px 34px; }
+      .custom-b-pi .cbq-head { min-height: 0; }
+      .custom-b-pi .cbq-logo { height: 44px; }
+      .custom-b-pi .cb-logo-image { max-width: 210px; max-height: 44px; }
+      .custom-b-pi .cb-logo-text { font-size: 30px; letter-spacing: 2px; }
+      .custom-b-pi .cbq-body { grid-template-columns: 1fr; gap: 0; margin-top: 20px; }
+      .custom-b-pi .cbq-title { font-size: 24px; white-space: normal; }
+      .custom-b-pi .cbq-meta { width: 100%; margin-top: 14px; }
+      .custom-b-pi .cbq-meta p:nth-child(1),
+      .custom-b-pi .cbq-meta p:nth-child(2),
+      .custom-b-pi .cbq-meta p:nth-child(3) { padding-bottom: 6px; }
+      .custom-b-pi .cbq-party { margin-top: 14px; }
+      .custom-b-pi .cbq-party p:nth-child(1),
+      .custom-b-pi .cbq-party p:nth-child(2) { line-height: 18px; }
+      .custom-b-pi .cbq-party p:nth-child(3) { margin-top: 6px; }
+      .custom-b-pi .cbq-table { margin-top: 26px !important; font-size: 9px; }
+      .custom-b-pi .cbq-table th { padding: 0 2px 6px !important; font-size: 8.5px; border-bottom-width: 1px !important; }
+      .custom-b-pi .cbq-table td { padding: 6px 2px 8px !important; }
+      /* 6 列挤在 330px 里会把 Unit Price / VAT 撞在一起，手机上不显示恒为 No VAT 的列 */
+      .custom-b-pi .cbq-table th.cbq-col-vat,
+      .custom-b-pi .cbq-table td.cbq-vat { display: none; }
+      .custom-b-pi .cbq-col-no { width: 11%; }
+      .custom-b-pi .cbq-col-desc { width: 39%; }
+      .custom-b-pi .cbq-col-qty { width: 15%; }
+      .custom-b-pi .cbq-col-price { width: 15%; }
+      .custom-b-pi .cbq-col-amount { width: 20%; }
+      .custom-b-pi .cbq-desc span { font-size: 8.5px; }
+      .custom-b-pi .cbq-money { white-space: normal; }
+      .custom-b-pi .cbq-totals { width: 100%; margin-top: 12px; font-size: 10.5px; }
+      .custom-b-pi .cbq-totals p b { width: 96px; }
+      .custom-b-pi .cbq-terms-title { margin-top: 26px; }
+      .custom-b-pi .cbq-lower { grid-template-columns: 1fr; gap: 24px; margin-top: 8px; }
+      .custom-b-pi .cbq-terms p.cbq-bank { margin-top: 18px; line-height: 1.45; }
+      .custom-b-pi .cbq-sign { width: 100%; margin-top: 0; }
+      .custom-b-pi .cbq-sign-company { font-size: 20px; }
+    }
+
+    /* ===== 定制B（PO）：黑白制式采购订单 =====
+       版式照参考采购单：买方主体在页头（Logo / 公司名 / Ship to / Confirmed By），
+       Vendor 才是供应商。Logo 同样不写死，取所选公司档案的 logoUrl。 */
+    .doc-paper.custom-b-po {
+      min-height: 1123px;
+      padding: 38px 42px 46px;
+      border: 0;
+      border-radius: 0;
+      color: #111;
+      background: #fff;
+      font-family: Arial, Helvetica, "Helvetica Neue", sans-serif;
+      font-size: 12px;
+      box-shadow: 0 16px 36px rgba(33,45,62,.12);
+    }
+    .custom-b-po .cbp-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 62px; }
+    .custom-b-po .cb-logo { display: flex; align-items: center; flex: none; min-width: 170px; max-width: 300px; min-height: 52px; }
+    .custom-b-po .cb-logo-image { display: block; width: auto; height: auto; max-width: 300px; max-height: 64px; object-fit: contain; object-position: left center; }
+    .custom-b-po .cb-logo-text { display: block; max-width: 300px; color: #111; font-size: 27px; font-weight: 800; letter-spacing: 1.5px; line-height: 1.15; overflow-wrap: anywhere; }
+    .custom-b-po .cbp-company { color: #111; font-size: 16px; font-weight: 700; text-align: right; }
+    .custom-b-po .cbp-title { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; margin: 26px 0 14px; }
+    .custom-b-po .cbp-title h1 { margin: 0; color: #111; font-size: 21px; font-weight: 700; letter-spacing: .6px; line-height: 1.15; white-space: nowrap; }
+    .custom-b-po .cbp-meta { display: grid; gap: 4px; min-width: 236px; font-size: 10.5px; }
+    .custom-b-po .cbp-meta p { display: flex; align-items: baseline; gap: 0; margin: 0; }
+    .custom-b-po .cbp-meta p b { flex: none; width: 96px; font-weight: 700; }
+    .custom-b-po .cbp-meta p span { min-width: 104px; font-weight: 400; }
+    .custom-b-po .cbp-parties { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #111; border-bottom: 0; }
+    .custom-b-po .cbp-party + .cbp-party { border-left: 1px solid #111; }
+    .custom-b-po .cbp-party h3 { margin: 0; padding: 6px 10px; border-bottom: 1px solid #111; background: #d9d9d9; color: #111; font-size: 12px; font-weight: 700; }
+    .custom-b-po .cbp-party-body { min-height: 166px; padding: 8px 10px 10px; font-size: 10.5px; line-height: 1.5; }
+    .custom-b-po .cbp-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; min-height: 27px; padding: 3px 0; }
+    .custom-b-po .cbp-row-label { font-weight: 700; }
+    .custom-b-po .cbp-row-value { white-space: pre-line; overflow-wrap: anywhere; }
+    .custom-b-po .cbp-table { width: 100%; margin: 0 !important; border-collapse: collapse; font-size: 10.5px; }
+    .custom-b-po .cbp-table th,
+    .custom-b-po .cbp-table td { border: 1px solid #111 !important; padding: 6px 8px !important; vertical-align: middle; }
+    .custom-b-po .cbp-table th { background: #d9d9d9 !important; color: #111 !important; font-size: 11px; font-weight: 700; text-align: center; }
+    /* 列宽写死比例：Payment Term 的内容最长，自动布局会把 Terms 挤成一条缝 */
+    .custom-b-po .cbp-terms-table { table-layout: fixed; }
+    .custom-b-po .cbp-terms-table th:nth-child(1) { width: 17%; }
+    .custom-b-po .cbp-terms-table th:nth-child(2) { width: 19%; }
+    .custom-b-po .cbp-terms-table th:nth-child(3) { width: 17%; }
+    .custom-b-po .cbp-terms-table th:nth-child(4) { width: 26%; }
+    .custom-b-po .cbp-terms-table th:nth-child(5) { width: 21%; }
+    .custom-b-po .cbp-items-table { table-layout: fixed; }
+    .custom-b-po .cbp-items-table th:nth-child(1) { width: 15%; }
+    .custom-b-po .cbp-items-table th:nth-child(2) { width: 42%; }
+    .custom-b-po .cbp-items-table th:nth-child(3) { width: 10%; }
+    .custom-b-po .cbp-items-table th:nth-child(4) { width: 15%; }
+    .custom-b-po .cbp-items-table th:nth-child(5) { width: 18%; }
+    .custom-b-po .cbp-table td { overflow-wrap: anywhere; }
+    .custom-b-po .cbp-terms-table td { height: 30px; }
+    .custom-b-po .cbp-center { text-align: center; }
+    .custom-b-po .cbp-money { text-align: right; white-space: nowrap; }
+    .custom-b-po .cbp-items-table th.cbp-money { text-align: center; }
+    .custom-b-po .cbp-items-table td.cbp-item-no,
+    .custom-b-po .cbp-items-table th.cbp-item-no { width: 104px; text-align: left; }
+    .custom-b-po .cbp-items-table td.cbp-item-image,
+    .custom-b-po .cbp-items-table th.cbp-item-image { width: 46px; text-align: center; }
+    .custom-b-po .cbp-items-table tbody td { height: 30px; }
+    .custom-b-po .cbp-items-table tbody td b { font-size: 10.5px; font-weight: 700; }
+    .custom-b-po .cbp-item-spec { display: block; margin-top: 2px; color: #555; font-size: 9px; }
+    .custom-b-po .cbp-item-empty { color: #888; }
+    .custom-b-po .cbp-shipping-row td { height: 28px; }
+    .custom-b-po .cbp-total-row td { height: 28px; font-weight: 700; }
+    .custom-b-po .cbp-total-row td:first-child { text-align: right; }
+    .custom-b-po .cbp-sign { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #111; border-top: 0; }
+    .custom-b-po .cbp-sign-cell { min-height: 108px; padding: 8px 10px; }
+    .custom-b-po .cbp-sign-cell + .cbp-sign-cell { border-left: 1px solid #111; }
+    .custom-b-po .cbp-sign-cell h4 { margin: 0; color: #111; font-size: 11px; font-weight: 700; }
+    .custom-b-po .cbp-sign-body { position: relative; height: 76px; }
+    .custom-b-po .cbp-stamp-image { position: absolute; left: 50%; top: 9px; transform: translateX(-50%); max-width: 92px; max-height: 92px; object-fit: contain; opacity: .92; }
+    .custom-b-po .cbp-sign-image { position: absolute; right: 10px; bottom: 4px; max-width: 150px; max-height: 52px; object-fit: contain; }
+    .custom-b-po .cbp-legal { padding: 10px 12px 12px; border: 1px solid #111; border-top: 0; }
+    .custom-b-po .cbp-legal h4 { margin: 0 0 5px; color: #111; font-size: 10px; font-weight: 700; }
+    .custom-b-po .cbp-legal h5 { margin: 9px 0 4px; color: #111; font-size: 10px; font-weight: 700; }
+    .custom-b-po .cbp-legal p { margin: 0 0 4px; font-size: 8.6px; line-height: 1.5; text-align: justify; }
+    .custom-b-po .cbp-legal-notes { margin-top: 6px !important; padding-top: 5px; border-top: 1px dashed #b5b5b5; color: #333; white-space: pre-line; }
+    @media (max-width: 600px) {
+      .doc-paper.custom-b-po { padding: 24px 18px 32px; }
+      .custom-b-po .cbp-head { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .custom-b-po .cb-logo-image { max-width: 220px; max-height: 56px; }
+      .custom-b-po .cbp-company { text-align: left; }
+      .custom-b-po .cbp-title { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .custom-b-po .cbp-title h1 { font-size: 17px; }
+      .custom-b-po .cbp-meta { width: 100%; min-width: 0; }
+      .custom-b-po .cbp-meta p b { width: 82px; }
+      .custom-b-po .cbp-meta p span { min-width: 0; }
+      .custom-b-po .cbp-parties { grid-template-columns: 1fr; }
+      .custom-b-po .cbp-party + .cbp-party { border-left: 0; border-top: 1px solid #111; }
+      .custom-b-po .cbp-table { font-size: 9px; }
+      .custom-b-po .cbp-table th, .custom-b-po .cbp-table td { padding: 4px 4px !important; }
+      .custom-b-po .cbp-table th { font-size: 9px; }
+      /* 手机上金额/数量列没有空间 nowrap，必须允许折行，否则整张明细表会撑出纸张 */
+      .custom-b-po .cbp-money { white-space: normal; }
+      .custom-b-po .cbp-items-table td.cbp-item-no,
+      .custom-b-po .cbp-items-table th.cbp-item-no { width: 58px; }
+      .custom-b-po .cbp-sign { grid-template-columns: 1fr; }
+      .custom-b-po .cbp-sign-cell + .cbp-sign-cell { border-left: 0; border-top: 1px solid #111; }
+      .custom-b-po .cbp-legal { padding: 8px 10px 10px; }
+      .custom-b-po .cbp-legal p { font-size: 8px; }
+    }
+
+    .doc-print-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 18px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--doc-primary, #1f2a44);
+    }
+
+    .doc-print-head h2 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      letter-spacing: 0;
+    }
+
+    .doc-letterhead {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .doc-logo-mark {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      color: #fff;
+      background: var(--doc-primary, linear-gradient(135deg, #0f766e, #1aa7a1));
+      font-weight: 900;
+      font-size: 15px;
+      line-height: 1;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      text-align: center;
+      padding: 3px;
+    }
+
+    .doc-logo-mark.is-medium { font-size: 11px; }
+    .doc-logo-mark.is-long { font-size: 8px; }
+
+    .document-default-preview-sheet header .document-default-preview-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .document-default-preview-mark { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 30px; border-radius: 7px; background: var(--brand); color: #fff; font-size: 9px; font-weight: 900; line-height: 1; text-align: center; overflow: hidden; overflow-wrap: anywhere; padding: 2px; }
+    .document-default-preview-brand > div { min-width: 0; }
+
+    .doc-letterhead b {
+      display: block;
+      color: #111827;
+      font-size: 17px;
+      line-height: 1.25;
+    }
+
+    .doc-letterhead small {
+      display: block;
+      color: #6b7280;
+      font-size: 10px;
+      line-height: 1.5;
+      margin-top: 3px;
+    }
+
+    .doc-title-band {
+      margin-top: 18px;
+      padding: 14px 0 0;
+    }
+
+    .doc-title-band h2 {
+      margin: 0 0 6px;
+      color: var(--doc-primary, #111827);
+      font-size: 27px;
+      line-height: 1.1;
+      letter-spacing: 0;
+    }
+
+    .doc-title-band p {
+      margin: 0;
+      color: #5f6b7d;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .doc-print-head p,
+    .doc-block p,
+    .doc-sign p {
+      margin: 3px 0;
+      line-height: 1.45;
+    }
+
+    .doc-number-box {
+      width: 210px;
+      padding: 12px;
+      border: 1px solid #d9deeb;
+      border-radius: 8px;
+      background: var(--surface-2);
+      text-align: right;
+      flex: 0 0 auto;
+    }
+
+    .doc-print-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .doc-block {
+      padding: 10px;
+      border: 1px solid #e3e8f2;
+      border-radius: 8px;
+      background: var(--surface-2);
+    }
+
+    .doc-block h3 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      color: var(--doc-primary, #0f766e);
+    }
+
+    .doc-terms {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .doc-term {
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--surface-2);
+    }
+
+    .doc-term span {
+      display: block;
+      color: #6b7280;
+      font-size: 10px;
+      margin-bottom: 3px;
+      font-weight: 600;
+    }
+
+    .doc-term b {
+      font-size: 12px;
+    }
+
+    .doc-paper table {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: inherit;
+      box-sizing: border-box;
+    }
+
+    .doc-items-table,
+    .doc-items-table thead,
+    .doc-items-table tbody {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .doc-items-table tr {
+      display: grid;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .doc-items-table.pi tr {
+      grid-template-columns: minmax(0, .45fr) minmax(0, 3.4fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1.25fr);
+    }
+
+    .doc-items-table.ci tr {
+      grid-template-columns: minmax(0, .45fr) minmax(0, 2.7fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1.25fr) minmax(0, .8fr) minmax(0, .7fr) minmax(0, .55fr);
+    }
+
+    .doc-items-table.quotation tr {
+      grid-template-columns: minmax(0, .45fr) minmax(0, 3.4fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1.25fr);
+    }
+
+    .doc-items-table.pl tr {
+      grid-template-columns: minmax(0, .45fr) minmax(0, 3fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, .9fr);
+    }
+
+    .doc-items-table.contract tr {
+      grid-template-columns: minmax(0, .5fr) minmax(0, 3.5fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
+    }
+
+    /*
+     * 明细带产品图时收紧内边距与字号，否则 794px 纸宽装不下 8~12 列（Description/HS Code 会被挤成竖排）。
+     * 列宽不在这里写死：由渲染时按实际列数生成的 --doc-item-cols 决定（见下方规则），
+     * 这里若再按类型写一套固定模板，一旦实际列数（带图、带 Material/Finish）对不上就会整行错位。
+     */
+    .doc-items-table.has-item-images tr > * { padding: 4px 3px !important; font-size: 11.5px; }
+    .doc-items-table.has-item-images thead tr > * { font-size: 10.5px; letter-spacing: 0; }
+    .doc-items-table.has-item-images tr > :first-child { text-align: center; }
+    .doc-items-table.has-item-images tr > :first-child img { width: 34px; height: 34px; }
+
+    /* 渲染时按实际列写出的列宽，必须压过上面 .doc-items-table.pi/.ci 那套按类型写死的模板
+       （那里是 3 个类，所以这里重复写一次类名把特异性抬到同一层，再靠靠后覆盖）。 */
+    .doc-items-table.doc-items-table[style*="--doc-item-cols"] tr { grid-template-columns: var(--doc-item-cols); }
+
+    .doc-paper th,
+    .doc-paper td {
+      min-width: 0;
+      border: 1px solid #dfe5f1;
+      border-left: 0;
+      border-top: 0;
+      padding: 5px 4px;
+      text-align: left;
+      vertical-align: top;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      hyphens: auto;
+    }
+
+    .doc-items-table tr > :first-child {
+      border-left: 1px solid #dfe5f1;
+    }
+
+    .doc-items-table thead tr:first-child > * {
+      border-top: 1px solid #dfe5f1;
+    }
+
+    .doc-paper th {
+      font-size: 10px;
+      line-height: 1.25;
+    }
+
+    .doc-items-table thead tr {
+      color: #fff;
+    }
+
+    .doc-items-table thead th {
+      color: inherit;
+      background: transparent;
+    }
+
+    .doc-paper .doc-num,
+    .doc-paper .doc-qty,
+    .doc-paper .doc-money,
+    .doc-paper .doc-origin,
+    .doc-paper .doc-weight,
+    .doc-paper .doc-pkgs {
+      text-align: center;
+      white-space: normal;
+    }
+
+    .doc-paper .doc-money {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .doc-total {
+      display: flex;
+      justify-content: flex-end;
+      gap: 16px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    .doc-sign {
+      display: grid;
+      grid-template-columns: 1.4fr .8fr;
+      gap: 16px;
+      margin-top: 18px;
+    }

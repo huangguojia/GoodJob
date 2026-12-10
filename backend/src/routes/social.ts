@@ -15,6 +15,20 @@ import { getStore } from "../store.js";
 import { asyncRoute, createLeadFromSource } from "../server-core.js";
 import { resolveLeadAdsOwner } from "./lead-ads.js";
 import {
+  addOverseasAccount,
+  createOverseasPost,
+  createOverseasVideoJob,
+  findOverseasComment,
+  getOverseasSocialOverview,
+  ingestOverseasComment,
+  listOverseasVideoJobs,
+  markOverseasCommentSynced,
+  OVERSEAS_PLATFORM_LABELS,
+  removeOverseasAccount,
+  updateOverseasPostStatus,
+  type OverseasPlatform
+} from "../overseas-social-hub.js";
+import {
   META_DEFAULT_GRAPH_VERSION,
   META_SCOPES,
   MetaGraphError,
@@ -663,5 +677,157 @@ export function registerSocialRoutes(app: Express) {
     res.type("text/plain; charset=utf-8").send(record
       ? `删除请求 ${req.params.code} 已于 ${record.at} 处理完成：该 Facebook 账号在 GoodJob CRM 中的授权令牌与连接资料已全部删除。`
       : "找不到这个删除请求编号。");
+  }));
+
+  // ---------------------------------------------------------------------------
+  // 海外社媒多平台营销（Instagram / Facebook / TikTok / YouTube）
+  // ---------------------------------------------------------------------------
+  const overseasPlatformSchema = z.enum(["instagram", "facebook", "tiktok", "youtube"]);
+
+  app.get("/api/social/overseas/overview", requireAuth, asyncRoute(async (req, res) => {
+    res.json(await getOverseasSocialOverview(req.user!.teamId));
+  }));
+
+  app.post("/api/social/overseas/accounts", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      platform: overseasPlatformSchema,
+      handle: z.string().trim().min(1, "请填写账号 Handle").max(120),
+      displayName: z.string().trim().min(1, "请填写账号名称").max(160),
+      profileUrl: z.string().trim().max(500).optional().default(""),
+      accessToken: z.string().trim().max(2048).optional().default("")
+    }).parse(req.body || {});
+    const account = await addOverseasAccount({
+      teamId: req.user!.teamId,
+      ownerId: req.user!.id,
+      platform: body.platform as OverseasPlatform,
+      handle: body.handle,
+      displayName: body.displayName,
+      profileUrl: body.profileUrl,
+      accessToken: body.accessToken || undefined
+    });
+    res.status(201).json({ account });
+  }));
+
+  app.delete("/api/social/overseas/accounts/:id", requireAuth, asyncRoute(async (req, res) => {
+    const ok = await removeOverseasAccount(req.user!.teamId, req.params.id);
+    if (!ok) {
+      res.status(404).json({ message: "社媒账号不存在" });
+      return;
+    }
+    res.json({ ok: true });
+  }));
+
+  app.post("/api/social/overseas/posts", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      title: z.string().trim().min(1, "请填写发布标题").max(200),
+      caption: z.string().trim().max(5000).optional().default(""),
+      mediaUrl: z.string().trim().max(1000).optional().default(""),
+      platforms: z.array(overseasPlatformSchema).min(1, "至少选择一个发布平台"),
+      scheduledAt: z.string().trim().max(40).optional().default(""),
+      aiVideoOps: z.object({
+        autoSubtitle: z.boolean().optional(),
+        smartRemix: z.boolean().optional(),
+        deduplicate: z.boolean().optional()
+      }).optional()
+    }).parse(req.body || {});
+    const post = await createOverseasPost({
+      teamId: req.user!.teamId,
+      ownerId: req.user!.id,
+      title: body.title,
+      caption: body.caption,
+      mediaUrl: body.mediaUrl,
+      platforms: body.platforms as OverseasPlatform[],
+      scheduledAt: body.scheduledAt,
+      aiVideoOps: body.aiVideoOps
+    });
+    res.status(201).json({ post });
+  }));
+
+  app.patch("/api/social/overseas/posts/:id", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({ status: z.enum(["draft", "scheduled", "published"]) }).parse(req.body || {});
+    const post = await updateOverseasPostStatus(req.user!.teamId, req.params.id, body.status);
+    if (!post) {
+      res.status(404).json({ message: "发布任务不存在" });
+      return;
+    }
+    res.json({ post });
+  }));
+
+  app.post("/api/social/overseas/comments", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      platform: overseasPlatformSchema,
+      postTitle: z.string().trim().max(200).optional().default("社媒内容"),
+      authorName: z.string().trim().min(1, "请填写评论人名称").max(120),
+      authorHandle: z.string().trim().max(120).optional().default(""),
+      commentText: z.string().trim().min(1, "请填写评论内容").max(2000)
+    }).parse(req.body || {});
+    const comment = await ingestOverseasComment({
+      teamId: req.user!.teamId,
+      platform: body.platform as OverseasPlatform,
+      postTitle: body.postTitle,
+      authorName: body.authorName,
+      authorHandle: body.authorHandle,
+      commentText: body.commentText
+    });
+    res.status(201).json({ comment });
+  }));
+
+  app.post("/api/social/overseas/comments/:id/sync-crm", requireAuth, asyncRoute(async (req, res) => {
+    const comment = await findOverseasComment(req.user!.teamId, req.params.id);
+    if (!comment) {
+      res.status(404).json({ message: "评论记录不存在" });
+      return;
+    }
+    if (comment.syncedLeadId) {
+      res.json({ comment, leadId: comment.syncedLeadId, alreadySynced: true });
+      return;
+    }
+    const platformLabel = OVERSEAS_PLATFORM_LABELS[comment.platform] || comment.platform;
+    const created = createLeadFromSource(req.user!, {
+      company: comment.authorHandle ? `${comment.authorName} (${comment.authorHandle})` : comment.authorName,
+      contact: comment.authorName,
+      country: "海外",
+      email: "",
+      phone: "",
+      wechat: "",
+      source: `${platformLabel} 评论获客`,
+      intent: comment.intentLevel === "high" ? "高" : comment.intentLevel === "medium" ? "中" : "低",
+      stage: "新线索",
+      estimatedAmount: 0,
+      nextFollowAt: "",
+      remark: `[${platformLabel}] 帖子《${comment.postTitle}》`,
+      inquiryContent: comment.commentText,
+      sourceType: "inbound",
+      sourceChannel: `overseas_${comment.platform}`,
+      sourceCampaign: comment.postTitle,
+      externalId: comment.id,
+      sourceUrl: ""
+    });
+    const store = getStore();
+    await store.persist();
+    const updated = await markOverseasCommentSynced(req.user!.teamId, comment.id, created.lead.id);
+    res.json({ comment: updated, lead: created.lead, leadId: created.lead.id, alreadySynced: created.duplicate });
+  }));
+
+  app.get("/api/social/overseas/video-jobs", requireAuth, asyncRoute(async (req, res) => {
+    res.json(await listOverseasVideoJobs(req.user!.teamId));
+  }));
+
+  app.post("/api/social/overseas/video-jobs", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      title: z.string().trim().min(1, "请填写视频任务标题").max(200),
+      sourceUrl: z.string().trim().max(1000).optional().default(""),
+      trimStartSec: z.coerce.number().min(0).optional().default(0),
+      trimEndSec: z.coerce.number().min(0).optional().default(0),
+      remixClips: z.array(z.string().trim().max(500)).max(20).optional().default([]),
+      subtitleLines: z.array(z.string().trim().max(300)).max(100).optional().default([]),
+      deduplicateMode: z.enum(["mirror_crop", "speed_pitch", "metadata_strip"]).optional().default("metadata_strip")
+    }).parse(req.body || {});
+    const job = await createOverseasVideoJob({
+      teamId: req.user!.teamId,
+      ownerId: req.user!.id,
+      ...body
+    });
+    res.status(201).json({ job });
   }));
 }

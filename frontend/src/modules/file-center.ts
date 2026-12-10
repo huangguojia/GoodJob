@@ -4,7 +4,7 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import { confirmAction, openModal } from "../prototype-api";
+import { closeModal, confirmAction, openModal } from "../prototype-api";
 import { cookieValue, escapeHtml, qs, qsa } from "./shared";
 import { api, toast } from "./ui";
 import { loadOrders, openOrderDetail, ordDownloadFile, ordFileSize, ordPreviewFile } from "./orders";
@@ -13,7 +13,49 @@ import { loadOrders, openOrderDetail, ordDownloadFile, ordFileSize, ordPreviewFi
 // 文件中心（M3–M6）：台账 / 回收站 / 分享 / 审计 / 打包 / 巡检
 // ---------------------------------------------------------------------------
 
-type FileCenterTab = "active" | "recycled" | "shares" | "audit";
+type FileCenterTab = "active" | "cloud" | "recycled" | "shares" | "audit";
+
+interface CloudConnectionView {
+  provider: "wps" | "baidu_pan";
+  name: string;
+  status: "connected" | "expired" | "disconnected";
+  accountName: string;
+  authorizedAt: string;
+  expiresAt: string;
+  expiringSoon: boolean;
+  oauthConfigured: boolean;
+  platformUrl: string;
+  fallbackNote: string;
+}
+
+interface CloudFileItemView {
+  id: string;
+  source: "local" | "wps" | "baidu_pan";
+  remoteId: string;
+  name: string;
+  folderPath: string;
+  version: string;
+  externalUrl: string;
+  shareUrl: string;
+  links: Array<{ id: string; entityType: string; entityId: string; entityLabel: string }>;
+  updatedAt: string;
+}
+
+const CLOUD_ENTITY_LABELS: Record<string, string> = {
+  product_model: "产品型号",
+  knowledge_category: "知识库分类",
+  customer: "CRM 客户",
+  deal: "商机项目",
+  quotation: "报价单",
+  contract: "销售合同",
+  after_sales: "售后工单"
+};
+
+const CLOUD_SOURCE_LABELS: Record<string, string> = {
+  local: "本地文件",
+  wps: "WPS 云文档",
+  baidu_pan: "百度网盘"
+};
 
 interface FileCenterItem {
   id: string;
@@ -81,7 +123,11 @@ const fileCenterState = {
   loading: false,
   summary: null as null | { total: number; bytes: number; recycled: number; deriveFailed: number; orphanCount: number },
   disk: null as null | { total: number; free: number },
-  derive: null as null | { pending: number; running: number; capabilities?: Record<string, string> }
+  derive: null as null | { pending: number; running: number; capabilities?: Record<string, string> },
+  cloudConnections: [] as CloudConnectionView[],
+  cloudItems: [] as CloudFileItemView[],
+  cloudSourceFilter: "all",
+  cloudEntityFilter: "all"
 };
 
 function fcDate(iso: string) {
@@ -129,7 +175,17 @@ export async function loadFileCenter() {
   if (fileCenterState.loading) return;
   fileCenterState.loading = true;
   try {
-    if (fileCenterState.tab === "shares") {
+    if (fileCenterState.tab === "cloud") {
+      const params = new URLSearchParams();
+      if (fileCenterState.cloudSourceFilter !== "all") params.set("source", fileCenterState.cloudSourceFilter);
+      if (fileCenterState.cloudEntityFilter !== "all") params.set("entityType", fileCenterState.cloudEntityFilter);
+      const [connData, itemData] = await Promise.all([
+        api<{ connections: CloudConnectionView[] }>("/api/files/cloud/connections"),
+        api<{ items: CloudFileItemView[] }>(`/api/files/cloud/items?${params.toString()}`)
+      ]);
+      fileCenterState.cloudConnections = connData.connections || [];
+      fileCenterState.cloudItems = itemData.items || [];
+    } else if (fileCenterState.tab === "shares") {
       const data = await api<{ items: FileCenterShare[] }>("/api/shares");
       fileCenterState.shares = data.items || [];
     } else if (fileCenterState.tab === "audit") {
@@ -184,11 +240,11 @@ function renderFileCenter() {
     button.classList.toggle("is-active", button.dataset.fcTab === fileCenterState.tab);
   });
   const tools = qs<HTMLElement>("#fcTools");
-  if (tools) tools.hidden = fileCenterState.tab === "shares" || fileCenterState.tab === "audit";
+  if (tools) tools.hidden = fileCenterState.tab === "shares" || fileCenterState.tab === "audit" || fileCenterState.tab === "cloud";
   const bulk = qs<HTMLElement>("#fcBulkBar");
   const selectedCount = fileCenterState.selected.size;
   if (bulk) {
-    bulk.hidden = selectedCount === 0 || fileCenterState.tab === "shares" || fileCenterState.tab === "audit";
+    bulk.hidden = selectedCount === 0 || fileCenterState.tab === "shares" || fileCenterState.tab === "audit" || fileCenterState.tab === "cloud";
     const counter = qs<HTMLElement>("#fcBulkCount");
     if (counter) counter.textContent = String(selectedCount);
     const recycleButton = qs<HTMLElement>("#fcBulkRecycle");
@@ -208,6 +264,11 @@ function renderFileCenter() {
 function renderFileCenterBody() {
   const body = qs<HTMLElement>("#fcBody");
   if (!body) return;
+
+  if (fileCenterState.tab === "cloud") {
+    renderCloudDriveTab(body);
+    return;
+  }
 
   if (fileCenterState.tab === "shares") {
     if (!fileCenterState.shares.length) {
@@ -948,4 +1009,184 @@ export async function ordBackfill() {
   } catch (error) {
     toast(error instanceof Error ? error.message : "补建失败", "error");
   }
+}
+
+function renderCloudDriveTab(body: HTMLElement) {
+  const conns = fileCenterState.cloudConnections;
+  const items = fileCenterState.cloudItems;
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:16px;">
+      ${conns.map((c) => {
+        const tone = c.status === "connected" ? "is-green" : c.status === "expired" ? "is-rose" : "is-amber";
+        const statusText = c.status === "connected" ? (c.expiringSoon ? "即将过期" : "已授权") : c.status === "expired" ? "已过期" : "未连接";
+        return `<div style="padding:14px 16px;border-radius:10px;border:1px solid var(--border,#e5e7eb);background:var(--surface,#fff);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${escapeHtml(c.name)}</strong>
+            <span class="fc-tag ${tone}">${statusText}</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted,#64748b);">
+            ${c.accountName ? `账号：<b>${escapeHtml(c.accountName)}</b> · 授权于 ${fcDate(c.authorizedAt)} · 到期 ${fcDate(c.expiresAt)}` : "尚未绑定 OAuth 账号（系统不保存登录密码，Token 加密存储）"}
+          </div>
+          <div style="font-size:11px;color:var(--muted,#64748b);line-height:1.45;">${escapeHtml(c.fallbackNote)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn primary" data-fc-cloud-connect="${c.provider}">${c.status === "connected" ? "重新授权" : "授权连接"}</button>
+            ${c.status !== "disconnected" ? `<button type="button" class="btn" data-fc-cloud-disconnect="${c.provider}">解除绑定</button>` : ""}
+            <a class="btn" href="${escapeHtml(c.platformUrl)}" target="_blank" rel="noopener noreferrer">打开原平台</a>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+      <select id="fcCloudSourceFilter" aria-label="按文件来源筛选">
+        <option value="all" ${fileCenterState.cloudSourceFilter === "all" ? "selected" : ""}>全部来源</option>
+        <option value="local" ${fileCenterState.cloudSourceFilter === "local" ? "selected" : ""}>本地文件</option>
+        <option value="wps" ${fileCenterState.cloudSourceFilter === "wps" ? "selected" : ""}>WPS 云文档</option>
+        <option value="baidu_pan" ${fileCenterState.cloudSourceFilter === "baidu_pan" ? "selected" : ""}>百度网盘</option>
+      </select>
+      <select id="fcCloudEntityFilter" aria-label="按关联业务筛选">
+        <option value="all" ${fileCenterState.cloudEntityFilter === "all" ? "selected" : ""}>全部业务关联</option>
+        ${Object.entries(CLOUD_ENTITY_LABELS).map(([k, label]) => `<option value="${k}" ${fileCenterState.cloudEntityFilter === k ? "selected" : ""}>${label}</option>`).join("")}
+      </select>
+      <span class="fc-spacer"></span>
+      <button type="button" class="btn primary" id="fcRegisterCloudFileBtn">登记云盘文件 / 业务关联</button>
+    </div>
+    ${items.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;table-layout:auto;font-size:13px;">
+      <thead><tr style="border-bottom:1px solid var(--border,#e5e7eb);text-align:left;color:var(--muted,#64748b);font-size:12px;"><th style="padding:10px 12px;min-width:220px;">文件名 / 路径</th><th style="padding:10px 12px;white-space:nowrap;">来源</th><th style="padding:10px 12px;white-space:nowrap;">版本</th><th style="padding:10px 12px;min-width:180px;">关联业务对象（7 类）</th><th style="padding:10px 12px;white-space:nowrap;">更新时间</th><th style="padding:10px 12px;white-space:nowrap;">操作</th></tr></thead>
+      <tbody>${items.map((item) => `<tr style="border-bottom:1px solid var(--border,#e5e7eb);">
+        <td style="padding:10px 12px;"><div style="display:flex;flex-direction:column;gap:2px;"><strong style="color:var(--ink,#0f172a);font-size:13px;">${escapeHtml(item.name)}</strong><small style="color:var(--muted,#64748b);font-size:11px;">${escapeHtml(item.folderPath || "/")} · ID: ${escapeHtml(item.remoteId)}</small></div></td>
+        <td style="padding:10px 12px;white-space:nowrap;"><span class="fc-tag ${item.source === "wps" ? "is-green" : item.source === "baidu_pan" ? "is-amber" : ""}">${escapeHtml(CLOUD_SOURCE_LABELS[item.source] || item.source)}</span></td>
+        <td style="padding:10px 12px;white-space:nowrap;">${escapeHtml(item.version || "v1")}</td>
+        <td style="padding:10px 12px;"><div style="display:flex;gap:4px;flex-wrap:wrap;">${item.links.length ? item.links.map((l) => `<span class="fc-tag" title="${escapeHtml(CLOUD_ENTITY_LABELS[l.entityType] || l.entityType)}">${escapeHtml(CLOUD_ENTITY_LABELS[l.entityType] || l.entityType)}：${escapeHtml(l.entityLabel)}</span>`).join("") : `<span style="font-size:12px;color:var(--muted,#64748b);">未关联</span>`}</div></td>
+        <td style="padding:10px 12px;white-space:nowrap;">${fcDate(item.updatedAt)}</td>
+        <td style="padding:10px 12px;white-space:nowrap;"><div class="fc-actions">
+          ${item.externalUrl || item.shareUrl ? `<a class="btn" href="${escapeHtml(item.externalUrl || item.shareUrl)}" target="_blank" rel="noopener noreferrer">原平台打开</a>` : ""}
+          <button type="button" data-fc-cloud-link="${escapeHtml(item.id)}">关联业务</button>
+          <button type="button" class="is-danger" data-fc-cloud-delete="${escapeHtml(item.id)}">移除引用</button>
+        </div></td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<div class="fc-empty">暂无云盘文件登记。点击右上角「登记云盘文件 / 业务关联」即可将 WPS、百度网盘或本地文档关联到客户、商机、报价单、合同或售后工单。</div>`}
+  `;
+
+  qs<HTMLSelectElement>("#fcCloudSourceFilter", body)?.addEventListener("change", (event) => {
+    fileCenterState.cloudSourceFilter = (event.currentTarget as HTMLSelectElement).value;
+    void loadFileCenter();
+  });
+  qs<HTMLSelectElement>("#fcCloudEntityFilter", body)?.addEventListener("change", (event) => {
+    fileCenterState.cloudEntityFilter = (event.currentTarget as HTMLSelectElement).value;
+    void loadFileCenter();
+  });
+  qs<HTMLButtonElement>("#fcRegisterCloudFileBtn", body)?.addEventListener("click", openRegisterCloudFileModal);
+  qsa<HTMLButtonElement>("[data-fc-cloud-connect]", body).forEach((btn) => {
+    btn.addEventListener("click", () => openCloudConnectModal((btn.dataset.fcCloudConnect as "wps" | "baidu_pan") || "wps"));
+  });
+  qsa<HTMLButtonElement>("[data-fc-cloud-disconnect]", body).forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const provider = btn.dataset.fcCloudDisconnect || "";
+      await api(`/api/files/cloud/connections/${provider}`, { method: "DELETE" });
+      toast("已解除云盘授权绑定");
+      void loadFileCenter();
+    });
+  });
+  qsa<HTMLButtonElement>("[data-fc-cloud-link]", body).forEach((btn) => {
+    btn.addEventListener("click", () => openAddBusinessLinkModal(btn.dataset.fcCloudLink || ""));
+  });
+  qsa<HTMLButtonElement>("[data-fc-cloud-delete]", body).forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.fcCloudDelete || "";
+      await api(`/api/files/cloud/items/${encodeURIComponent(id)}`, { method: "DELETE" });
+      toast("已移除云盘文件引用（CRM 业务记录不受影响）");
+      void loadFileCenter();
+    });
+  });
+}
+
+function openCloudConnectModal(provider: "wps" | "baidu_pan") {
+  const title = provider === "wps" ? "授权连接 WPS Office 云文档" : "授权连接百度网盘";
+  openModal(title, `
+    <div class="form-grid">
+      <div class="form-field full"><label>云盘账号名称</label><input id="fcCloudAccountInput" placeholder="例如：外贸团队共享网盘 / 企业 WPS 账号"></div>
+      <div class="form-field full"><label>OAuth Access Token（可选，加密存储，绝不保存登录密码）</label><input id="fcCloudTokenInput" type="password" placeholder="如已申请官方开放平台 Token 可填入；留空则使用原平台跳转模式"></div>
+      <div class="form-field"><label>授权有效期（天）</label><input id="fcCloudExpiresInput" type="number" min="1" max="365" value="30"></div>
+    </div>
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="fcSaveCloudConnectBtn">保存授权</button>`);
+  qs<HTMLButtonElement>("#fcSaveCloudConnectBtn")?.addEventListener("click", async () => {
+    const accountName = qs<HTMLInputElement>("#fcCloudAccountInput")?.value.trim() || "";
+    if (!accountName) {
+      toast("请填写账号名称", "error");
+      return;
+    }
+    await api(`/api/files/cloud/connections/${provider}`, {
+      method: "POST",
+      body: JSON.stringify({
+        accountName,
+        accessToken: qs<HTMLInputElement>("#fcCloudTokenInput")?.value.trim() || "",
+        expiresInDays: Number(qs<HTMLInputElement>("#fcCloudExpiresInput")?.value || 30)
+      })
+    });
+    closeModal();
+    toast("云盘账号授权已保存");
+    void loadFileCenter();
+  });
+}
+
+function openRegisterCloudFileModal() {
+  openModal("登记云盘文件 / 业务关联", `
+    <div class="form-grid">
+      <div class="form-field"><label>文件来源</label><select id="fcRegSource"><option value="wps">WPS 云文档</option><option value="baidu_pan">百度网盘</option><option value="local">本地文件</option></select></div>
+      <div class="form-field"><label>文件名</label><input id="fcRegName" placeholder="例如：LT-9000 技术方案与报价.docx"></div>
+      <div class="form-field"><label>云端目录路径</label><input id="fcRegPath" value="/外贸资料/产品方案"></div>
+      <div class="form-field"><label>版本号</label><input id="fcRegVersion" value="v1"></div>
+      <div class="form-field full"><label>原平台打开 / 分享链接</label><input id="fcRegUrl" placeholder="https://www.kdocs.cn/... 或 https://pan.baidu.com/s/..."></div>
+      <div class="form-field"><label>关联业务类型</label><select id="fcRegEntityType">${Object.entries(CLOUD_ENTITY_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="form-field"><label>关联对象名称 / 编号</label><input id="fcRegEntityLabel" placeholder="例如：Acme GmbH / PI-20261205-001"></div>
+    </div>
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="fcSaveRegCloudBtn">保存登记</button>`);
+  qs<HTMLButtonElement>("#fcSaveRegCloudBtn")?.addEventListener("click", async () => {
+    const name = qs<HTMLInputElement>("#fcRegName")?.value.trim() || "";
+    if (!name) {
+      toast("请填写文件名", "error");
+      return;
+    }
+    await api("/api/files/cloud/items", {
+      method: "POST",
+      body: JSON.stringify({
+        source: qs<HTMLSelectElement>("#fcRegSource")?.value || "wps",
+        name,
+        folderPath: qs<HTMLInputElement>("#fcRegPath")?.value.trim() || "/",
+        version: qs<HTMLInputElement>("#fcRegVersion")?.value.trim() || "v1",
+        externalUrl: qs<HTMLInputElement>("#fcRegUrl")?.value.trim() || "",
+        entityType: qs<HTMLSelectElement>("#fcRegEntityType")?.value,
+        entityLabel: qs<HTMLInputElement>("#fcRegEntityLabel")?.value.trim() || ""
+      })
+    });
+    closeModal();
+    toast("云盘文件已登记");
+    void loadFileCenter();
+  });
+}
+
+function openAddBusinessLinkModal(fileId: string) {
+  openModal("新增业务对象关联", `
+    <div class="form-grid">
+      <div class="form-field"><label>业务类型</label><select id="fcLinkEntityType">${Object.entries(CLOUD_ENTITY_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="form-field"><label>业务对象名称 / 编号</label><input id="fcLinkEntityLabel" placeholder="例如：德国 Acme 客户 / 合同 SC-2026-01"></div>
+    </div>
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="fcSaveLinkBtn">确认关联</button>`);
+  qs<HTMLButtonElement>("#fcSaveLinkBtn")?.addEventListener("click", async () => {
+    const entityLabel = qs<HTMLInputElement>("#fcLinkEntityLabel")?.value.trim() || "";
+    if (!entityLabel) {
+      toast("请填写业务对象名称", "error");
+      return;
+    }
+    await api(`/api/files/cloud/items/${encodeURIComponent(fileId)}/links`, {
+      method: "POST",
+      body: JSON.stringify({
+        entityType: qs<HTMLSelectElement>("#fcLinkEntityType")?.value || "customer",
+        entityLabel
+      })
+    });
+    closeModal();
+    toast("业务关联已添加");
+    void loadFileCenter();
+  });
 }

@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
 import { emptyEventCounts, getResourceHubRepository, knowledgeAssetTeamId } from "../resource-hub.js";
+import { callAiModelResilient, extractJsonObject } from "../ai-model-runtime.js";
 import { getKnowledgeGovernanceRepository, normalizeVocabularyValue } from "../knowledge-governance.js";
 import { type Exam, type ExamAssignment, type ExamAttempt, type ExamQuestion, type Order, type OrderFile, type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
@@ -22,12 +23,32 @@ import {
   canUseExamQuestion,
   examQuestionsFor,
   examReport,
+  getAiConfig,
   isSubmittedExamAttempt,
   knowledgeQualityFlags,
   normalizeKnowledgeSource,
   orderVisible,
   recordResourceHubEvents
 } from "../server-core.js";
+import {
+  applyAttemptReview,
+  autoGradeWithModelOrHeuristic,
+  buildExamReviewPrompt,
+  correctIndexesFor,
+  examAssignmentFor,
+  examQuestionsAtPublish,
+  heuristicShortReview,
+  isGradedAttempt,
+  isShortQuestion,
+  notifyExamGraded,
+  notifyExamSubmitted,
+  refreshExamAssignment,
+  refreshExamStats,
+  regradeExamAttempt,
+  scoreExamAnswers,
+  startAttemptGrading,
+  uniqueSortedIndexes
+} from "../exam-grading.js";
 
 function canEditKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getStore>["knowledgeAssets"][number]) {
   const teamId = knowledgeAssetTeamId(getStore(), asset);
@@ -46,6 +67,10 @@ const knowledgeAssetInputSchema = z.object({
   shareCode: z.string().trim().max(64).optional().default(""),
   fileType: z.enum(knowledgeFileTypes).default("other"),
   description: z.string().trim().max(2000).optional().default(""),
+  productModel: z.string().trim().max(120).optional().default(""),
+  productAdvantages: z.array(z.string().trim().min(1).max(160)).max(20).optional().default([]),
+  mediaDescription: z.string().trim().max(4000).optional().default(""),
+  salesUsageGuide: z.string().trim().max(4000).optional().default(""),
   tags: z.array(z.string().trim().min(1).max(60)).max(30).optional().default([]),
   /** 人工校订标记：仅 training.manage 可置 1（两池分层依据，默认 0）。 */
   verified: z.boolean().optional()
@@ -126,24 +151,27 @@ async function validateKnowledgeCategory(teamId: string, category: string, allow
   };
 }
 
+/**
+ * 团队隔离：`all` / 空团队视为「公共卷」，任何有 training.manage 的人都能管。
+ * 只按 `=== user.teamId` 判断会把种子数据里 teamId=all 的卷子挡在门外 ——
+ * 表现就是列表里能看到、成绩分析却报「考试不存在」。
+ */
+function inManageScope(user: SessionUser, teamId?: string) {
+  return !teamId || teamId === "all" || teamId === user.teamId;
+}
+
 function canManageExam(user: SessionUser, exam: Exam) {
-  return hasIamPermission(user, "training.manage") && exam.teamId === user.teamId;
+  return hasIamPermission(user, "training.manage") && inManageScope(user, exam.teamId);
 }
 
 function canManageExamQuestion(user: SessionUser, question: ExamQuestion) {
-  return hasIamPermission(user, "training.manage") && question.teamId === user.teamId;
+  return hasIamPermission(user, "training.manage") && inManageScope(user, question.teamId);
 }
 
 function requireTrainingManager(req: Request, res: Response) {
   if (canManageTraining(req.user)) return true;
   res.status(403).json({ message: "只有主管、管理员和超级管理员可以维护题库和考试" });
   return false;
-}
-
-function examQuestionsAtPublish(examId: string, user?: SessionUser) {
-  const snapshot = getStore().examSnapshots.find((item) => item.examId === examId);
-  const questions = snapshot?.questions?.length ? snapshot.questions : examQuestionsFor(examId, user);
-  return user ? questions.filter((question) => canUseExamQuestion(user, question)) : questions;
 }
 
 function examRuntimeStatus(exam: Exam, now = new Date()) {
@@ -154,39 +182,23 @@ function examRuntimeStatus(exam: Exam, now = new Date()) {
   return "open";
 }
 
-function examAssignmentFor(examId: string, userId: string) {
-  return getStore().examAssignments.find((item) => item.examId === examId && item.userId === userId);
-}
-
 function safeExamQuestion(question: ExamQuestion, includeReview: boolean) {
   return includeReview
     ? question
-    : { ...question, answerIndex: -1, answerIndexes: [], explanation: "" };
-}
-
-function refreshExamAssignment(assignment: ExamAssignment) {
-  const attempts = getStore().examAttempts
-    .filter((item) => item.examId === assignment.examId && item.userId === assignment.userId && isSubmittedExamAttempt(item));
-  const inProgress = getStore().examAttempts.find((item) => item.examId === assignment.examId && item.userId === assignment.userId && !isSubmittedExamAttempt(item));
-  assignment.attemptCount = attempts.length;
-  assignment.bestScore = attempts.length ? Math.max(...attempts.map((item) => item.score)) : 0;
-  assignment.latestAttemptId = (inProgress || attempts[0])?.id || "";
-  assignment.status = inProgress ? "in_progress" : attempts.some((item) => item.passed) ? "passed" : attempts.length ? "failed" : "pending";
-  assignment.updatedAt = new Date().toISOString();
+    : { ...question, answerIndex: -1, answerIndexes: [], explanation: "", referenceAnswer: "", keywords: [] };
 }
 
 function gradeExamAttempt(exam: Exam, attempt: ExamAttempt, status: "submitted" | "auto_submitted") {
   const questions = examQuestionsAtPublish(exam.id);
-  const correctCount = questions.filter((question) => {
-    const rawAnswer = attempt.answers[question.id];
-    const selectedIndexes = Array.isArray(rawAnswer) ? rawAnswer : rawAnswer == null ? [] : [rawAnswer];
-    return indexesEqual(selectedIndexes, correctIndexesFor(question));
-  }).length;
+  const { score, correctCount, pending } = scoreExamAnswers(questions, attempt.answers, attempt.reviews);
   const now = new Date().toISOString();
   attempt.correctCount = correctCount;
   attempt.totalQuestions = questions.length;
-  attempt.score = questions.length ? Math.round((correctCount / questions.length) * 100) : 0;
-  attempt.passed = attempt.score >= (exam.passScore || 80);
+  attempt.score = score;
+  attempt.reviewStatus = pending ? "pending" : "none";
+  // 客观题只由系统按标准答案判分；卷子里没有简答题时，整卷的判分来源就是 system
+  if (!pending && !attempt.gradingEngine) attempt.gradingEngine = "system";
+  attempt.passed = !pending && score >= (exam.passScore || 80);
   attempt.status = status;
   attempt.submittedAt = now;
   attempt.updatedAt = now;
@@ -213,10 +225,12 @@ function examWithRuntimeStats(exam: Exam, user?: SessionUser) {
     return Boolean(owner && canSeeOwner(user, owner.id, owner.teamId));
   });
   const submittedAttempts = attempts.filter(isSubmittedExamAttempt);
+  // 待批阅的卷子还没有有效分数，不参与通过率与最佳分，避免把 0 分算成失败
+  const gradedAttempts = submittedAttempts.filter(isGradedAttempt);
   const assignments = store.examAssignments.filter((item) => item.examId === exam.id && (!user || item.teamId === user.teamId));
   const assignment = user ? assignments.find((item) => item.userId === user.id) : undefined;
-  const passRate = submittedAttempts.length
-    ? Math.round((submittedAttempts.filter((attempt) => attempt.passed).length / submittedAttempts.length) * 100)
+  const passRate = gradedAttempts.length
+    ? Math.round((gradedAttempts.filter((attempt) => attempt.passed).length / gradedAttempts.length) * 100)
     : canManageTraining(user) || !user ? exam.passRate : 0;
   return {
     ...exam,
@@ -225,66 +239,74 @@ function examWithRuntimeStats(exam: Exam, user?: SessionUser) {
     runtimeStatus: examRuntimeStatus(exam),
     assignedCount: assignments.length,
     completedCount: assignments.filter((item) => item.attemptCount > 0).length,
+    pendingReviewCount: attempts.filter((item) => item.reviewStatus === "pending").length,
     assignment: assignment || null,
     attemptsUsed: assignment?.attemptCount || submittedAttempts.length,
-    bestScore: assignment?.bestScore || (submittedAttempts.length ? Math.max(...submittedAttempts.map((item) => item.score)) : 0),
+    bestScore: assignment?.bestScore || (gradedAttempts.length ? Math.max(...gradedAttempts.map((item) => item.score)) : 0),
     inProgressAttemptId: attempts.find((item) => !isSubmittedExamAttempt(item))?.id || ""
   };
-}
-
-function refreshExamStats(exam: Exam) {
-  const store = getStore();
-  const attempts = store.examAttempts.filter((attempt) => attempt.examId === exam.id && isSubmittedExamAttempt(attempt));
-  const questionCount = examQuestionsAtPublish(exam.id).length;
-  exam.questionCount = questionCount || exam.questionCount;
-  exam.passRate = attempts.length ? Math.round((attempts.filter((attempt) => attempt.passed).length / attempts.length) * 100) : exam.passRate;
-  exam.updatedAt = new Date().toISOString();
 }
 
 const examQuestionSchema = z.object({
   stem: z.string().min(1),
   category: z.string().min(1).default("产品知识"),
-  options: z.array(z.string().min(1)).min(2).max(6),
+  /** 客观题 2-6 个选项；简答题不需要选项，允许为空。 */
+  options: z.array(z.string().min(1)).max(6).optional().default([]),
   answerIndex: z.number().int().nonnegative().optional(),
   answerIndexes: z.array(z.number().int().nonnegative()).optional(),
-  questionType: z.enum(["single", "multiple"]).optional(),
+  questionType: z.enum(["single", "multiple", "short"]).optional(),
   tags: z.array(z.string()).optional().default([]),
   explanation: z.string().min(1).default("请在题库维护中补充解析。"),
-  difficulty: z.enum(["easy", "medium", "hard"]).default("medium")
+  difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
+  /** 简答题参考答案（考生不可见）。 */
+  referenceAnswer: z.string().max(4000).optional().default(""),
+  /** 简答题采分点，批阅时逐条对照。 */
+  keywords: z.array(z.string().trim().max(60)).max(12).optional().default([]),
+  /** 题目分值：全部题目都设了正分才按分值加权，否则按题数等权。 */
+  points: z.number().int().min(0).max(100).optional().default(0)
 });
 
-function uniqueSortedIndexes(values: number[]) {
-  return [...new Set(values)].sort((left, right) => left - right);
-}
-
-function correctIndexesFor(question: ExamQuestion) {
-  return uniqueSortedIndexes(question.answerIndexes?.length ? question.answerIndexes : [question.answerIndex]);
-}
-
-function indexesEqual(left: number[], right: number[]) {
-  const a = uniqueSortedIndexes(left);
-  const b = uniqueSortedIndexes(right);
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
 function buildExamQuestion(body: z.infer<typeof examQuestionSchema>, index = 0): ExamQuestion {
+  const wantsShort = body.questionType === "short";
+  const referenceAnswer = String(body.referenceAnswer || "").trim();
+  // 题型缺省时按有无选项推断：没选项但写了参考答案 → 简答；否则按答案序号判单选/多选
+  const isShort = wantsShort || (!body.options.length && Boolean(referenceAnswer));
+  const base = {
+    id: `q_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 7)}`,
+    examId: "bank",
+    category: body.category,
+    stem: body.stem,
+    tags: body.tags || [],
+    explanation: body.explanation,
+    difficulty: body.difficulty,
+    updatedAt: new Date().toISOString()
+  };
+  if (isShort) {
+    return {
+      ...base,
+      options: [],
+      answerIndex: -1,
+      answerIndexes: [],
+      questionType: "short",
+      referenceAnswer,
+      keywords: body.keywords || [],
+      points: body.points || 0
+    };
+  }
+  if (body.options.length < 2) {
+    throw new Error("客观题至少需要 2 个选项");
+  }
   const answerIndexes = uniqueSortedIndexes(body.answerIndexes?.length ? body.answerIndexes : [body.answerIndex ?? 0]);
   if (answerIndexes.some((answerIndex) => answerIndex >= body.options.length)) {
     throw new Error("正确答案序号超出选项数量");
   }
   return {
-    id: `q_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 7)}`,
-    examId: "bank",
-    category: body.category,
-    stem: body.stem,
+    ...base,
     options: body.options,
     answerIndex: answerIndexes[0],
     answerIndexes,
     questionType: body.questionType || (answerIndexes.length > 1 ? "multiple" : "single"),
-    tags: body.tags || [],
-    explanation: body.explanation,
-    difficulty: body.difficulty,
-    updatedAt: new Date().toISOString()
+    points: body.points || 0
   };
 }
 
@@ -391,6 +413,10 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       shareCode: source.sourceType === "baidu_share" ? body.shareCode : "",
       fileType: body.fileType,
       description: body.description,
+      productModel: body.productModel,
+      productAdvantages: [...new Set(body.productAdvantages)],
+      mediaDescription: body.mediaDescription,
+      salesUsageGuide: body.salesUsageGuide,
       tags,
       verified,
       accessCount: 0,
@@ -487,6 +513,10 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       ...(body.version !== undefined ? { version: body.version } : {}),
       ...(body.fileType !== undefined ? { fileType: body.fileType } : {}),
       ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.productModel !== undefined ? { productModel: body.productModel } : {}),
+      ...(body.productAdvantages !== undefined ? { productAdvantages: [...new Set(body.productAdvantages)] } : {}),
+      ...(body.mediaDescription !== undefined ? { mediaDescription: body.mediaDescription } : {}),
+      ...(body.salesUsageGuide !== undefined ? { salesUsageGuide: body.salesUsageGuide } : {}),
       ...(body.tags !== undefined ? { tags: nextTags } : {}),
       ...source,
       shareCode: source.sourceType === "baidu_share" ? shareCode : "",
@@ -864,7 +894,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     try {
       question = { ...buildExamQuestion(body), ownerId: req.user!.id, teamId: req.user!.teamId };
     } catch (error) {
-      res.status(400).json({ message: "正确答案序号超出选项数量" });
+      res.status(400).json({ message: error instanceof Error ? error.message : "题目内容不合法" });
       return;
     }
     store.examQuestions.unshift(question);
@@ -882,7 +912,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       try {
         imported.push({ ...buildExamQuestion(item, index), ownerId: req.user!.id, teamId: req.user!.teamId });
       } catch (error) {
-        res.status(400).json({ message: `第 ${index + 1} 行正确答案序号超出选项数量` });
+        res.status(400).json({ message: `第 ${index + 1} 行：${error instanceof Error ? error.message : "题目内容不合法"}` });
         return;
       }
     }
@@ -910,7 +940,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
         teamId: store.examQuestions[index].teamId
       };
     } catch (error) {
-      res.status(400).json({ message: "正确答案序号超出选项数量" });
+      res.status(400).json({ message: error instanceof Error ? error.message : "题目内容不合法" });
       return;
     }
     store.examQuestions[index] = question;
@@ -1028,7 +1058,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     try {
       question = { ...buildExamQuestion(body), ownerId: req.user!.id, teamId: req.user!.teamId };
     } catch (error) {
-      res.status(400).json({ message: "正确答案序号超出选项数量" });
+      res.status(400).json({ message: error instanceof Error ? error.message : "题目内容不合法" });
       return;
     }
     store.examQuestions.unshift(question);
@@ -1053,7 +1083,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       try {
         imported.push({ ...buildExamQuestion({ ...item, category: item.category || exam.category }, index), ownerId: req.user!.id, teamId: req.user!.teamId });
       } catch (error) {
-        res.status(400).json({ message: `第 ${index + 1} 行正确答案序号超出选项数量` });
+        res.status(400).json({ message: `第 ${index + 1} 行：${error instanceof Error ? error.message : "题目内容不合法"}` });
         return;
       }
     }
@@ -1112,6 +1142,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       return;
     }
     const publishSchema = z.object({
+      publishTarget: z.enum(["assigned", "library"]).optional(),
       assigneeIds: z.array(z.string()).max(500).optional(),
       startAt: z.string().datetime().optional(),
       endAt: z.string().datetime().optional(),
@@ -1128,11 +1159,14 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       res.status(400).json({ message: "考试截止时间必须晚于开始时间" });
       return;
     }
+    const publishTarget = body.publishTarget || exam.publishTarget || "assigned";
+    // 投到试卷库：不点名，同团队符合目标角色的考生自己选着考
+    const libraryMode = publishTarget === "library";
     const defaultCandidates = store.users.filter((item) => item.status === "active" && item.teamId === req.user!.teamId && item.id !== req.user!.id && (exam.targetRole === "all" || item.role === exam.targetRole));
-    const requestedIds = [...new Set(body.assigneeIds?.length ? body.assigneeIds : defaultCandidates.map((item) => item.id))];
-    const assignees = requestedIds.map((id) => store.users.find((item) => item.id === id && item.status === "active" && item.teamId === req.user!.teamId));
-    if (!assignees.length || assignees.some((item) => !item)) {
-      res.status(400).json({ message: "请至少选择 1 名当前团队的有效考生" });
+    const requestedIds = libraryMode ? [] : [...new Set(body.assigneeIds?.length ? body.assigneeIds : defaultCandidates.map((item) => item.id))];
+    const assignees = libraryMode ? [] : requestedIds.map((id) => store.users.find((item) => item.id === id && item.status === "active" && item.teamId === req.user!.teamId));
+    if (!libraryMode && (!assignees.length || assignees.some((item) => !item))) {
+      res.status(400).json({ message: "请至少选择 1 名当前团队的有效考生，或改为发布到试卷库" });
       return;
     }
     const now = new Date().toISOString();
@@ -1141,6 +1175,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     exam.maxAttempts = body.maxAttempts || exam.maxAttempts || 1;
     exam.allowReview = body.allowReview ?? exam.allowReview ?? false;
     exam.instructions = body.instructions ?? exam.instructions ?? "";
+    exam.publishTarget = publishTarget;
     exam.startAt = startAt;
     exam.endAt = endAt;
     exam.publishedAt = exam.publishedAt || now;
@@ -1196,17 +1231,48 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     res.json({ exam: examWithRuntimeStats(exam, req.user!), report: examReport(req.user!) });
   }));
 
+  /**
+   * 成绩分析。
+   *
+   * 整场答卷全量下发会把响应体撑大（每份都带答案与批阅评语），所以这里每人只带
+   * **最近 5 次**用于列表和「去批阅/复核」入口判断，份数由 attemptTotal 给出；
+   * 单份完整答卷仍走 /api/exams/:id/attempts/:attemptId/review。
+   * 同时下发 summary，前端画 KPI 不必自己遍历全部行；需要翻页时传 page / pageSize。
+   */
   app.get("/api/exams/:id/results", requireAuth, (req, res) => {
     if (!requireTrainingManager(req, res)) return;
     const store = getStore();
     const exam = store.exams.find((item) => item.id === req.params.id && canManageExam(req.user!, item));
     if (!exam) return void res.status(404).json({ message: "考试不存在" });
-    const assignments = store.examAssignments.filter((item) => item.examId === exam.id && item.teamId === req.user!.teamId).map((assignment) => ({
-      ...assignment,
-      userName: store.users.find((item) => item.id === assignment.userId)?.name || "未知成员",
-      attempts: store.examAttempts.filter((item) => item.examId === exam.id && item.userId === assignment.userId && isSubmittedExamAttempt(item))
-    }));
-    res.json({ exam: examWithRuntimeStats(exam, req.user!), assignments });
+    const ATTEMPT_PREVIEW_LIMIT = 5;
+    const rows = store.examAssignments
+      .filter((item) => item.examId === exam.id && item.teamId === req.user!.teamId)
+      .map((assignment) => {
+        // 最近一次在前：前端用 attempts[0] 显示「最近提交」，用 find 找待批/可复核的那份
+        const attempts = store.examAttempts
+          .filter((item) => item.examId === exam.id && item.userId === assignment.userId && isSubmittedExamAttempt(item))
+          .sort((left, right) => String(right.submittedAt || "").localeCompare(String(left.submittedAt || "")));
+        return {
+          ...assignment,
+          userName: store.users.find((item) => item.id === assignment.userId)?.name || "未知成员",
+          attemptTotal: attempts.length,
+          attempts: attempts.slice(0, ATTEMPT_PREVIEW_LIMIT)
+        };
+      });
+    const pendingReviewCount = store.examAttempts
+      .filter((item) => item.examId === exam.id && item.reviewStatus === "pending" && isSubmittedExamAttempt(item)).length;
+    const passed = rows.filter((item) => item.status === "passed").length;
+    const summary = {
+      assigned: rows.length,
+      submitted: rows.reduce((total, item) => total + item.attemptTotal, 0),
+      passed,
+      passRate: rows.length ? Math.round((passed / rows.length) * 100) : 0,
+      pendingReview: pendingReviewCount
+    };
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const pageSize = Math.min(200, Math.max(0, Math.floor(Number(req.query.pageSize) || 0)));
+    const assignments = pageSize ? rows.slice((page - 1) * pageSize, page * pageSize) : rows;
+    res.json({ exam: examWithRuntimeStats(exam, req.user!), assignments, total: rows.length, page, pageSize, summary, pendingReviewCount });
   });
 
   app.post("/api/exams/bulk-delete", requireAuth, asyncRoute(async (req, res) => {
@@ -1254,13 +1320,24 @@ export function registerKnowledgeExamsRoutes(app: Express) {
   app.post("/api/exams/:id/start", requireAuth, asyncRoute(async (req, res) => {
     const store = getStore();
     const exam = store.exams.find((item) => item.id === req.params.id);
-    if (!exam || !canAccessExam(req.user!, exam) || canManageTraining(req.user) && !examAssignmentFor(exam.id, req.user!.id)) {
-      res.status(404).json({ message: "考试不存在或未分配给当前账号" });
+    const libraryMode = exam?.publishTarget === "library";
+    // 同团队但已关闭/过期的卷子优先回 409：考生该看到「本场已结束」，而不是 404「不存在」——
+    // 后者会让人以为链接失效或被删了。跨团队的卷子仍然一律 404，不泄露存在性。
+    if (exam && (!exam.teamId || exam.teamId === "all" || exam.teamId === req.user!.teamId)) {
+      const endedStatus = examRuntimeStatus(exam);
+      if (endedStatus === "closed" || endedStatus === "expired") {
+        return void res.status(409).json({
+          message: endedStatus === "closed" ? "本场考试已结束（已关闭），不能再开考" : "本场考试已过截止时间",
+          runtimeStatus: endedStatus
+        });
+      }
+    }
+    if (!exam || !canAccessExam(req.user!, exam) || (!libraryMode && canManageTraining(req.user) && !examAssignmentFor(exam.id, req.user!.id))) {
+      res.status(404).json({ message: libraryMode ? "考试不存在或未开放" : "考试不存在或未分配给当前账号" });
       return;
     }
     const runtimeStatus = examRuntimeStatus(exam);
     if (runtimeStatus === "upcoming") return void res.status(409).json({ message: "考试尚未开始" });
-    if (runtimeStatus === "expired" || runtimeStatus === "closed") return void res.status(409).json({ message: "考试已结束" });
     let assignment = examAssignmentFor(exam.id, req.user!.id);
     if (!assignment) {
       const now = new Date().toISOString();
@@ -1310,15 +1387,25 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       await store.persist();
       return void res.status(409).json({ message: "考试已交卷，不能继续修改", attempt: expired });
     }
-    const schema = z.object({ answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative())])) });
+    const schema = z.object({ answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative()), z.string().max(8000)])) });
     const body = schema.parse(req.body);
     const allowedQuestions = new Map(examQuestionsAtPublish(exam.id).map((item) => [item.id, item]));
+    const accepted: ExamAttempt["answers"] = {};
     for (const [questionId, rawAnswer] of Object.entries(body.answers)) {
       const question = allowedQuestions.get(questionId);
-      const indexes = Array.isArray(rawAnswer) ? rawAnswer : [rawAnswer];
-      if (!question || indexes.some((index) => index >= question.options.length)) return void res.status(400).json({ message: "答案包含无效题目或选项" });
+      if (!question) return void res.status(400).json({ message: "答案包含无效题目或选项" });
+      if (isShortQuestion(question)) {
+        if (typeof rawAnswer !== "string") return void res.status(400).json({ message: "简答题答案必须是文本" });
+        accepted[questionId] = rawAnswer;
+        continue;
+      }
+      const indexes = Array.isArray(rawAnswer) ? rawAnswer : typeof rawAnswer === "number" ? [rawAnswer] : [];
+      if (indexes.some((index) => index >= question.options.length)) {
+        return void res.status(400).json({ message: "答案包含无效题目或选项" });
+      }
+      accepted[questionId] = rawAnswer as number | number[];
     }
-    attempt.answers = { ...attempt.answers, ...body.answers };
+    attempt.answers = { ...attempt.answers, ...accepted };
     attempt.updatedAt = new Date().toISOString();
     await store.persist();
     res.json({ attempt, savedAt: attempt.updatedAt });
@@ -1330,14 +1417,273 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     const exam = attempt ? store.exams.find((item) => item.id === attempt.examId) : undefined;
     if (!attempt || !exam || exam.teamId !== req.user!.teamId) return void res.status(404).json({ message: "作答记录不存在" });
     if (isSubmittedExamAttempt(attempt)) return void res.status(409).json({ message: "本次考试已经交卷", attempt });
-    const schema = z.object({ answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative())])).optional() });
+    const schema = z.object({ answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative()), z.string().max(8000)])).optional() });
     const body = schema.parse(req.body || {});
     if (body.answers) attempt.answers = { ...attempt.answers, ...body.answers };
     const status = attempt.expiresAt && new Date(attempt.expiresAt).getTime() <= Date.now() ? "auto_submitted" : "submitted";
     gradeExamAttempt(exam, attempt, status);
+    // 含简答题的卷子交卷即进入自动改卷：本地 CLI → 模型 → 采分点启发式
+    const grading = attempt.reviewStatus === "pending"
+      ? await startAttemptGrading(exam, attempt, req.user!)
+      : null;
     await store.persist();
+    if (grading) {
+      notifyExamSubmitted(exam, attempt, grading);
+      if (!grading.deferred) notifyExamGraded(exam, attempt);
+      await store.persist();
+    }
     const canReview = Boolean(exam.allowReview);
     res.json({ attempt, exam: examWithRuntimeStats(exam, req.user!), questions: examQuestionsAtPublish(exam.id, req.user!).map((item) => safeExamQuestion(item, canReview)), canReview, report: examReport(req.user!) });
+  }));
+
+  /**
+   * 批阅详情：主管拉取某份答卷的题目、考生作答与已有评分。
+   *
+   * 只有 training.manage 且同团队可调用；返回的题目含参考答案，因此必须挡在主管权限之后。
+   */
+  app.get("/api/exams/:id/attempts/:attemptId/review", requireAuth, (req, res) => {
+    if (!requireTrainingManager(req, res)) return;
+    const store = getStore();
+    const exam = store.exams.find((item) => item.id === req.params.id && canManageExam(req.user!, item));
+    if (!exam) return void res.status(404).json({ message: "考试不存在" });
+    const attempt = store.examAttempts.find(
+      (item) => item.id === req.params.attemptId && item.examId === exam.id && isSubmittedExamAttempt(item)
+    );
+    if (!attempt) return void res.status(404).json({ message: "答卷不存在或尚未交卷" });
+    const candidate = store.users.find((item) => item.id === attempt.userId);
+    const questions = examQuestionsAtPublish(exam.id);
+    res.json({
+      exam: examWithRuntimeStats(exam, req.user!),
+      attempt,
+      candidate: candidate ? { id: candidate.id, name: candidate.name, avatar: candidate.avatar } : null,
+      questions: questions.map((question) => ({ ...question, subjective: isShortQuestion(question) })),
+      report: examReport(req.user!)
+    });
+  });
+
+  /** 提交批阅：逐题 0-100 打分，全部简答题有分后自动重算总分、通过判定与指派状态。 */
+  app.patch("/api/exam-attempts/:id/review", requireAuth, asyncRoute(async (req, res) => {
+    if (!requireTrainingManager(req, res)) return;
+    const store = getStore();
+    const attempt = store.examAttempts.find((item) => item.id === req.params.id);
+    const exam = attempt ? store.exams.find((item) => item.id === attempt.examId && canManageExam(req.user!, item)) : undefined;
+    if (!attempt || !exam) return void res.status(404).json({ message: "答卷不存在" });
+    if (!isSubmittedExamAttempt(attempt)) return void res.status(409).json({ message: "考生尚未交卷，无法批阅" });
+    const schema = z.object({
+      reviews: z.record(z.string(), z.object({
+        score: z.number().min(0).max(100),
+        comment: z.string().max(2000).optional().default("")
+      }))
+    });
+    const body = schema.parse(req.body);
+    const shortIds = new Set(examQuestionsAtPublish(exam.id).filter(isShortQuestion).map((question) => question.id));
+    const reviews = { ...(attempt.reviews || {}) };
+    for (const [questionId, entry] of Object.entries(body.reviews)) {
+      if (!shortIds.has(questionId)) {
+        res.status(400).json({ message: "只有简答题需要人工批阅" });
+        return;
+      }
+      reviews[questionId] = { score: Math.round(entry.score), comment: entry.comment || "", reviewedAt: new Date().toISOString() };
+    }
+    attempt.reviews = reviews;
+    // 人工批阅覆盖机器草稿：来源标记为 manual，并清掉可能还挂着的本地 CLI 任务
+    applyAttemptReview(exam, attempt, req.user!.id, { engine: "manual", note: "" });
+    await store.persist();
+    res.json({
+      attempt,
+      exam: examWithRuntimeStats(exam, req.user!),
+      pendingReviewCount: store.examAttempts.filter((item) => item.examId === exam.id && item.reviewStatus === "pending").length,
+      report: examReport(req.user!)
+    });
+  }));
+
+  /**
+   * 重新批阅：把已经出分的简答题打回待批阅，重走 CLI → 模型 → 采分点。
+   *
+   * 场景：CLI 超时降级成了建议分，管理员想再用 CLI 批一次；或模型给出的分明显跑偏。
+   * 客观题不受影响 —— 它每次都由系统按发布快照重算。
+   * 正在批阅中（有在跑的任务）不允许重批，避免两份结果互相覆盖。
+   */
+  app.post("/api/exam-attempts/:id/regrade", requireAuth, asyncRoute(async (req, res) => {
+    if (!requireTrainingManager(req, res)) return;
+    const store = getStore();
+    const attempt = store.examAttempts.find((item) => item.id === req.params.id);
+    const exam = attempt ? store.exams.find((item) => item.id === attempt.examId && canManageExam(req.user!, item)) : undefined;
+    if (!attempt || !exam) return void res.status(404).json({ message: "答卷不存在" });
+    if (!isSubmittedExamAttempt(attempt)) return void res.status(409).json({ message: "考生尚未交卷，无需重新批阅" });
+    const shortCount = examQuestionsAtPublish(exam.id).filter(isShortQuestion).length;
+    if (!shortCount) return void res.status(400).json({ message: "这份卷子没有简答题，没有可重批的内容" });
+    if (attempt.reviewStatus === "pending" && attempt.gradingTaskId) {
+      return void res.status(409).json({ message: "这份卷子正在批阅中，等结果回来再重批" });
+    }
+    const outcome = await regradeExamAttempt(exam, attempt, req.user!);
+    await store.persist();
+    if (!outcome.deferred) notifyExamGraded(exam, attempt);
+    await store.persist();
+    res.json({
+      attempt,
+      outcome,
+      gradingRound: attempt.gradingRound || 1,
+      pendingReviewCount: store.examAttempts.filter((item) => item.examId === exam.id && item.reviewStatus === "pending").length,
+      report: examReport(req.user!)
+    });
+  }));
+
+  // ---------------------------------------------------------------------------
+  // 改卷工作台（CLI 与页面共用）
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 跨考试的待批阅清单。
+   * 只列「自己管得着」的卷子，并按交卷时间升序 —— 先交的先批，避免老卷子一直压着。
+   *
+   * 口径与成绩页、批阅接口保持一致：training.manage + 同队。这里刻意不额外按 iamDataScope
+   * 过滤 —— 那些卷子本来就能通过 /review 直接打开，列表里藏起来只会变成
+   * 「看不见但批得了」的自相矛盾。
+   */
+  app.get("/api/exam-reviews/pending", requireAuth, (req, res) => {
+    if (!requireTrainingManager(req, res)) return;
+    const store = getStore();
+    const pending = store.examAttempts
+      .filter((attempt) => attempt.reviewStatus === "pending" && isSubmittedExamAttempt(attempt))
+      .map((attempt) => {
+        const exam = store.exams.find((item) => item.id === attempt.examId && canManageExam(req.user!, item));
+        const candidate = store.users.find((item) => item.id === attempt.userId);
+        if (!exam || !candidate) return null;
+        const questions = examQuestionsAtPublish(exam.id);
+        const shortQuestions = questions.filter(isShortQuestion);
+        const reviews = attempt.reviews || {};
+        return {
+          attemptId: attempt.id,
+          examId: exam.id,
+          examTitle: exam.title,
+          examCategory: exam.category,
+          candidate: { id: candidate.id, name: candidate.name },
+          submittedAt: attempt.submittedAt,
+          autoSubmitted: (attempt.status || "submitted") === "auto_submitted",
+          shortCount: shortQuestions.length,
+          reviewedCount: shortQuestions.filter((question) => reviews[question.id]).length,
+          totalQuestions: questions.length,
+          objectiveCorrect: attempt.correctCount,
+          objectiveTotal: questions.length - shortQuestions.length,
+          passScore: exam.passScore || 80
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .sort((left, right) => String(left.submittedAt).localeCompare(String(right.submittedAt)));
+    res.json({ pending, count: pending.length });
+  });
+
+  /**
+   * 简答题的建议分：优先让本团队已启用的模型批，模型不可用或输出不合规时退回采分点启发式。
+   * 两种结果都只作为草稿返回，绝不落库 —— 落库仍走 PATCH /api/exam-attempts/:id/review。
+   */
+  app.post("/api/exam-attempts/:id/review/suggest", requireAuth, asyncRoute(async (req, res) => {
+    if (!requireTrainingManager(req, res)) return;
+    const store = getStore();
+    const attempt = store.examAttempts.find((item) => item.id === req.params.id);
+    const exam = attempt ? store.exams.find((item) => item.id === attempt.examId && canManageExam(req.user!, item)) : undefined;
+    if (!attempt || !exam) return void res.status(404).json({ message: "答卷不存在" });
+    if (!isSubmittedExamAttempt(attempt)) return void res.status(409).json({ message: "考生尚未交卷，无法批阅" });
+    const body = z.object({ useAi: z.boolean().optional(), overwrite: z.boolean().optional() }).parse(req.body ?? {});
+    const shortQuestions = examQuestionsAtPublish(exam.id).filter(isShortQuestion);
+    if (!shortQuestions.length) return void res.status(400).json({ message: "这份卷子没有简答题，无需批阅" });
+
+    const items = shortQuestions.map((question) => {
+      const raw = attempt.answers[question.id];
+      const answer = typeof raw === "string" ? raw : "";
+      return { question, answer, draft: heuristicShortReview(question, answer) };
+    });
+    const existing = attempt.reviews || {};
+    // 已批过的题默认不覆盖：人工分永远优先于机器草稿，除非显式 overwrite
+    const targeted = items.filter((item) => body.overwrite || !existing[item.question.id]);
+    if (!targeted.length) {
+      return void res.json({
+        attemptId: attempt.id,
+        source: "none",
+        model: "",
+        reviews: {},
+        items: items.map((item) => ({
+          id: item.question.id,
+          stem: item.question.stem,
+          answer: item.answer,
+          referenceAnswer: item.question.referenceAnswer || "",
+          keywords: item.question.keywords || [],
+          existing: existing[item.question.id] || null,
+          suggested: null
+        })),
+        warnings: ["这份卷子的简答题都已批过；要重新生成建议分请带 overwrite。"]
+      });
+    }
+
+    const suggestions = new Map<string, { score: number; comment: string }>();
+    for (const item of targeted) suggestions.set(item.question.id, { score: item.draft.score, comment: item.draft.comment });
+    const warnings: string[] = [];
+    let source: "heuristic" | "ai" = "heuristic";
+    let model = "";
+
+    const aiConfig = body.useAi === false ? null : getAiConfig(req.user!, "exam");
+    if (aiConfig && aiConfig.enabled && aiConfig.apiKey && aiConfig.baseUrl && aiConfig.model) {
+      try {
+        const result = await callAiModelResilient(
+          aiConfig,
+          buildExamReviewPrompt(exam, targeted.map((item) => ({ question: item.question, answer: item.answer }))),
+          16_000,
+          60_000
+        );
+        const parsed = extractJsonObject(result.content) as Record<string, unknown> | null;
+        const rawList = parsed && Array.isArray(parsed.reviews) ? parsed.reviews : Array.isArray(parsed) ? parsed : [];
+        const allowed = new Map(targeted.map((item) => [item.question.id, item]));
+        let accepted = 0;
+        for (const entry of rawList) {
+          if (!entry || typeof entry !== "object") continue;
+          const record = entry as Record<string, unknown>;
+          const id = String(record.id ?? "").trim();
+          const score = Number(record.score);
+          if (!allowed.has(id) || !Number.isFinite(score)) continue;
+          suggestions.set(id, {
+            score: Math.min(100, Math.max(0, Math.round(score))),
+            comment: String(record.comment ?? "").trim().slice(0, 300) || "模型未给出评语。"
+          });
+          accepted += 1;
+        }
+        if (!accepted) throw new Error("模型输出没有可用的题目评分");
+        source = "ai";
+        model = result.model;
+        if (accepted < targeted.length) warnings.push(`模型只返回了 ${accepted}/${targeted.length} 题，其余沿用采分点启发式。`);
+      } catch (error) {
+        warnings.push(`模型未参与：${error instanceof Error ? error.message : "未知错误"}；已退回采分点启发式评分。`);
+      }
+    } else if (body.useAi === false) {
+      warnings.push("已按要求跳过模型，只用采分点启发式评分。");
+    } else {
+      warnings.push("未找到已启用的模型（或该模型未开启考试用途），本次只用采分点启发式评分。");
+    }
+
+    res.json({
+      attemptId: attempt.id,
+      source,
+      model,
+      reviews: Object.fromEntries(targeted.map((item) => [item.question.id, suggestions.get(item.question.id)!])),
+      items: items.map((item) => {
+        const suggestion = suggestions.get(item.question.id);
+        return {
+          id: item.question.id,
+          stem: item.question.stem,
+          points: item.question.points || 0,
+          answer: item.answer,
+          referenceAnswer: item.question.referenceAnswer || "",
+          keywords: item.question.keywords || [],
+          hits: item.draft.hits,
+          misses: item.draft.misses,
+          existing: existing[item.question.id] || null,
+          suggested: suggestion
+            ? { ...suggestion, overridden: Boolean(existing[item.question.id]) }
+            : null
+        };
+      }),
+      warnings
+    });
   }));
 
   app.post("/api/exams/:id/submit", requireAuth, asyncRoute(async (req, res) => {
@@ -1355,7 +1701,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       if (assignment.attemptCount >= (exam.maxAttempts || 1)) return void res.status(409).json({ message: "已达到本场考试的最大作答次数" });
     }
     const schema = z.object({
-      answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative())])).default({})
+      answers: z.record(z.string(), z.union([z.number().int().nonnegative(), z.array(z.number().int().nonnegative()), z.string().max(8000)])).default({})
     });
     const body = schema.parse(req.body);
     const questions = examQuestionsAtPublish(exam.id, req.user!);
@@ -1364,31 +1710,57 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       return;
     }
     const answers = body.answers;
-    const correctCount = questions.filter((question) => {
-      const rawAnswer = answers[question.id];
-      const selectedIndexes = Array.isArray(rawAnswer) ? rawAnswer : rawAnswer == null ? [] : [rawAnswer];
-      return indexesEqual(selectedIndexes, correctIndexesFor(question));
-    }).length;
-    const score = Math.round((correctCount / questions.length) * 100);
     const now = new Date().toISOString();
-    const attempt: ExamAttempt = {
-      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}`,
-      examId: exam.id,
-      userId: req.user!.id,
-      score,
-      passed: score >= (exam.passScore || 80),
-      answers,
-      correctCount,
-      totalQuestions: questions.length,
-      status: "submitted",
-      startedAt: now,
-      updatedAt: now,
-      submittedAt: now
-    };
-    store.examAttempts.unshift(attempt);
+    // 交卷必须落在「开考时创建的那份答卷」上。以前这里无条件新建一条，于是一次考试留两条记录：
+    // 一条永远 in_progress，成绩页把它显示成「答题中」，考生再进还会「继续考试」一个空壳，
+    // 统计口径（次数、最高分）也跟着算重。
+    const inProgress = store.examAttempts.find((item) =>
+      item.examId === exam.id && item.userId === req.user!.id && !isSubmittedExamAttempt(item));
+    const { score, correctCount, pending } = scoreExamAnswers(questions, answers, inProgress?.reviews || {});
+    let attempt: ExamAttempt;
+    if (inProgress) {
+      Object.assign(inProgress, {
+        score,
+        passed: !pending && score >= (exam.passScore || 80),
+        answers,
+        correctCount,
+        totalQuestions: questions.length,
+        status: "submitted" as const,
+        reviewStatus: pending ? "pending" as const : "none" as const,
+        updatedAt: now,
+        submittedAt: now
+      });
+      attempt = inProgress;
+    } else {
+      attempt = {
+        id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}`,
+        examId: exam.id,
+        userId: req.user!.id,
+        score,
+        passed: !pending && score >= (exam.passScore || 80),
+        answers,
+        correctCount,
+        totalQuestions: questions.length,
+        status: "submitted",
+        reviewStatus: pending ? "pending" : "none",
+        reviews: {},
+        startedAt: now,
+        updatedAt: now,
+        submittedAt: now
+      };
+      store.examAttempts.unshift(attempt);
+    }
     if (assignment) refreshExamAssignment(assignment);
     refreshExamStats(exam);
+    const grading = attempt.reviewStatus === "pending"
+      ? await startAttemptGrading(exam, attempt, req.user!)
+      : null;
     await store.persist();
+    if (grading) {
+      notifyExamSubmitted(exam, attempt, grading);
+      if (!grading.deferred) notifyExamGraded(exam, attempt);
+      await store.persist();
+    }
     res.json({ attempt, exam: examWithRuntimeStats(exam, req.user!), questions: questions.map((item) => safeExamQuestion(item, Boolean(exam.allowReview) || !hasPublishedSnapshot)), report: examReport(req.user!) });
   }));
 }

@@ -1,0 +1,66 @@
+        <div class="view" id="leads">
+          <div class="page-head">
+            <div><h1>线索管理</h1></div>
+            <div class="lead-page-actions">
+              <div class="lead-workspace-tabs"><button class="active" id="leadActiveTab">处理中 <b id="leadActiveCount">0</b></button><button id="leadTrashTab">垃圾箱 <b id="leadTrashCount">0</b></button></div>
+              <button class="btn lead-sync-entry" id="leadSyncButton" type="button" title="按指定的 Skill 与 Agent 拉取线索">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-13.7-5.7L4 7"/><path d="M4 3v4h4"/><path d="M4 13a8 8 0 0 0 13.7 5.7L20 17"/><path d="M20 21v-4h-4"/></svg>
+                <span>同步线索</span>
+              </button>
+              <button class="btn icon-only" id="leadRefreshButton" type="button" title="刷新线索" aria-label="刷新线索"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4L3 10"/><path d="M3 4v6h6"/><path d="M4 13a8 8 0 0 0 14.9 4L21 14"/><path d="M21 20v-6h-6"/></svg></button>
+              <button class="btn" id="leadAssignmentsButton" type="button" data-permission="lead.assign" title="查看已指派的线索并改派">指派一览</button>
+              <button class="btn primary" id="leadNewButton" data-permission="lead.create">新增线索</button>
+            </div>
+          </div>
+          <form class="lead-create-form is-hidden" id="leadCreateForm">
+            <input name="company" placeholder="客户/公司名 *" required />
+            <input name="contact" placeholder="联系人" />
+            <input name="country" placeholder="国家/地区" />
+            <input name="email" placeholder="邮箱" />
+            <input name="phone" placeholder="电话" />
+            <input name="wechat" placeholder="微信" />
+            <input name="source" placeholder="来源" value="手动录入" />
+            <select name="intent"><option value="高">意向高</option><option value="中" selected>意向中</option><option value="低">意向低</option></select>
+            <input name="estimatedAmount" type="number" placeholder="预估金额" />
+            <details class="lead-create-advanced">
+              <summary>来源与跟进信息</summary>
+              <div class="lead-create-source-grid">
+                <select name="sourceType"><option value="outbound">主动开发</option><option value="inbound">主动询盘</option><option value="offline">线下活动</option><option value="referral">转介绍</option><option value="import">批量导入</option></select>
+                <input name="sourceChannel" placeholder="平台渠道，例如 Alibaba" value="manual" />
+                <input name="sourceCampaign" placeholder="活动/广告系列" />
+                <input name="externalId" placeholder="平台外部编号" />
+                <input name="sourceUrl" placeholder="来源链接" />
+                <input name="nextFollowAt" placeholder="下次跟进，例如 2026-07-12 10:00" />
+                <textarea class="full" name="inquiryContent" rows="6" placeholder="客户发来的询盘内容、邮件正文或平台留言（原文粘贴）"></textarea>
+                <textarea class="full" name="remark" placeholder="需求备注、产品、数量或采购背景"></textarea>
+              </div>
+            </details>
+            <div class="lead-create-actions"><button type="button" class="btn" id="leadCreateCancel">取消</button><button type="submit" class="btn primary" data-permission="lead.create">保存线索</button></div>
+          </form>
+          <div class="panel lead-list-panel">
+              <div class="toolbar lead-stage-toolbar" id="leadStageChips"></div>
+              <div class="lead-filter-row">
+                <input class="lead-search" id="leadSearchInput" placeholder="搜索公司、联系人、邮箱、电话、来源或外部编号" />
+                <select id="leadIntentFilter"><option value="all">全部意向</option><option value="高">高意向</option><option value="中">中意向</option><option value="低">低意向</option></select>
+                <select id="leadSourceFilter"><option value="all">全部来源</option></select>
+                <select id="leadFollowFilter"><option value="all">全部跟进</option><option value="done">已跟进</option><option value="pending">未跟进</option><option value="overdue">已逾期</option><option value="planned">已计划</option><option value="unset">待安排</option></select>
+                <select id="leadReplyFilter" title="按客户是否已回复筛选（聊天 + 邮件都算）"><option value="all">全部回复</option></select>
+                <select id="leadTouchFilter" title="按是否被「一键触达」发过筛选（与「已跟进」不同：这里只看一键触达的发送记录）"><option value="all">全部触达</option><option value="touched">已触达</option><option value="untouched">未触达</option></select>
+                <button class="btn" id="leadFilterReset">重置</button>
+                <button class="btn" id="leadAssignButton" type="button" data-permission="lead.assign" title="勾选线索后指派给团队员工">⇄ 指派</button>
+                <button class="btn primary" id="leadCreateOutreachBatchButton" type="button" data-permission="lead.read" title="勾选线索后生成发信批次">✉ 生成发信批次</button>
+              </div>
+              <div class="toolbar lead-bulk-toolbar" id="leadBulkToolbar"></div>
+              <div class="table-wrap lead-desktop-table">
+                <table>
+                  <thead><tr><th>公司 / 联系人</th><th>意向 / 阶段</th><th>下次跟进</th><th title="客户此刻当地几点。时区按电话号码国家码判定，没有号码时按国家名；上班时段为当地 08:00-20:00、周日不打扰。绿点 = 现在可以联系">当地时刻</th><th title="已跟进 = 有过电话 / 微信 / WhatsApp / 邮件等真实触达；新建线索、改阶段不算">跟进状态</th><th>来源</th><th>添加时间</th><th>背调</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="leadsTableBody"></tbody>
+                </table>
+              </div>
+              <div class="lead-mobile-list" id="leadMobileList"></div>
+              <div class="lead-pagination" id="leadPagination"></div>
+          </div>
+          <div class="lead-drawer-backdrop" id="leadDrawerBackdrop"></div>
+          <aside class="drawer" id="leadDrawer" aria-label="线索详情"></aside>
+        </div>
+

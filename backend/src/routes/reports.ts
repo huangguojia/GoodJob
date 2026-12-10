@@ -9,6 +9,7 @@ import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, requireAuth } from "../auth.js";
 import { type Customer, type Deal, type Todo } from "../types.js";
 import { getStore } from "../store.js";
+import { readJsonSetting, writeJsonSetting } from "../json-settings.js";
 import {
   archiveExpiredTodos,
   asyncRoute,
@@ -722,5 +723,135 @@ export function registerReportsRoutes(app: Express) {
     user.reportNote = body.note.trim();
     await store.persist();
     res.json({ note: user.reportNote });
+  }));
+
+  type SalesTargetsSetting = {
+    yearTarget: number;
+    quarterTarget: number;
+    monthTarget: number;
+    currency: string;
+    updatedAt: string;
+    updatedBy: string;
+  };
+
+  function defaultSalesTargets(): SalesTargetsSetting {
+    return {
+      yearTarget: 1200000,
+      quarterTarget: 300000,
+      monthTarget: 100000,
+      currency: "USD",
+      updatedAt: "",
+      updatedBy: ""
+    };
+  }
+
+  function buildSalesTargetsSnapshot(reqUser: NonNullable<Express.Request["user"]>, targets: SalesTargetsSetting) {
+    const store = getStore();
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const quarterStartMonth = Math.floor(month / 3) * 3;
+    const yearStart = new Date(year, 0, 1).getTime();
+    const quarterStart = new Date(year, quarterStartMonth, 1).getTime();
+    const monthStart = new Date(year, month, 1).getTime();
+
+    const visibleDeals = store.deals.filter((deal) => !deal.archivedAt && canSeeOwner(reqUser, deal.ownerId, deal.teamId));
+    const visibleCustomers = store.customers.filter((customer) => canSeeOwner(reqUser, customer.ownerId, customer.teamId));
+    const wonDeals = visibleDeals.filter((deal) => deal.stage === "成交");
+    const customerById = new Map(visibleCustomers.map((c) => [c.id, c]));
+    const userById = new Map(store.users.map((u) => [u.id, u]));
+
+    let yearActual = 0;
+    let quarterActual = 0;
+    let monthActual = 0;
+    const wonCountries = new Set<string>();
+    const totalCountries = new Set<string>();
+    const ownerStats = new Map<string, { ownerId: string; ownerName: string; wonCount: number; wonAmount: number; countries: Set<string> }>();
+
+    for (const customer of visibleCustomers) {
+      const country = (customer.country || "").trim();
+      if (country) totalCountries.add(country);
+    }
+
+    for (const deal of wonDeals) {
+      const ts = Date.parse(deal.closedAt || deal.expectedCloseAt || "") || now.getTime();
+      const amount = Number(deal.amount || 0);
+      if (ts >= yearStart) yearActual += amount;
+      if (ts >= quarterStart) quarterActual += amount;
+      if (ts >= monthStart) monthActual += amount;
+
+      const customer = customerById.get(deal.customerId);
+      const country = (customer?.country || "").trim();
+      if (country) wonCountries.add(country);
+
+      const ownerId = deal.ownerId || customer?.ownerId || reqUser.id;
+      const ownerName = userById.get(ownerId)?.name || "未分配";
+      const entry = ownerStats.get(ownerId) || { ownerId, ownerName, wonCount: 0, wonAmount: 0, countries: new Set<string>() };
+      entry.wonCount += 1;
+      entry.wonAmount += amount;
+      if (country) entry.countries.add(country);
+      ownerStats.set(ownerId, entry);
+    }
+
+    const pct = (actual: number, target: number) => (target > 0 ? Math.min(999, Math.round((actual / target) * 1000) / 10) : 0);
+    return {
+      targets,
+      actuals: {
+        year: roundMoneyValue(yearActual),
+        quarter: roundMoneyValue(quarterActual),
+        month: roundMoneyValue(monthActual),
+        currency: targets.currency || "USD"
+      },
+      progress: {
+        yearPct: pct(yearActual, targets.yearTarget),
+        quarterPct: pct(quarterActual, targets.quarterTarget),
+        monthPct: pct(monthActual, targets.monthTarget)
+      },
+      territory: {
+        totalCountries: totalCountries.size,
+        wonCountries: wonCountries.size,
+        owners: Array.from(ownerStats.values())
+          .map((item) => ({
+            ownerId: item.ownerId,
+            ownerName: item.ownerName,
+            wonCount: item.wonCount,
+            wonAmount: roundMoneyValue(item.wonAmount),
+            countries: Array.from(item.countries)
+          }))
+          .sort((a, b) => b.countries.length - a.countries.length || b.wonAmount - a.wonAmount)
+      }
+    };
+  }
+
+  app.get("/api/dashboard/sales-targets", requireAuth, asyncRoute(async (req, res) => {
+    const key = `dashboard.sales.targets:${req.user!.teamId}`;
+    const saved = await readJsonSetting<SalesTargetsSetting>(key, defaultSalesTargets());
+    res.json(buildSalesTargetsSnapshot(req.user!, saved));
+  }));
+
+  app.put("/api/dashboard/sales-targets", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const teamMembers = store.users.filter((u) => u.teamId === req.user!.teamId);
+    const canEdit = ["admin", "manager", "director"].includes(req.user!.role) || teamMembers.length <= 1;
+    if (!canEdit) {
+      res.status(403).json({ message: "只有主管或管理员可以调整团队业绩目标" });
+      return;
+    }
+    const body = z.object({
+      yearTarget: z.coerce.number().min(0).max(1_000_000_000),
+      quarterTarget: z.coerce.number().min(0).max(1_000_000_000),
+      monthTarget: z.coerce.number().min(0).max(1_000_000_000),
+      currency: z.string().trim().min(2).max(8).optional().default("USD")
+    }).parse(req.body);
+    const next: SalesTargetsSetting = {
+      yearTarget: roundMoneyValue(body.yearTarget),
+      quarterTarget: roundMoneyValue(body.quarterTarget),
+      monthTarget: roundMoneyValue(body.monthTarget),
+      currency: body.currency.toUpperCase(),
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user!.name
+    };
+    await writeJsonSetting(`dashboard.sales.targets:${req.user!.teamId}`, next);
+    res.json(buildSalesTargetsSnapshot(req.user!, next));
   }));
 }

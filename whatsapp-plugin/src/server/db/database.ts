@@ -34,6 +34,10 @@ function postgresParams(params: unknown[]): unknown[] {
   return params.map((value) => isDatabaseTimestamp(value) ? value.iso : value);
 }
 
+/**
+ * `DATETIME` 不带时区，全链路的口径是**存 UTC 字面量、读回来补 `Z`**（见 `createMysqlPool`
+ * 的 `typeCast`）。两边必须成对，改动这里就是在给所有时间戳平移若干小时。
+ */
 function mysqlParam(value: unknown): unknown {
   return isDatabaseTimestamp(value) ? value.iso.replace("T", " ").replace(/Z$/u, "") : value;
 }

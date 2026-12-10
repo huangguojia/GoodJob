@@ -49,6 +49,8 @@ export interface FollowupSyncDispatchOutcome {
   ambiguousWith: number;
   /** true = 基础跟进已写入、AI 总结在 CRM 后台补全中（两段式，2026-10-15 起）。 */
   pending?: boolean;
+  /** true = 这条是「已同步过、又被勾选后新增」的记录（CRM 回传）。 */
+  appended?: boolean;
   uncurated: boolean;
 }
 
@@ -68,12 +70,17 @@ export interface FollowupSyncDispatchResult {
 export type FollowupSyncDispatcher = (payload: {
   runId: string;
   runDate: string;
+  /** 区间起点。等于 `runDate` 时就是「当天」（默认语义）。 */
+  from: string;
+  to: string;
   timezone: string;
   conversations: Array<{
     conversationId: string;
     contactName: string;
     contactPhone: string;
     priorActivityId?: string;
+    /** true = 这一条是用户主动勾选的已同步会话，CRM 要**新增**一条跟进而不是改写。 */
+    append?: boolean;
     messages: Array<{ direction: "inbound" | "outbound"; occurredAt: string; body: string }>;
   }>;
 }) => Promise<FollowupSyncDispatchResult>;
@@ -92,7 +99,75 @@ export function isSummarizable(message: ChatMessage): boolean {
 
 /** 挑出「业务员所在时区里的那一天」的消息。 */
 export function selectDayMessages(messages: ChatMessage[], timezone: string, runDate: string): ChatMessage[] {
-  return messages.filter((message) => isSummarizable(message) && localDate(timezone, new Date(message.occurredAt)) === runDate);
+  return selectRangeMessages(messages, timezone, runDate, runDate);
+}
+
+/** 日期区间（含首尾，`YYYY-MM-DD`，业务员时区的自然日）。 */
+export interface FollowupSyncRange {
+  from: string;
+  to: string;
+  /**
+   * 这一轮按哪个时区划自然日（可选）。
+   *
+   * 为什么让扩展可以指定：扩展侧是**按浏览器时区**筛消息的（它看到的行内时刻就是本机墙上时间），
+   * 而这里默认按 `settings.timezone`（写死的 Asia/Shanghai）归类。两边不一致时，
+   * 边界那几个小时的消息会在扩展里算「今天」、到这里算「昨天」，被静默丢掉 ——
+   * 正好是「明明聊了却没进清单」的一种。让它传、由这里夹一次，两边口径才对得上。
+   */
+  timezone?: string;
+}
+
+/** 区间上限：再宽就不像「补今天」，而像抓全库了。扩展侧也有同样的上限，这里再兜一次。 */
+const MAX_RANGE_DAYS = 31;
+
+/**
+ * 只接受能被 `Intl` 真正解析的时区名，否则退回设置里的那个。
+ *
+ * 扩展是客户端，传一个 `"Mars/Base"` 不该让整轮同步 500；截断到 64 字符是防着有人拿它当信道。
+ */
+export function resolveTimezone(candidate: unknown, fallback: string): string {
+  const text = String(candidate ?? "").trim().slice(0, 64);
+  if (!text) return fallback;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: text }).format(new Date());
+    return text;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 把外部传来的两个日期夹成合法区间。
+ *
+ * 三条底线：只认 `YYYY-MM-DD`（非法就退回今天）、颠倒的自动换回来、跨度超 31 天截到 31 天。
+ * 夹在服务端做，是因为**扩展是客户端**——它传什么都不能成为「扫全库」的理由。
+ */
+export function normalizeRange(from: unknown, to: unknown, today: string): FollowupSyncRange {
+  const shape = /^\d{4}-\d{2}-\d{2}$/u;
+  // 形状对不等于日期存在：`2026-13-01` 能过正则，回读一次才知道它是不是真的一天。
+  const valid = (value: unknown) => {
+    const text = String(value ?? "").trim();
+    if (!shape.test(text)) return false;
+    const at = new Date(`${text}T00:00:00Z`);
+    return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === text;
+  };
+  if (!valid(from) || !valid(to)) return { from: today, to: today };
+  const left = String(from).trim();
+  const right = String(to).trim();
+  const [start, end] = left <= right ? [left, right] : [right, left];
+  const span = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+  if (!Number.isFinite(span) || span <= MAX_RANGE_DAYS) return { from: start, to: end };
+  const clipped = new Date(Date.parse(`${end}T00:00:00Z`) - MAX_RANGE_DAYS * 86_400_000);
+  return { from: clipped.toISOString().slice(0, 10), to: end };
+}
+
+/** 挑出「业务员所在时区里、落在区间内」的消息。 */
+export function selectRangeMessages(messages: ChatMessage[], timezone: string, from: string, to: string): ChatMessage[] {
+  return messages.filter((message) => {
+    if (!isSummarizable(message)) return false;
+    const day = localDate(timezone, new Date(message.occurredAt));
+    return day >= from && day <= to;
+  });
 }
 
 /** 一次会话推给 CRM 前的打包结果。 */
@@ -116,11 +191,26 @@ export interface FollowupSyncPreviewItem {
   match: "customer" | "lead" | "ambiguous" | "unknown";
   customerName: string;
   note: string;
+  /**
+   * 这一轮（`run_date = to`）**已经写过**这条会话的跟进/线索。
+   *
+   * 有了它，「今天聊了三个为什么只同步一个」这类问题才不用靠猜：
+   * 界面可以直接说「已同步 1 个、待同步 2 个」，而不是让人对着同一个清单反复点。
+   * 已同步的仍然可以勾 —— 勾了就是**新增一条跟进记录**（`append`），不是把原来那条盖掉。
+   */
+  synced: boolean;
+  /** 上一次同步的时间（`followup_sync_items.created_at`）；没同步过为空串。 */
+  syncedAt: string;
+  /** 上一次同步落到哪里（写进客户跟进 / 建了新线索 / 线索本来就在）。 */
+  syncedNote: string;
 }
 
 /** 预览结果：给扩展侧边栏画勾选列表用。 */
 export interface FollowupSyncPreview {
   runDate: string;
+  /** 这一轮读的是哪一段（`runDate === to`）。扩展用它把标题写成「11-23 ~ 11-25」。 */
+  from: string;
+  to: string;
   timezone: string;
   total: number;
   /** CRM 不可用时的原因（非空则每条的 match 都是 unknown）。 */
@@ -130,6 +220,28 @@ export interface FollowupSyncPreview {
 
 /** 预览里「最后一条消息」的截断长度：一行放得下，又不至于只剩省略号。 */
 const PREVIEW_TEXT_CHARS = 140;
+
+/**
+ * 「已经同步过」那一行怎么写给人看。
+ *
+ * 只描述**已经发生的事**：时间 + 落到哪。不写「无需重复同步」这种指导语 ——
+ * 已同步的仍然可以勾（改写同一条跟进），那是用户的选择，界面不该替他决定。
+ */
+function describeSyncedItem(item: FollowupSyncItem): string {
+  const at = new Date(item.createdAt);
+  const stamp = Number.isNaN(at.getTime())
+    ? ""
+    : ` ${at.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  // 追加过就照实说「追加」：它和「今天第一条」是两种历史，混着写会让人以为只有一条记录。
+  if (item.status === "appended") {
+    return item.kind === "lead"
+      ? `已同步${stamp}：线索本来就在，追加了一条跟进`
+      : `已同步${stamp}：追加了一条客户跟进`;
+  }
+  if (item.kind === "lead") return item.status === "existing" ? `已同步${stamp}：线索本来就在` : `已同步${stamp}：建了新线索`;
+  if (item.kind === "customer") return `已同步${stamp}：写进客户跟进`;
+  return `已同步${stamp}`;
+}
 
 export class FollowupSyncService {
   constructor(
@@ -247,19 +359,43 @@ export class FollowupSyncService {
    * 真正调 CRM 的只有一次（批量问「这些号码各自会变成客户还是线索」），
    * CRM 不可达时不阻断预览 —— 列表照样能勾，`match` 记 unknown 让界面说清楚。
    */
-  async preview(ownerUserId: string): Promise<FollowupSyncPreview> {
+  async preview(ownerUserId: string, range?: { from?: string; to?: string; timezone?: string }): Promise<FollowupSyncPreview> {
     const settings = await this.repository.getAutomationSettings(ownerUserId);
-    const runDate = localDate(settings.timezone, this.clock());
+    // 扩展按浏览器时区划的日期，这里就得按同一个时区归类，否则边界小时会被双方各算一天。
+    const timezone = resolveTimezone(range?.timezone, settings.timezone);
+    const today = localDate(timezone, this.clock());
+    const { from, to } = normalizeRange(range?.from, range?.to, today);
+    const runDate = to;
     const conversations = (await this.repository.listAutomationConversations(ownerUserId)).slice(0, MAX_CONVERSATIONS_PER_RUN);
+    /*
+     * 先读「这一轮已经写过谁」。
+     *
+     * 读失败**不拦预览**（列表本身还有用），但绝不能默默当成「都没同步过」——
+     * 那会让人把已经写过的又勾一遍，还解释不清「为什么只有 1 个」。
+     * 所以失败时留一句 `syncedNote`（见下），界面照实说「查不到同步记录」。
+     */
+    let priorByKey = new Map<string, FollowupSyncItem>();
+    let syncedLookupError = "";
+    try {
+      const prior = await this.repository.listFollowupSyncItemsByRunDate(ownerUserId, runDate);
+      priorByKey = new Map(prior.map((item) => [item.conversationKey, item]));
+    } catch (error) {
+      syncedLookupError = error instanceof Error ? error.message : "读取同步记录失败";
+    }
     const items: FollowupSyncPreviewItem[] = [];
     for (const conversation of conversations) {
-      const messages = selectDayMessages(await this.repository.listMessages(conversation.id, ownerUserId), settings.timezone, runDate);
+      const messages = selectRangeMessages(await this.repository.listMessages(conversation.id, ownerUserId), timezone, from, to);
       if (!messages.length) continue;
       const ordered = [...messages].sort((left, right) => new Date(left.occurredAt).getTime() - new Date(right.occurredAt).getTime());
       const inbound = ordered.filter((message) => message.direction === "inbound");
       const lastInbound = String(inbound.at(-1)?.body ?? "").trim();
+      const conversationKey = this.conversationKey(conversation);
+      const prior = priorByKey.get(conversationKey);
+      // skipped / failed 都不算「已同步」：那一轮压根没写进去，界面不该说写好了。
+      // appended 算 —— 那条确实写成功了，只是它是当天第二条。
+      const done = Boolean(prior && (prior.status === "written" || prior.status === "existing" || prior.status === "appended"));
       items.push({
-        conversationId: this.conversationKey(conversation),
+        conversationId: conversationKey,
         contactName: conversation.contactName || conversation.contactPhone,
         contactPhone: conversation.contactPhone,
         messageCount: ordered.length,
@@ -269,12 +405,18 @@ export class FollowupSyncService {
         lastInbound: lastInbound.length > PREVIEW_TEXT_CHARS ? `${lastInbound.slice(0, PREVIEW_TEXT_CHARS)}…` : lastInbound,
         match: "unknown",
         customerName: "",
-        note: ""
+        note: "",
+        synced: done,
+        syncedAt: done ? prior!.createdAt : "",
+        syncedNote: done ? describeSyncedItem(prior!) : ""
       });
     }
-    if (!items.length) return { runDate, timezone: settings.timezone, total: 0, crmNote: "", items };
-    const matched = await this.matchInCrm(ownerUserId, runDate, items);
-    return { runDate, timezone: settings.timezone, total: items.length, crmNote: matched.crmNote, items: matched.items };
+    if (!items.length) {
+      return { runDate, from, to, timezone, total: 0, crmNote: syncedLookupError ? `同步记录读不到（${syncedLookupError}），下面不计「已同步」` : "", items };
+    }
+    const matched = await this.matchInCrm(ownerUserId, runDate, items, { from, to });
+    const crmNote = [syncedLookupError ? `同步记录读不到（${syncedLookupError}），下面不计「已同步」` : "", matched.crmNote].filter(Boolean).join("；");
+    return { runDate, from, to, timezone, total: items.length, crmNote, items: matched.items };
   }
 
   /**
@@ -286,7 +428,8 @@ export class FollowupSyncService {
   private async matchInCrm(
     ownerUserId: string,
     runDate: string,
-    items: FollowupSyncPreviewItem[]
+    items: FollowupSyncPreviewItem[],
+    range?: FollowupSyncRange
   ): Promise<{ items: FollowupSyncPreviewItem[]; crmNote: string }> {
     if (!this.crmJwtSecret) {
       return { items: items.map((item) => ({ ...item, note: "CRM 未配置签名密钥，无法预判" })), crmNote: "CRM 服务签名密钥未配置，无法预判客户/线索" };
@@ -297,6 +440,8 @@ export class FollowupSyncService {
         headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` },
         body: JSON.stringify({
           runDate,
+          from: range?.from ?? runDate,
+          to: range?.to ?? runDate,
           conversations: items.map((item) => ({
             conversationId: item.conversationId,
             contactName: item.contactName,
@@ -338,11 +483,20 @@ export class FollowupSyncService {
    * `options.conversationIds` 非空时只同步这些会话（侧边栏勾选列表用）；不传 = 今天全部，
    * 定时任务走这条。先按勾选过滤再截断上限，所以勾选的会话不会被 30 个的名额挤掉。
    */
-  async run(ownerUserId: string, options: { trigger: "scheduled" | "manual"; conversationIds?: string[] }): Promise<FollowupSyncRunResult> {
+  async run(
+    ownerUserId: string,
+    options: { trigger: "scheduled" | "manual"; conversationIds?: string[]; range?: { from?: string; to?: string; timezone?: string } }
+  ): Promise<FollowupSyncRunResult> {
     const settings = await this.repository.getAutomationSettings(ownerUserId);
     const now = this.clock();
-    const runDate = localDate(settings.timezone, now);
-    const run = await this.repository.claimFollowupSyncRun({ ownerUserId, runDate, trigger: options.trigger, timezone: settings.timezone });
+    // 与 preview 同一口径：扩展按浏览器时区挑的消息，这里也按那个时区归类。
+    // 时区还要跟着 run 存下去 —— 事后按 activityId 取原文时靠它把「那一天」再切一次。
+    const timezone = resolveTimezone(options.range?.timezone, settings.timezone);
+    const today = localDate(timezone, now);
+    const { from, to } = normalizeRange(options.range?.from, options.range?.to, today);
+    // run_date 记区间末日：同一天再同步就是改写那一轮（唯一键不变，不需要加列）。
+    const runDate = to;
+    const run = await this.repository.claimFollowupSyncRun({ ownerUserId, runDate, trigger: options.trigger, timezone });
     const failures: string[] = [];
     try {
       const libraryConversations = await this.repository.listAutomationConversations(ownerUserId);
@@ -356,12 +510,20 @@ export class FollowupSyncService {
       // 一个消息都没有的日子不该产生任何 CRM 请求，也不该建线索。
       const prepared: PreparedConversation[] = [];
       for (const conversation of conversations) {
-        const messages = selectDayMessages(await this.repository.listMessages(conversation.id, ownerUserId), settings.timezone, runDate);
+        const messages = selectRangeMessages(await this.repository.listMessages(conversation.id, ownerUserId), timezone, from, to);
         if (messages.length) prepared.push({ conversation, messages });
       }
 
-      /** 已存在的今日明细：重跑时把 priorActivityId 带给 CRM，改写而不是再写一条。 */
+      /**
+       * 已存在的今日明细：定时重跑时把 priorActivityId 带给 CRM，改写而不是再写一条。
+       *
+       * 但**用户勾选**是另一回事：清单里一个已同步的会话被勾上，意思是
+       * 「这一条我还要再记一次」。这时给 `append: true`，CRM 新建一条跟进 / 线索跟进记录，
+       * 原来那条一个字都不动。两者共用同一轮记录，靠 status=appended 区分。
+       */
       const priorItems = new Map((await this.repository.listFollowupSyncItems(run.id, ownerUserId)).map((item) => [item.conversationKey, item]));
+      const isDone = (item: FollowupSyncItem | undefined) =>
+        Boolean(item && (item.status === "written" || item.status === "existing" || item.status === "appended"));
       const outcomes: FollowupSyncDispatchOutcome[] = [];
       let engine: FollowupSyncEngine = "none";
       let model = "";
@@ -376,20 +538,42 @@ export class FollowupSyncService {
             const result = await this.dispatch(ownerUserId, {
               runId: run.id,
               runDate,
-              timezone: settings.timezone,
-              conversations: batch.map(({ conversation, messages }) => ({
-                conversationId: this.conversationKey(conversation),
-                contactName: conversation.contactName,
-                contactPhone: conversation.contactPhone,
-                priorActivityId: priorItems.get(this.conversationKey(conversation))?.activityId ?? undefined,
-                messages: messages.map((message) => ({
-                  direction: message.direction === "outbound" ? "outbound" as const : "inbound" as const,
-                  occurredAt: message.occurredAt,
-                  body: String(message.body ?? "")
-                }))
-              }))
+              from,
+              to,
+              timezone,
+              conversations: batch.map(({ conversation, messages }) => {
+                const key = this.conversationKey(conversation);
+                const prior = priorItems.get(key);
+                const done = isDone(prior);
+                // 只有「明确勾选」+「今天已经同步过」才追加。定时任务不传 conversationIds，
+                // 它踩的是改写那条路 —— 每晚重跑一次就多一条跟进，没人想要。
+                const append = done && only.has(key);
+                return {
+                  conversationId: key,
+                  contactName: conversation.contactName,
+                  contactPhone: conversation.contactPhone,
+                  // 追加不需要旧 id：给了反而要 CRM 再判断一次以谁为准。
+                  priorActivityId: done && !append ? prior?.activityId ?? undefined : undefined,
+                  append,
+                  messages: messages.map((message) => ({
+                    direction: message.direction === "outbound" ? "outbound" as const : "inbound" as const,
+                    // 出站一律是带 Z 的真实时刻（仓库层读 DATETIME 时已经补好 Z）：
+                    // CRM 拿它写线索/跟进的「发生时间」，裸字面量到了对面会被按另一套时区再解释一次。
+                    occurredAt: message.occurredAt,
+                    body: String(message.body ?? "")
+                  }))
+                };
+              })
             });
-            for (const outcome of result.outcomes) {
+            for (const incoming of result.outcomes) {
+              /*
+               * CRM 只回 written/existing/failed/skipped ——「追加」是它回的 `appended` 布尔。
+               * 在这一层换成 `status: "appended"`：纪录表里一眼能分出「今天第一条」和「今天第二条」，
+               * 也才能让下一轮预览继续把这条算成「已同步」而不是「跳过」。
+               */
+              const outcome = incoming.appended
+                ? { ...incoming, status: (incoming.status === "failed" ? "failed" : "appended") as FollowupSyncDispatchOutcome["status"] }
+                : incoming;
               outcomes.push(outcome);
               // 每个会话都要落一条明细，**包括被跳过和占位的** —— 这是「同步记录」的核心价值。
               await this.repository.saveFollowupSyncItem({
@@ -520,6 +704,7 @@ export class FollowupSyncService {
       leadsCreated: 0,
       leadsExisting: 0,
       skipped: 0,
+      appended: 0,
       ambiguous: 0,
       engine: "none",
       notificationSent: false,
@@ -535,22 +720,27 @@ export class FollowupSyncService {
       conversationsScanned: outcomes.length,
       messageCount: outcomes.reduce((total, outcome) => total + outcome.messageCount, 0),
       customersMatched: outcomes.filter((outcome) => outcome.kind === "customer").length,
-      activitiesWritten: outcomes.filter((outcome) => outcome.kind === "customer" && outcome.status === "written").length,
+      // 追加也算「更新了客户跟进」—— 它确实在跟进历史里多了一条，只是不是今天第一条。
+      activitiesWritten: outcomes.filter((outcome) => outcome.kind === "customer" && (outcome.status === "written" || outcome.status === "appended")).length,
       leadsCreated: outcomes.filter((outcome) => outcome.kind === "lead" && outcome.status === "written").length,
       leadsExisting: outcomes.filter((outcome) => outcome.kind === "lead" && outcome.status === "existing").length,
+      // 跳过**不含** appended：那条写成功了，说成跳过会让用户以为勾了没用。
       skipped: outcomes.filter((outcome) => outcome.status === "skipped" || outcome.status === "existing").length,
+      appended: outcomes.filter((outcome) => outcome.status === "appended").length,
       ambiguous: outcomes.filter((outcome) => outcome.ambiguousWith > 1).length
     };
   }
 
-  private describe(result: { conversationsScanned: number; customersMatched: number; activitiesWritten: number; leadsCreated: number; leadsExisting: number; skipped: number; ambiguous: number }, status: string, failureCount: number, pendingCount: number, curationReason: string): string {
+  private describe(result: { conversationsScanned: number; customersMatched: number; activitiesWritten: number; leadsCreated: number; leadsExisting: number; skipped: number; appended?: number; ambiguous: number }, status: string, failureCount: number, pendingCount: number, curationReason: string): string {
     const head = `扫描 ${result.conversationsScanned} 个会话；更新客户跟进 ${result.activitiesWritten} 条（匹配 ${result.customersMatched} 个客户）；新建线索 ${result.leadsCreated} 条（已有 ${result.leadsExisting} 条）；跳过 ${result.skipped} 个`;
+    // 「追加」单独说：它既不是新建线索也不是跳过，混进任何一边都会让数字对不上。
+    const appendedNote = result.appended ? `；${result.appended} 个已同步过的会话按勾选新增了跟进记录` : "";
     const tail = result.ambiguous ? `；${result.ambiguous} 个号码在 CRM 里对应多个客户，未写入` : "";
     // 两段式：跟进即时写入（基础信息），AI 总结由 CRM 后台补全。「补全中」必须说出来，
     // 否则用户会以为基础统计就是最终内容。
     const pendingNote = pendingCount ? `；${pendingCount} 个已入库、AI 进展总结后台补全中（${curationReason || "完成后自动更新跟进"}）` : "";
     const fail = failureCount ? `；${failureCount} 项失败` : "";
-    return `${head}${tail}${pendingNote}${fail}（${status}）`;
+    return `${head}${appendedNote}${tail}${pendingNote}${fail}（${status}）`;
   }
 
   /** 默认的推送实现：自签 owner 身份 JWT，与插件其它 CRM 调用同一套口径。 */

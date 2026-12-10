@@ -11,6 +11,7 @@ import { canSeeOwner, canSeePersonalData, hasIamPermission, isPlatformIdentity, 
 import { type Peer, type PeerRelation, type PlanTask, type PlanTemplate, type Reminder, type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
+import { analyzeCustomerPainPoints, buildCompetitorNineDimAnalysis, evaluateCompetitorAlerts } from "../competitor-intel.js";
 import {
   archiveExpiredTodos,
   asyncRoute,
@@ -1218,37 +1219,177 @@ export function registerWorkspaceRoutes(app: Express) {
     res.json({ ok: true, id: req.params.id });
   }));
 
+  const competitorInputSchema = z.object({
+    company: z.string().trim().min(1),
+    country: z.string().trim().default(""),
+    segment: z.string().trim().default(""),
+    threatLevel: z.enum(["high", "medium", "low"]).default("medium"),
+    website: z.string().trim().default(""),
+    strengths: z.string().trim().default(""),
+    weaknesses: z.string().trim().default(""),
+    competingProducts: z.string().trim().default(""),
+    ourStrategy: z.string().trim().default(""),
+    marketPositioning: z.enum(["高端", "中端", "低端"]).optional().default("中端"),
+    priceRange: z.string().trim().max(120).optional().default(""),
+    referencePrice: z.coerce.number().min(0).max(1_000_000_000).optional().default(0),
+    previousPrice: z.coerce.number().min(0).max(1_000_000_000).optional().default(0),
+    latestModel: z.string().trim().max(160).optional().default(""),
+    brandStrength: z.string().trim().max(2000).optional().default(""),
+    productStrength: z.string().trim().max(2000).optional().default(""),
+    customerPainPoints: z.string().trim().max(2000).optional().default(""),
+    ourOpportunity: z.string().trim().max(2000).optional().default("")
+  });
+
   app.get("/api/competitors", requireAuth, (req, res) => {
     const { competitors } = getStore();
     const scoped = competitors.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId));
     res.json({ competitors: scoped });
   });
 
-  app.post("/api/competitors", requireAuth, asyncRoute(async (req, res) => {
-    const schema = z.object({
-      company: z.string().min(1),
-      country: z.string().default(""),
-      segment: z.string().default(""),
-      threatLevel: z.enum(["high", "medium", "low"]).default("medium"),
-      website: z.string().default(""),
-      strengths: z.string().default(""),
-      weaknesses: z.string().default(""),
-      competingProducts: z.string().default(""),
-      ourStrategy: z.string().default("")
-    });
-    const body = schema.parse(req.body);
+  app.get("/api/competitors/alerts", requireAuth, (req, res) => {
     const store = getStore();
+    const scopedCompetitors = store.competitors.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId));
+    const scopedDeals = store.deals.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId));
+    const scopedCustomerIds = new Set(
+      store.customers.filter((c) => canSeeOwner(req.user!, c.ownerId, c.teamId)).map((c) => c.id)
+    );
+    const scopedActivities = store.customerActivities.filter((a) => scopedCustomerIds.has(a.customerId));
+    res.json(evaluateCompetitorAlerts({
+      competitors: scopedCompetitors,
+      deals: scopedDeals,
+      customerActivities: scopedActivities
+    }));
+  });
+
+  app.post("/api/competitors", requireAuth, asyncRoute(async (req, res) => {
+    const body = competitorInputSchema.parse(req.body);
+    const store = getStore();
+    const now = new Date().toISOString();
     const competitor = {
       id: `cp_${Date.now()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
+      priceUpdatedAt: body.referencePrice > 0 ? now : "",
+      latestModelAt: body.latestModel ? now : "",
       ...body
     };
     store.competitors.unshift(competitor);
     await store.persist();
     res.json({ competitor });
   }));
+
+  app.patch("/api/competitors/:id", requireAuth, asyncRoute(async (req, res) => {
+    const body = competitorInputSchema.partial().parse(req.body);
+    const store = getStore();
+    const competitor = store.competitors.find((item) => item.id === req.params.id);
+    if (!competitor || !canSeeOwner(req.user!, competitor.ownerId, competitor.teamId)) {
+      res.status(404).json({ message: "竞争公司不存在" });
+      return;
+    }
+    const now = new Date().toISOString();
+    if (body.referencePrice !== undefined && body.referencePrice !== competitor.referencePrice) {
+      if (Number(competitor.referencePrice || 0) > 0 && body.previousPrice === undefined) {
+        competitor.previousPrice = competitor.referencePrice;
+      }
+      competitor.referencePrice = body.referencePrice;
+      competitor.priceUpdatedAt = now;
+    }
+    if (body.previousPrice !== undefined) competitor.previousPrice = body.previousPrice;
+    if (body.latestModel !== undefined && body.latestModel !== competitor.latestModel) {
+      competitor.latestModel = body.latestModel;
+      competitor.latestModelAt = body.latestModel ? now : "";
+    }
+    if (body.company !== undefined) competitor.company = body.company;
+    if (body.country !== undefined) competitor.country = body.country;
+    if (body.segment !== undefined) competitor.segment = body.segment;
+    if (body.threatLevel !== undefined) competitor.threatLevel = body.threatLevel;
+    if (body.website !== undefined) competitor.website = body.website;
+    if (body.strengths !== undefined) competitor.strengths = body.strengths;
+    if (body.weaknesses !== undefined) competitor.weaknesses = body.weaknesses;
+    if (body.competingProducts !== undefined) competitor.competingProducts = body.competingProducts;
+    if (body.ourStrategy !== undefined) competitor.ourStrategy = body.ourStrategy;
+    if (body.marketPositioning !== undefined) competitor.marketPositioning = body.marketPositioning;
+    if (body.priceRange !== undefined) competitor.priceRange = body.priceRange;
+    if (body.brandStrength !== undefined) competitor.brandStrength = body.brandStrength;
+    if (body.productStrength !== undefined) competitor.productStrength = body.productStrength;
+    if (body.customerPainPoints !== undefined) competitor.customerPainPoints = body.customerPainPoints;
+    if (body.ourOpportunity !== undefined) competitor.ourOpportunity = body.ourOpportunity;
+    competitor.updatedAt = now;
+    await store.persist();
+    res.json({ competitor });
+  }));
+
+  app.post("/api/competitors/pain-points/analyze", requireAuth, (req, res) => {
+    const body = z.object({
+      customerId: z.string().trim().max(64).optional().default(""),
+      dealId: z.string().trim().max(64).optional().default(""),
+      competitorId: z.string().trim().max(64).optional().default(""),
+      extraContext: z.string().trim().max(4000).optional().default("")
+    }).parse(req.body || {});
+    const store = getStore();
+    const customer = body.customerId
+      ? store.customers.find((c) => c.id === body.customerId && canSeeOwner(req.user!, c.ownerId, c.teamId))
+      : undefined;
+    const deal = body.dealId
+      ? store.deals.find((d) => d.id === body.dealId && canSeeOwner(req.user!, d.ownerId, d.teamId))
+      : undefined;
+    const resolvedCustomer = customer || (deal?.customerId
+      ? store.customers.find((c) => c.id === deal.customerId && canSeeOwner(req.user!, c.ownerId, c.teamId))
+      : undefined);
+    const competitor = body.competitorId
+      ? store.competitors.find((c) => c.id === body.competitorId && canSeeOwner(req.user!, c.ownerId, c.teamId))
+      : undefined;
+
+    const activities = resolvedCustomer
+      ? store.customerActivities.filter((a) => a.customerId === resolvedCustomer.id)
+      : [];
+    const whatsappMessages = resolvedCustomer
+      ? store.whatsappMessages.filter((m) => m.customerId === resolvedCustomer.id)
+      : [];
+    const tradeDocuments = resolvedCustomer || deal
+      ? store.tradeDocuments.filter(
+          (doc) =>
+            canSeeOwner(req.user!, doc.ownerId, doc.teamId) &&
+            ((resolvedCustomer && doc.customerId === resolvedCustomer.id) || (deal && doc.dealId === deal.id))
+        )
+      : [];
+    const problems = resolvedCustomer
+      ? store.problems.filter(
+          (p) =>
+            canSeeOwner(req.user!, p.ownerId, p.teamId) &&
+            (p.relatedCustomer || "").toLowerCase().includes(resolvedCustomer.company.toLowerCase())
+        )
+      : [];
+    const deals = resolvedCustomer
+      ? store.deals.filter((d) => d.customerId === resolvedCustomer.id && canSeeOwner(req.user!, d.ownerId, d.teamId))
+      : deal
+        ? [deal]
+        : [];
+
+    const analysis = analyzeCustomerPainPoints({
+      customer: resolvedCustomer,
+      deal,
+      competitor,
+      activities,
+      whatsappMessages,
+      tradeDocuments,
+      problems,
+      deals,
+      extraContext: body.extraContext
+    });
+    res.json({ analysis });
+  });
+
+  app.post("/api/competitors/:id/analyze", requireAuth, (req, res) => {
+    const store = getStore();
+    const competitor = store.competitors.find((item) => item.id === req.params.id);
+    if (!competitor || !canSeeOwner(req.user!, competitor.ownerId, competitor.teamId)) {
+      res.status(404).json({ message: "竞争公司不存在" });
+      return;
+    }
+    res.json({ analysis: buildCompetitorNineDimAnalysis(competitor) });
+  });
 
   app.patch("/api/competitors/:id/threat", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({ threatLevel: z.enum(["high", "medium", "low"]) });

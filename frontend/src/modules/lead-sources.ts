@@ -4,13 +4,14 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import * as XLSX from "xlsx";
+import { loadXlsx } from "./xlsx-loader";
 import { type BlockedLeadSource, isLeadSourceAutoSelected, isLeadSourceExecutable } from "../lead-source-selection";
 import {
   activateNavView, closeModal, confirmAction, createCliAcquireJob, leadFinderJobs, openModal, renderProspectList,
   state
 } from "../prototype-api";
 import { type LeadFinderJob, type LeadProviderStatus, type ProspectRunProcessPhase, type Todo, type WebsiteOpportunity } from "./models";
+import { cliEnginePayloadField } from "./cli-engine-picker";
 import { renderTodos, updateTodoChips } from "./dashboard";
 import {
   currentLeadFinderResultJob, currentLeadFinderResults, formatProspectJoinedAt, leadFinderDuplicateState,
@@ -748,7 +749,7 @@ export async function runCliAcquireJob(job: LeadFinderJob, payload: CliAcquirePa
   try {
     const result = await api<{ pending?: boolean; engineJob?: { id: string }; acquisition?: CliAcquireStats | null }>(
       "/api/ai-engine/acquire",
-      { method: "POST", body: JSON.stringify(payload) }
+      { method: "POST", body: JSON.stringify({ ...payload, ...cliEnginePayloadField() }) }
     );
     if (result.engineJob?.id && !result.acquisition) {
       upsertCliAcquireStore({ jobId: job.id, engineJobId: result.engineJob.id, payload, createdAt: job.createdAt });
@@ -1115,13 +1116,15 @@ export async function createLeadFinderTodos(button?: HTMLButtonElement) {
   }
 }
 
-export function exportLeadFinderRows() {
+export async function exportLeadFinderRows() {
   const rows = collectLeadFinderRows();
   const source = rows.length ? rows : currentLeadFinderResults();
   if (!source.length) {
     toast("暂无搜客结果可导出", "error");
     return;
   }
+  // xlsx 按需加载，放在「确认有数据要导」之后再取，空点一次不会白拉 425KB
+  const XLSX = await loadXlsx();
   const worksheet = XLSX.utils.json_to_sheet(source.map((item) => ({
     "公司名": item.company,
     "业务": item.business,

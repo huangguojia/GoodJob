@@ -4,7 +4,7 @@
  * 由 server.ts 拆分而来：代码逐字迁移，注册顺序与拆分前一致。
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
-import { aiEngineFallbackAdapters, engineCliProfile, readTeamAiEngineSettings, type AiEngineAdapter } from "../ai-engine-settings.js";
+import { engineCliProfile, readTeamAiEngineSettings, resolveRequestedAdapter, type AiEngineAdapter } from "../ai-engine-settings.js";
 import { applyCliProfileToPrompt } from "../ai-engine-service.js";
 import type { Express } from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -288,7 +288,9 @@ const leadSearchSchema = z.object({
   sources: z.array(z.string().trim().min(1).max(64).regex(/^[a-z0-9_]+$/i)).max(64).default([]),
   useAi: z.boolean().default(false),
   // 自动流可选每次找 10 / 20 / 30 / 50 家（旧上限 30，Lfind 内部再截到 20，实际常常只回 9 家）
-  limit: z.number().min(1).max(50).default(12)
+  limit: z.number().min(1).max(50).default(12),
+  /** 本次任务临时指定的 CLI（搜客界面「执行引擎」下拉）；省略 = 跟随团队首选 */
+  adapter: z.string().trim().max(40).optional().default("")
 });
 
 const lfindSourceSchema = z.object({
@@ -1462,12 +1464,13 @@ export function registerLeadFinderRoutes(app: Express) {
       });
       return;
     }
-    // 按选中 Runner 实际具备的适配器声明引擎：团队首选的 CLI 优先，没有就用另一个；
+    // 按选中 Runner 实际具备的适配器声明引擎：本次指定 > 团队首选，两者都装不了就按替补顺序；
     // createTask 不传 adapter 时默认 codex，会在只装 WorkBuddy 的机器上误报「未检测到 CLI」。
-    const preferredAdapter = engineSettings.cliAdapter;
-    const adapter: AiEngineAdapter = plan.runner.capabilities.includes(preferredAdapter)
-      ? preferredAdapter
-      : aiEngineFallbackAdapters(preferredAdapter).find((item) => plan.runner!.capabilities.includes(item)) || preferredAdapter;
+    const adapter = resolveRequestedAdapter(
+      body.adapter,
+      engineSettings.cliAdapter,
+      plan.runner.capabilities
+    );
     const task = await plan.service.createTask(req.user!, {
       runnerId: plan.runner.id,
       prompt: applyCliProfileToPrompt(lfindPrompt(body), engineCliProfile(engineSettings, adapter)),
@@ -1507,7 +1510,9 @@ export function registerLeadFinderRoutes(app: Express) {
   app.post("/api/lead-finder/excel-imports", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({
       filename: z.string().trim().min(1).max(160),
-      contentBase64: z.string().min(1)
+      contentBase64: z.string().min(1),
+      /** 本次识别临时指定的 CLI；省略 = 跟随团队首选 */
+      adapter: z.string().trim().max(40).optional().default("")
     }).parse(req.body);
     const ext = path.extname(body.filename).toLowerCase();
     if (![".xlsx", ".xls", ".csv"].includes(ext)) {
@@ -1533,10 +1538,11 @@ export function registerLeadFinderRoutes(app: Express) {
       });
       return;
     }
-    const preferredAdapter = engineSettings.cliAdapter;
-    const adapter: AiEngineAdapter = plan.runner.capabilities.includes(preferredAdapter)
-      ? preferredAdapter
-      : aiEngineFallbackAdapters(preferredAdapter).find((item) => plan.runner!.capabilities.includes(item)) || preferredAdapter;
+    const adapter = resolveRequestedAdapter(
+      body.adapter,
+      engineSettings.cliAdapter,
+      plan.runner.capabilities
+    );
     await mkdir(excelImportDir, { recursive: true });
     const storedPath = path.join(excelImportDir, `${Date.now()}-${randomUUID().slice(0, 8)}${ext}`);
     await writeFile(storedPath, buffer);

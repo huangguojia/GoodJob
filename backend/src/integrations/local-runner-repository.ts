@@ -45,7 +45,7 @@ export interface LocalRunnerRepository {
   consumePairing(input: ConsumePairingInput): Promise<LocalRunnerPairing | null>;
   getRunner(id: string): Promise<LocalRunner | null>;
   listRunners(visibility: LocalRunnerVisibility): Promise<LocalRunner[]>;
-  touchRunner(id: string, input: Partial<Pick<LocalRunner, "hostname" | "platform" | "runnerVersion" | "codexVersion" | "workbuddyVersion" | "museVersion" | "capabilities" | "workspaces" | "lastError">>): Promise<boolean>;
+  touchRunner(id: string, input: Partial<Pick<LocalRunner, "hostname" | "platform" | "runnerVersion" | "codexVersion" | "workbuddyVersion" | "museVersion" | "antigravityVersion" | "capabilities" | "workspaces" | "lastError">>): Promise<boolean>;
   revokeRunner(id: string): Promise<boolean>;
   createTask(task: LocalRunnerTask): Promise<void>;
   getTask(id: string): Promise<LocalRunnerTask | null>;
@@ -70,7 +70,7 @@ interface PairingRow extends RowDataPacket {
 interface RunnerRow extends RowDataPacket {
   id: string; team_id: string; owner_id: string; display_name: string; runner_status: LocalRunnerStatus;
   token_hash: string; token_fingerprint: string; hostname: string; platform_name: string;
-  runner_version: string; codex_version: string; workbuddy_version: string; muse_version: string; capabilities_json: unknown; workspaces_json: unknown;
+  runner_version: string; codex_version: string; workbuddy_version: string; muse_version: string; antigravity_version: string; capabilities_json: unknown; workspaces_json: unknown;
   last_seen_at: Date | null; last_error: string; created_at: Date; updated_at: Date; revoked_at: Date | null;
 }
 
@@ -90,8 +90,11 @@ interface EventRow extends RowDataPacket {
 
 const iso = (value: Date | string | null) => value ? new Date(value).toISOString() : "";
 /** 库里 adapter 是 VARCHAR(32)：历史行只有 codex / workbuddy，新增 muse 后旧值一律按 codex 兜底 */
-const parseAdapter = (value: string): "codex" | "workbuddy" | "muse" =>
-  value === "workbuddy" ? "workbuddy" : value === "muse" ? "muse" : "codex";
+const parseAdapter = (value: string): "codex" | "workbuddy" | "muse" | "antigravity" =>
+  value === "workbuddy" ? "workbuddy"
+    : value === "muse" ? "muse"
+      : value === "antigravity" ? "antigravity"
+        : "codex";
 const mysqlDate = (value: string) => new Date(value);
 const jsonArray = (value: unknown) => {
   try {
@@ -121,6 +124,7 @@ function mapRunner(row: RunnerRow): LocalRunner {
     hostname: row.hostname, platform: row.platform_name, runnerVersion: row.runner_version,
     codexVersion: row.codex_version, workbuddyVersion: row.workbuddy_version || "",
     museVersion: row.muse_version || "",
+    antigravityVersion: row.antigravity_version || "",
     capabilities: jsonArray(row.capabilities_json),
     workspaces: jsonArray(row.workspaces_json), lastSeenAt: iso(row.last_seen_at),
     lastError: row.last_error, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
@@ -200,12 +204,13 @@ export class MysqlLocalRunnerRepository implements LocalRunnerRepository {
       await connection.execute(
         `INSERT INTO integration_local_runners
          (id,team_id,owner_id,display_name,runner_status,token_hash,token_fingerprint,hostname,
-          platform_name,runner_version,codex_version,workbuddy_version,muse_version,capabilities_json,workspaces_json,last_seen_at,
+          platform_name,runner_version,codex_version,workbuddy_version,muse_version,antigravity_version,capabilities_json,workspaces_json,last_seen_at,
           last_error,created_at,updated_at,revoked_at)
-         VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3),'',?,?,NULL)`,
+         VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3),'',?,?,NULL)`,
         [runner.id, pairing.team_id, pairing.owner_id, runner.displayName, runner.tokenHash,
           runner.tokenFingerprint, runner.hostname, runner.platform, runner.runnerVersion,
           runner.codexVersion, runner.workbuddyVersion, runner.museVersion || "",
+          runner.antigravityVersion || "",
           JSON.stringify(runner.capabilities), JSON.stringify(runner.workspaces),
           mysqlDate(runner.createdAt), mysqlDate(runner.updatedAt)]
       );
@@ -230,16 +235,18 @@ export class MysqlLocalRunnerRepository implements LocalRunnerRepository {
     return rows.map(mapRunner);
   }
 
-  async touchRunner(id: string, input: Partial<Pick<LocalRunner, "hostname" | "platform" | "runnerVersion" | "codexVersion" | "workbuddyVersion" | "museVersion" | "capabilities" | "workspaces" | "lastError">>) {
+  async   touchRunner(id: string, input: Partial<Pick<LocalRunner, "hostname" | "platform" | "runnerVersion" | "codexVersion" | "workbuddyVersion" | "museVersion" | "antigravityVersion" | "capabilities" | "workspaces" | "lastError">>) {
     const [result] = await this.pool.execute<ResultSetHeader>(
       `UPDATE integration_local_runners SET hostname=COALESCE(?,hostname),platform_name=COALESCE(?,platform_name),
        runner_version=COALESCE(?,runner_version),codex_version=COALESCE(?,codex_version),
        workbuddy_version=COALESCE(?,workbuddy_version),muse_version=COALESCE(?,muse_version),
+       antigravity_version=COALESCE(?,antigravity_version),
        capabilities_json=COALESCE(?,capabilities_json),workspaces_json=COALESCE(?,workspaces_json),
        last_error=COALESCE(?,last_error),last_seen_at=UTC_TIMESTAMP(3),updated_at=UTC_TIMESTAMP(3)
        WHERE id=? AND runner_status='active'`,
       [input.hostname ?? null, input.platform ?? null, input.runnerVersion ?? null,
         input.codexVersion ?? null, input.workbuddyVersion ?? null, input.museVersion ?? null,
+        input.antigravityVersion ?? null,
         input.capabilities ? JSON.stringify(input.capabilities) : null,
         input.workspaces ? JSON.stringify(input.workspaces) : null, input.lastError ?? null, id]
     );

@@ -1,0 +1,438 @@
+        <div class="view lf-cli-only" id="lead-finder">
+          <div class="page-head prospect-page-head">
+            <div><h1>搜客</h1><p>搜客、验证与清洗实时协作</p></div>
+            <div class="head-actions"><label class="cli-engine-pick" data-cli-engine-pick hidden title="本次搜客 / 识别用哪个本机 CLI 执行。只影响这个浏览器发起的任务，不改团队设置"><span>执行引擎</span><select id="leadFinderEngineSelect" aria-label="本次任务使用的 CLI 引擎"></select></label><button class="btn primary" id="leadFinderCliAcquireButton" data-permission="prospect.execute" type="button">CLI 获客</button><button class="btn" id="leadFinderLfindButton" data-permission="prospect.execute" type="button">Lfind 深入查询</button><button class="btn primary" id="leadFinderStartButton" data-permission="prospect.execute">新建搜客任务</button></div>
+          </div>
+
+          <div class="lead-workbench">
+            <div class="lead-col lead-col-config">
+              <section class="panel section lead-build-panel">
+              <div class="section-head">
+                <div class="section-title"><div><h2>搜索简报</h2><p>定义本次搜索的客户范围</p></div></div>
+                <span class="badge lf-ai-source-badge" id="leadFinderAiBadge">AI 归纳 · 作为来源</span>
+              </div>
+              <div class="lead-mode-switches">
+                <div class="lead-search-mode" role="group" aria-label="搜索模式">
+                  <button class="active" type="button" data-lead-search-mode="standard">标准搜索</button>
+                  <button type="button" data-lead-search-mode="super">超级搜索</button>
+                </div>
+                <div class="lead-brief-mode" role="group" aria-label="搜索方式">
+                  <button class="active" type="button" data-lead-brief-mode="nl">自然语言</button>
+                  <button type="button" data-lead-brief-mode="form">结构化表单</button>
+                </div>
+              </div>
+              <div class="lead-field lead-goal-field lead-brief-prompt" data-brief="nl"><label>你希望寻找什么样的客户？</label><textarea id="leadFinderGoalInput" placeholder="例如：优先寻找有水处理项目经验的德国分销商。"></textarea></div>
+              <div class="lead-ai-parse-bar" data-brief="nl">
+                <button type="button" class="btn" id="leadAiParseButton">AI 解析为标准搜索词</button>
+                <span class="lead-ai-parse-hint">直接搜索会先完成 AI 解析再启动；也可以先解析、修改结果，再按修改后的条件搜索</span>
+              </div>
+              <div class="lead-ai-preview" id="leadAiPreview" hidden>
+                <div class="lead-ai-preview-head">
+                  <b>AI 解析结果（可编辑，将直接用于搜索）</b>
+                  <button type="button" class="btn-link" id="leadAiClearButton">清除</button>
+                </div>
+                <div class="form-grid">
+                  <div class="form-field full"><label>项目名称（英文）</label><input id="leadAiName" type="text" placeholder="如 Thailand instruments buyers"></div>
+                  <div class="form-field"><label>国家 / 地区（英文）</label><input id="leadAiMarkets" list="leadCountryList" placeholder="如 Thailand, United States"></div>
+                  <div class="form-field"><label>客户类型</label><select id="leadAiCustomerType"><option value="*">全部客户类型</option><option>经销商 / Distributor</option><option>系统集成商 / System Integrator</option><option>OEM 设备厂</option><option>EPC 工程承包商</option><option>MRO 服务商</option><option>终端工厂</option></select></div>
+                  <div class="form-field full"><label>产品 / 关键词（英文，逗号分隔）</label><input id="leadAiProducts" type="text" placeholder="如 instruments and meters"></div>
+                  <div class="form-field full"><label>行业（英文，逗号分隔）</label><input id="leadAiIndustries" type="text" placeholder="可选"></div>
+                  <div class="form-field full"><label>排除词（英文，逗号分隔）</label><input id="leadAiExclusions" type="text" placeholder="可选"></div>
+                </div>
+                <datalist id="leadCountryList"></datalist>
+              </div>
+              <div class="lead-super-config" id="leadSuperSearchConfig" hidden>
+                <div class="lead-field"><label>目标候选数</label><input id="leadSuperTarget" type="number" min="20" max="10000" value="300"></div>
+                <div class="lead-field"><label>最长运行</label><select id="leadSuperDuration"><option value="120">2 小时</option><option value="480" selected>8 小时</option><option value="1440">24 小时</option><option value="4320">72 小时</option></select></div>
+                <div class="lead-field"><label>覆盖深度</label><select id="leadSuperDepth"><option value="balanced">平衡 · 4 轮</option><option value="deep" selected>深度 · 8 轮</option><option value="extreme">极限 · 16 轮</option></select></div>
+                <div class="lead-field"><label>费用上限</label><input id="leadSuperCost" type="number" min="0" step="0.01" value="0"></div>
+                <div class="lead-super-web">
+                  <label class="lead-super-switch" aria-label="实时网页搜索">
+                    <input id="leadSuperWebSearch" type="checkbox">
+                    <span></span>
+                  </label>
+                  <div class="lead-super-web-copy"><b>实时网页搜索</b><small id="leadSuperWebStatus">未启用</small></div>
+                  <button class="btn tiny" id="leadSuperWebConfig" type="button">配置来源</button>
+                </div>
+                <div class="lead-super-web">
+                  <label class="lead-super-switch" aria-label="地图企业搜索">
+                    <input id="leadSuperMapSearch" type="checkbox">
+                    <span></span>
+                  </label>
+                  <div class="lead-super-web-copy"><b>地图企业搜索</b><small id="leadSuperMapStatus">未启用</small></div>
+                  <button class="btn tiny" id="leadSuperMapConfig" type="button">配置 Google Places</button>
+                </div>
+                <div class="lead-super-web">
+                  <label class="lead-super-switch" aria-label="AI 深度发现">
+                    <input id="leadSuperAiDiscovery" type="checkbox" checked>
+                    <span></span>
+                  </label>
+                  <div class="lead-super-web-copy"><b>AI 深度发现</b><small id="leadSuperAiStatus">未启用</small></div>
+                  <button class="btn tiny" id="leadSuperAiConfig" type="button">配置 AI 模型</button>
+                </div>
+                <div class="lead-super-plan" id="leadSuperPlan"><span>等待搜索条件</span></div>
+              </div>
+              <div class="lead-form-grid" data-brief="form">
+                <div class="lead-field"><label>产品关键词</label><input id="leadProductKeywords" placeholder="输入产品关键词"></div>
+                <div class="lead-field"><label>国家/地区</label><input id="leadCountries" placeholder="输入目标国家或地区"></div>
+                <div class="lead-field"><label>行业/应用场景</label><input id="leadIndustryInput" placeholder="输入目标行业或应用场景"></div>
+                <div class="lead-field"><label>客户类型</label><select id="leadCustomerTypes"><option value="*" selected>全部客户类型</option><option>经销商 / Distributor</option><option>系统集成商 / System Integrator</option><option>OEM 设备厂</option><option>EPC 工程承包商</option><option>MRO 服务商</option><option>终端工厂</option></select></div>
+                <div class="lead-field"><label>排除词</label><input id="leadExcludeKeywords" placeholder="输入需要排除的关键词"></div>
+              </div>
+              <details class="lead-advanced-settings">
+                <summary class="lead-settings-summary">
+                  <span class="lead-settings-title">来源与执行设置</span>
+                  <em class="lead-settings-note">（免费源效果可能不佳，默认不勾选）</em>
+                </summary>
+                <div class="lead-field"><label>单次目标数量</label><select id="leadLimit"><option>10</option><option selected>20</option><option>30</option></select></div>
+                <div class="lead-source-box">
+                  <div class="lead-source-head"><b>获客数据源</b><button class="btn tiny" id="leadSourceManageInline" type="button">配置</button></div>
+                  <div class="lead-source-chips" id="leadSourceChips"><span class="empty-inline">数据源加载中…</span></div>
+                  <div class="lead-entry-head"><b>人工搜索入口</b></div>
+                  <div class="lead-entry-chips" data-brief="form">
+                    <button type="button" class="lead-entry-chip active" data-lead-entry="google">Google/Web</button>
+                    <button type="button" class="lead-entry-chip active" data-lead-entry="alibaba">Alibaba RFQ</button>
+                    <button type="button" class="lead-entry-chip active" data-lead-entry="madein">Made-in-China</button>
+                    <button type="button" class="lead-entry-chip" data-lead-entry="globalsources">Global Sources</button>
+                    <button type="button" class="lead-entry-chip active" data-lead-entry="europages">Europages</button>
+                  </div>
+                </div>
+                <div class="lead-field lead-url-field"><label>官网/平台结果链接</label><textarea id="leadFinderUrlInput" placeholder="每行一个链接，最多 12 条。留空时使用已启用数据源搜索。"></textarea></div>
+                <div class="lead-schedule-config">
+                  <label class="lead-schedule-toggle">
+                    <input id="leadFinderScheduleInput" type="checkbox">
+                    <span><b>定期继续搜索</b></span>
+                  </label>
+                  <label class="lead-schedule-frequency">执行频率
+                    <select id="leadFinderScheduleFrequency" disabled>
+                      <option value="daily">每天</option>
+                      <option value="weekly" selected>每周</option>
+                      <option value="monthly">每月</option>
+                    </select>
+                  </label>
+                  <label class="lead-recurring-cost-check is-disabled" id="leadFinderRecurringCostLine">
+                    <input id="leadFinderRecurringCostInput" type="checkbox" disabled>
+                    我确认定期任务可持续使用已选计费或 AI 数据源
+                  </label>
+                </div>
+                <div class="lead-advanced-actions">
+                  <label class="ai-toggle-line"><input id="leadFinderUseAiInput" type="checkbox" checked>使用 AI 归纳与评分<span class="badge lf-tag-source">必选 · 未配置无法搜索</span></label>
+                  <div id="leadFinderAiRequiredHint" class="lead-ai-required-hint" hidden>自动搜客需要至少一个可执行来源：可配置 AnySearch、Serper、Brave、SerpApi、Google Places 等搜索 API，也可启用已验证的 AI 搜索。模型猜测的网址不会保存。</div>
+                  <button class="btn" id="leadSourceCenterButton" type="button">数据源中心</button>
+                  <button class="btn" id="leadFinderAiConfigButton" type="button">AI配置</button>
+                  <button class="btn" id="leadFinderLfindInlineButton" type="button" data-permission="prospect.execute">Lfind 深入查询</button>
+                  <button class="btn" id="leadFinderExportButton" type="button" data-permission="prospect.read">导出Excel</button>
+                </div>
+              </details>
+              </section>
+
+          <section class="lead-live-overview lead-live-hero" id="leadFinderLiveOverview" aria-live="polite">
+            <div class="lead-live-empty">
+              <div class="lead-live-empty-mark" aria-hidden="true">AI</div>
+              <div>
+                <span>搜客助手</span>
+                <h2>从一份客户简报开始</h2>
+                <p>任务启动后，检索、验证、清洗和候选入池会在这里按事实持续打印。</p>
+                <button class="lead-live-empty-action" type="button" data-lead-empty-start>新建搜客任务</button>
+              </div>
+            </div>
+          </section>
+
+              <details class="panel section lead-queue-panel" id="leadFinderHistoryPanel">
+              <summary class="section-head">
+                <div class="section-title"><div><h2>最近任务</h2></div></div>
+                <div class="section-head-actions">
+                  <span class="lead-queue-live">自动更新</span>
+                  <span class="section-caret" aria-hidden="true"></span>
+                </div>
+              </summary>
+              <div class="lead-job-list" id="leadFinderJobList">
+                <div class="empty-cell">暂无搜客任务</div>
+              </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="lead-command-strip lead-pool-summary" aria-label="候选池摘要">
+            <div class="lead-command-item"><span>候选结果</span><b id="leadFinderTotalCount">0</b></div>
+            <div class="lead-command-item"><span>待筛选</span><b id="leadFinderPendingCount">0</b></div>
+            <div class="lead-command-item"><span>已入清单</span><b id="leadFinderSyncedCount">0</b></div>
+            <div class="lead-command-item lead-parser-state"><span>当前归纳</span><b id="leadFinderAiState">规则</b><small id="leadFinderAiSub"></small></div>
+          </div>
+
+          <div class="lead-result-layout">
+            <section class="panel section lead-results-panel">
+              <div class="section-head">
+                <div class="section-title"><div><h2>搜索结果</h2><p id="leadFinderResultScope">候选入池后自动更新</p></div></div>
+                <div class="lead-bulkbar" id="leadFinderBulkbar"><span id="leadFinderSelectedCount">已选 0 条</span><button class="btn primary" id="leadFinderSyncButton" data-permission="prospect.execute">加入搜客清单</button></div>
+              </div>
+              <div class="lead-result-view-tabs" role="tablist" aria-label="实时结果视图">
+                <button class="active" type="button" role="tab" aria-selected="true" data-lead-result-view="candidates">候选入池</button>
+                <button type="button" role="tab" aria-selected="false" data-lead-result-view="cleaning">清洗去除 <span id="leadFinderCleaningCount">0</span></button>
+              </div>
+              <div id="leadFinderCandidateView">
+              <div class="lead-result-reconciliation" id="leadFinderResultReconciliation" hidden></div>
+              <div class="lead-filter-tabs">
+                <button class="active" data-lead-filter="all">全部</button>
+                <button data-lead-filter="pending">待确认</button>
+                <button data-lead-filter="high">高匹配</button>
+                <button data-lead-filter="duplicate">可能重复</button>
+                <button data-lead-filter="shortlisted">已入清单</button>
+              </div>
+              <div class="lead-table-wrap">
+                <table class="lead-table">
+                  <colgroup><col class="col-pick"><col class="col-company"><col class="col-source"><col class="col-business"><col class="col-report"><col class="col-contact"><col class="col-contact-info"><col class="col-score"><col class="col-status"></colgroup>
+                  <thead><tr><th aria-label="选择"></th><th>客户</th><th>来源</th><th>市场 / 业务</th><th>搜索报告</th><th>联系人</th><th>联系方式</th><th>资料核验</th><th>状态</th></tr></thead>
+                  <tbody id="leadFinderResultRows"><tr><td colspan="9" class="empty-cell">暂无候选客户</td></tr></tbody>
+                </table>
+              </div>
+              <div class="lead-mobile-list" id="leadFinderMobileRows"></div>
+              <div class="lead-pagination" id="leadFinderPagination">
+                <span id="leadFinderPageSummary">0 条结果</span>
+                <div><button class="btn" id="leadFinderPrevPage" type="button">上一页</button><span id="leadFinderPageNumber">1 / 1</span><button class="btn" id="leadFinderNextPage" type="button">下一页</button></div>
+              </div>
+              </div>
+              <section class="lead-cleaning-ledger" id="leadFinderCleaningView" hidden aria-label="清洗去除记录">
+                <div class="lead-cleaning-head">
+                  <div><h3>管线清洗记录</h3><p>最近任务最多展示 100 条管线处置记录；来源解析阶段的数据无效与页内重复仅提供汇总。</p></div>
+                  <span id="leadFinderCleaningScope">等待任务数据</span>
+                </div>
+                <div class="lead-cleaning-filters" role="group" aria-label="清洗结果筛选">
+                  <button class="active" type="button" data-lead-cleaning-filter="all">全部去除</button>
+                  <button type="button" data-lead-cleaning-filter="merged">已归并</button>
+                  <button type="button" data-lead-cleaning-filter="suppressed">规则排除</button>
+                  <button type="button" data-lead-cleaning-filter="rejected">数据无效</button>
+                </div>
+                <div class="lead-cleaning-summary" id="leadFinderCleaningSummary"></div>
+                <div class="lead-cleaning-rows" id="leadFinderCleaningRows"><div class="empty-cell">暂无清洗去除记录</div></div>
+              </section>
+            </section>
+          </div>
+
+          <details class="panel section lead-support-panel">
+            <summary>定期计划与企业复核</summary>
+            <section class="lead-schedule-section">
+              <div class="lead-schedule-section-head"><h3>定期搜索计划</h3><span id="leadFinderScheduleCount">0 个启用中</span></div>
+              <div class="lead-schedule-list" id="leadFinderScheduleList">
+                <div class="empty-cell">暂无定期搜索计划。</div>
+              </div>
+            </section>
+            <section class="identity-conflict-review" id="identityConflictReviewSection" hidden>
+              <div class="identity-conflict-review-head">
+                <div><h3>企业身份待复核</h3></div>
+                <span id="identityConflictReviewCount">0 条待处理</span>
+              </div>
+              <div class="identity-conflict-list" id="identityConflictReviewList">
+                <div class="empty-cell">暂无待复核的企业身份冲突。</div>
+              </div>
+            </section>
+          </details>
+          <div class="lead-verification-backdrop" id="leadFinderVerificationBackdrop"></div>
+          <aside class="lead-verification-drawer" id="leadFinderVerificationDrawer" aria-label="候选校验报告">
+            <div id="leadFinderDetail"></div>
+          </aside>
+        </div>
+
+        <div class="view" id="lead-task-detail">
+          <div class="task-run-header">
+            <div class="task-run-header-main">
+              <button class="task-run-back" id="leadTaskDetailBack" type="button" title="返回任务队列" aria-label="返回任务队列">
+                <svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+              </button>
+              <div class="task-run-header-copy">
+                <div class="task-run-title-line">
+                  <h1 id="leadTaskDetailTitle">任务执行详情</h1>
+                  <span class="task-run-status is-running" id="leadTaskDetailStatus"><i class="task-run-status-dot"></i><span>连接中</span></span>
+                </div>
+                <div class="task-run-meta" id="leadTaskDetailMeta"><span>正在读取任务状态...</span></div>
+              </div>
+            </div>
+            <div class="task-run-header-actions" id="leadTaskDetailActions"></div>
+          </div>
+
+          <section class="task-run-stage" id="leadTaskDetailStage" aria-label="当前执行阶段"></section>
+          <section class="task-run-metrics" id="leadTaskDetailMetrics" aria-label="任务数据摘要"></section>
+
+          <section class="task-run-acceptance" aria-labelledby="leadTaskAcceptanceTitle">
+            <div class="task-run-pane-head"><div><h2 id="leadTaskAcceptanceTitle">任务验收</h2><p>成功、失败和未通过项只在详情中展示</p></div></div>
+            <div id="leadTaskAcceptance"></div>
+          </section>
+
+          <section class="task-run-deep-mining" id="leadTaskDeepMiningSection" aria-labelledby="leadTaskDeepMiningTitle" hidden>
+            <div class="task-run-pane-head"><div><h2 id="leadTaskDeepMiningTitle">候选关系深挖</h2><p>每个节点和关系都保留来源、验证评分与停止原因</p></div><span id="leadTaskDeepMiningSummary"></span></div>
+            <div id="leadTaskDeepMining"></div>
+          </section>
+
+          <section class="task-run-sources" aria-labelledby="leadTaskSourcesTitle">
+            <div class="task-run-pane-head"><div><h2 id="leadTaskSourcesTitle">来源返回</h2><p>每个来源返回多少、留下多少、失败在哪里</p></div><span id="leadTaskSourcesSummary"></span></div>
+            <div id="leadTaskSources"></div>
+          </section>
+
+          <section class="task-run-clean-report" aria-labelledby="leadTaskCleaningTitle">
+            <div class="task-run-pane-head"><div><h2 id="leadTaskCleaningTitle">清洗去向</h2><p>查看进入候选池、合并、排除与等待人工决定的记录</p></div><div class="task-run-clean-actions"><span id="leadTaskCleaningSummary"></span><button class="btn primary" id="leadTaskImportPending" type="button" hidden>纳入候选池</button></div></div>
+            <div id="leadTaskCleaningReport"></div>
+          </section>
+
+          <section class="task-run-candidates" aria-labelledby="leadTaskCandidatesTitle">
+            <div class="task-run-pane-head">
+              <div><h2 id="leadTaskCandidatesTitle">可加入搜客清单的候选</h2><p>仅显示本任务已通过清洗并可继续处理的企业</p></div>
+              <div class="task-run-candidate-actions">
+                <label><input id="leadTaskSelectAllCandidates" type="checkbox">全选可用项</label>
+                <span id="leadTaskCandidatesSummary">等待候选结果</span>
+                <button class="btn" id="leadTaskOpenCandidateList" type="button">打开搜客清单</button>
+                <button class="btn primary" id="leadTaskSyncCandidates" type="button" disabled>加入线索</button>
+              </div>
+            </div>
+            <div id="leadTaskCandidates"></div>
+          </section>
+
+          <section class="task-run-phases" aria-labelledby="leadTaskPhasesTitle">
+            <div class="task-run-pane-head"><div><h2 id="leadTaskPhasesTitle">执行流程</h2><p>任务从请求来源到清洗入池的状态</p></div><span id="leadTaskPhasesSummary"></span></div>
+            <div class="task-run-phase-list" id="leadTaskPhases"></div>
+          </section>
+
+          <div class="task-run-workspace">
+            <section class="task-run-pane" aria-labelledby="leadTaskStreamTitle">
+              <div class="task-run-pane-head">
+                <div><h2 id="leadTaskStreamTitle">事实事件</h2><p>仅展示后端返回的执行、来源与清洗记录</p></div>
+                <div class="task-run-pane-tools">
+                  <span class="task-run-live" id="leadTaskStreamState">事实事件同步</span>
+                </div>
+              </div>
+              <div class="task-run-stream" id="leadTaskStream" aria-live="polite" aria-relevant="additions"></div>
+              <button class="task-run-new-events" id="leadTaskNewEvents" type="button" hidden>查看新动态</button>
+            </section>
+          </div>
+
+          <div class="lead-insights-row">
+            <div class="lead-support-grid">
+              <section class="prospect-performance-review" aria-labelledby="prospectPerformanceTitle">
+                <div class="prospect-performance-head">
+                  <div><h3 id="prospectPerformanceTitle">获客效果复盘</h3></div>
+                  <span id="prospectSuggestionCount">暂无待审核建议</span>
+                </div>
+                <div class="prospect-performance-metrics" id="prospectPerformanceMetrics">
+                  <div class="prospect-performance-empty">效果数据加载中...</div>
+                </div>
+                <div class="prospect-suggestion-list" id="prospectStrategySuggestionList">
+                  <div class="prospect-performance-empty">暂无策略建议</div>
+                </div>
+              </section>
+              <div class="lead-query-panel">
+                <div class="section-title compact"><span class="icon"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><div><h2>搜索入口</h2></div></div>
+                <div class="lead-search-links" id="leadFinderSearchLinks"></div>
+              </div>
+            </div>
+          </div>
+
+          <details class="task-run-strategy" id="leadTaskStrategy">
+            <summary>搜索策略快照</summary>
+            <div class="task-run-strategy-grid" id="leadTaskStrategyGrid"></div>
+          </details>
+
+          <dialog class="task-run-failure-dialog" id="leadTaskFailureDialog">
+            <div class="task-run-failure-head">
+              <div><h2 id="leadTaskFailureTitle">失败报文</h2><p id="leadTaskFailureSummary"></p></div>
+              <button id="leadTaskFailureClose" type="button" title="关闭" aria-label="关闭">×</button>
+            </div>
+            <pre id="leadTaskFailureBody"></pre>
+          </dialog>
+        </div>
+
+        <div class="view" id="prospect-list">
+          <div class="page-head prospect-page-head">
+            <div><h1>搜客清单</h1><p>先获取公开联系方式，需要转线索或联系客户时再完成检查</p></div>
+            <div class="head-actions"><button class="btn" id="prospectOpenFinderButton">去自动获客</button><button class="btn" id="prospectRefreshButton">刷新清单</button></div>
+          </div>
+
+          <div class="lead-command-strip">
+            <div class="lead-command-item"><span>待处理</span><b id="prospectPreviewCount">0</b></div>
+            <div class="lead-command-item"><span>可联系</span><b id="prospectContactableCount">0</b></div>
+            <div class="lead-command-item"><span>已联系</span><b id="prospectContactedCount">0</b></div>
+            <div class="lead-command-item"><span>已入线索</span><b id="prospectSyncedCount">0</b></div>
+            <div class="lead-command-item"><span>已排除</span><b id="prospectExcludedCount">0</b></div>
+          </div>
+
+          <div class="prospect-list-layout">
+            <section class="panel section prospect-list-panel">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span><div><h2>待跟进候选</h2></div></div>
+              </div>
+              <div class="prospect-toolbar prospect-toolbar-v2">
+                <label class="prospect-search-field"><span>搜索候选</span><input id="prospectSearchInput" placeholder="公司、国家、业务或邮箱"></label>
+                <label class="prospect-sort-field"><span>排序</span><select id="prospectSortSelect"><option value="joined_desc">最新加入</option><option value="joined_asc">最早加入</option><option value="priority">行动优先级</option><option value="status_changed">最近状态变化</option></select></label>
+                <span class="prospect-total" id="prospectTotalCount">0 条候选</span>
+              </div>
+              <div class="prospect-date-toolbar">
+                <span>加入时间</span>
+                <div class="prospect-date-presets" role="group" aria-label="加入搜客清单时间">
+                  <button class="active" type="button" data-prospect-date-filter="all">全部</button>
+                  <button type="button" data-prospect-date-filter="today">今天</button>
+                  <button type="button" data-prospect-date-filter="7d">近 7 天</button>
+                  <button type="button" data-prospect-date-filter="30d">近 30 天</button>
+                  <button type="button" data-prospect-date-filter="custom">自定义</button>
+                </div>
+                <div class="prospect-custom-dates" id="prospectCustomDates" hidden>
+                  <label>从 <input id="prospectJoinedFrom" type="date"></label>
+                  <span>至</span>
+                  <label><input id="prospectJoinedTo" type="date" aria-label="加入时间结束日期"></label>
+                </div>
+                <button class="prospect-buyer-toggle" type="button" id="prospectBuyerOnlyToggle" aria-pressed="false" title="CLI 获客只入池带决策人或采购人邮箱的公司；打开后列表只显示这类候选">只看决策人/采购人邮箱</button>
+              </div>
+              <div class="prospect-tabs">
+                <button class="active" data-prospect-filter="all">全部</button>
+                <button data-prospect-filter="preview">待处理</button>
+                <button data-prospect-filter="contactable">可联系</button>
+                <button data-prospect-filter="contacted">已联系</button>
+                <button data-prospect-filter="synced">已入线索</button>
+                <button data-prospect-filter="excluded">已排除</button>
+              </div>
+              <div class="prospect-bulkbar">
+                <label><input id="prospectSelectPage" type="checkbox">本页全选</label>
+                <span id="prospectSelectedCount">已选 0 条</span>
+                <button class="btn" id="prospectEnrichContactsButton" data-permission="prospect.execute">批量查联系方式</button>
+                <button class="btn" id="prospectBatchCreateButton" data-permission="prospect.execute" title="把勾选的候选生成一个发信批次，确认后按计划自动发送">生成发信批次</button>
+                <button class="btn" id="prospectExcludeButton" data-permission="prospect.execute">排除</button>
+                <button class="btn primary" id="prospectSyncButton" data-permission="prospect.execute">批量转为线索</button>
+                <select id="prospectAssigneeSelect" hidden aria-label="选择业务员"><option value="">选择业务员</option></select>
+                <button class="btn" id="prospectAssignButton" data-permission="prospect.execute" hidden>分配</button>
+              </div>
+              <div class="prospect-list" id="prospectListRows">
+                <div class="empty-cell">暂无搜客清单</div>
+              </div>
+              <div class="prospect-pagination">
+                <span id="prospectPageSummary">0 条结果</span>
+                <div><button class="btn" id="prospectPrevPage" type="button">上一页</button><span id="prospectPageNumber">1 / 1</span><button class="btn" id="prospectNextPage" type="button">下一页</button></div>
+              </div>
+            </section>
+
+            <section class="panel section prospect-detail-panel">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><div><h2>候选详情</h2></div></div>
+                <button class="prospect-mobile-detail-close" id="prospectMobileDetailClose" type="button" title="返回候选清单" aria-label="返回候选清单">×</button>
+              </div>
+              <div id="prospectDetail">
+                <div class="empty-cell">未选择线索</div>
+              </div>
+              <details class="prospect-mail-workspace" id="prospectMailWorkspace">
+                <summary>开发信工作区</summary>
+                <div class="inline-alert"><b>发件配置</b><span id="prospectSenderStatus">请先在个人信息绑定发件邮箱。</span></div>
+                <div class="prospect-mail-form" style="margin-top:10px">
+                  <div class="form-field"><label>收件邮箱</label><input id="prospectMailTo" placeholder="自动读取候选联系方式，可手动修改"></div>
+                  <div class="form-field"><label>主题</label><input id="prospectMailSubject" placeholder="开发信主题"></div>
+                  <div class="form-field"><label>正文</label><textarea id="prospectMailBody" placeholder="选择可联系候选后生成开发信正文"></textarea></div>
+                </div>
+                <div class="prospect-mail-preview" id="prospectMailPreview">暂无开发信</div>
+                <div class="prospect-action-row">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#4a5a70">撰写方式
+                    <select id="prospectMailSourceSelect" class="engine-source-select" title="选择这封开发信由谁撰写"></select>
+                  </label>
+                  <button class="btn" id="prospectGenerateMailButton">生成正文</button>
+                  <button class="btn" id="prospectPreviewMailButton">刷新预览</button>
+                  <button class="btn primary" id="prospectSendMailButton" data-permission="communication.send">发送开发信</button>
+                </div>
+              </details>
+            </section>
+          </div>
+        </div>
+

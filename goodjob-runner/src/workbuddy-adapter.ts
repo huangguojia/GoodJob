@@ -337,7 +337,15 @@ export async function executeWorkbuddyTask(task: ClaimedTask, options: WorkBuddy
     "--print",
     "--output-format", "stream-json",
     "--no-session-persistence",
-    "--permission-mode", task.executionMode === "workspace_write" ? "acceptEdits" : "plan",
+    // read_only -> plan：CLI 只能规划，任何 Bash/写盘都会被拒（skill 想跑命令必然失败）
+    // workspace_write -> acceptEdits：可改文件，但 Bash 仍需人工确认，无人值守照样卡住
+    // trusted -> bypassPermissions：无人值守任务（线索同步这类必须执行 skill 命令的）用这一档
+    "--permission-mode",
+    task.executionMode === "trusted"
+      ? "bypassPermissions"
+      : task.executionMode === "workspace_write"
+        ? "acceptEdits"
+        : "plan",
     ...profileArgs
   ];
   const skillDirs = workbuddySkillDirs(workspace);

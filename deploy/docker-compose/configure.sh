@@ -62,6 +62,30 @@ if [[ -n "$TRACKING_17TRACK_TOKEN" ]]; then
     || die "17TRACK Token 不能包含空格、引号或反斜杠"
 fi
 
+# 内测申请的验证码邮件走独立系统发信账号（BETA_SMTP_*）。不配的话发码会 503
+# MAIL_UNAVAILABLE（2026-11-19 线上踩过：生产没配 SMTP，验证码全部发不出去）。
+read -r -p "内测发信 SMTP 主机（可留空，之后可补配，如 smtp.qq.com）：" BETA_SMTP_HOST
+BETA_SMTP_PORT=465
+BETA_SMTP_SECURE=true
+BETA_SMTP_USER=""
+BETA_SMTP_PASS=""
+BETA_MAIL_FROM_NAME="GoodJob CRM"
+if [[ -n "$BETA_SMTP_HOST" ]]; then
+  read -r -p "SMTP 端口 [465]：" BETA_SMTP_PORT_REPLY
+  BETA_SMTP_PORT="${BETA_SMTP_PORT_REPLY:-465}"
+  [[ "$BETA_SMTP_PORT" =~ ^[0-9]+$ ]] || die "SMTP 端口格式不正确"
+  read -r -p "是否使用 SSL/TLS 直连（465 端口选是）？[Y/n]：" BETA_SMTP_SECURE_REPLY
+  [[ "$BETA_SMTP_SECURE_REPLY" =~ ^[Nn]$ ]] && BETA_SMTP_SECURE=false
+  read -r -p "SMTP 账号（邮箱）：" BETA_SMTP_USER
+  [[ -n "$BETA_SMTP_USER" ]] || die "已填 SMTP 主机则账号不能为空"
+  read -r -s -p "SMTP 密码/授权码（输入不会显示）：" BETA_SMTP_PASS
+  printf '\n'
+  [[ -n "$BETA_SMTP_PASS" && "$BETA_SMTP_PASS" != *[[:space:]]* && "$BETA_SMTP_PASS" != *[\"\'\\]* ]] \
+    || die "SMTP 密码不能为空，且不能包含空格、引号或反斜杠"
+  BETA_MAIL_FROM="$BETA_SMTP_USER"
+else
+  BETA_MAIL_FROM=""
+fi
 
 install -d -m 0700 "$SECRETS_DIR" "$STATE_DIR" "$BACKUP_DIR"
 printf '%s' "$INITIAL_ADMIN_PASSWORD" > "$SECRETS_DIR/initial_admin_password"
@@ -98,6 +122,13 @@ PROSPECT_COVERAGE_MASTER_SECRET=$(generate_hex)
 MYSQL_DATA_IMPORT_TOKEN=$(generate_hex)
 TRACKING_PROVIDER=17track
 TRACKING_17TRACK_TOKEN=$TRACKING_17TRACK_TOKEN
+BETA_SMTP_HOST=$BETA_SMTP_HOST
+BETA_SMTP_PORT=$BETA_SMTP_PORT
+BETA_SMTP_SECURE=$BETA_SMTP_SECURE
+BETA_SMTP_USER=$BETA_SMTP_USER
+BETA_SMTP_PASS=$BETA_SMTP_PASS
+BETA_MAIL_FROM=$BETA_MAIL_FROM
+BETA_MAIL_FROM_NAME=$BETA_MAIL_FROM_NAME
 EOF
 # Official Node images run as uid/gid 1000. Keep secrets root-owned while
 # granting the application containers group-read access to bind-mounted files.

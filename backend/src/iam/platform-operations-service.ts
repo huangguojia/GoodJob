@@ -116,7 +116,7 @@ async function withTransaction<T>(pool: mysql.Pool, work: (connection: mysql.Poo
 
 /**
  * 新公司初始化三个模板角色与权限绑定。
- * 导出给账号开通事务复用：自助开通与平台开通的团队必须是同一套角色模板，
+ * 导出给内测注册事务复用：内测团队和平台开通的团队必须是同一套角色模板，
  * 否则同一份权限在产品里会有两种口径。
  */
 export async function seedTenantRoles(connection: mysql.PoolConnection, tenantId: string, operatorId: string) {

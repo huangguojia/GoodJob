@@ -1,0 +1,95 @@
+/* 53-sidebar-nav · 原 index.html <style> 块 25 · 顺序由 styles/index.css 维系 */
+
+          #customer-pool { --pool-green: #147a5b; --pool-soft: #edf8f4; }
+          .customer-pool-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 14px; flex-wrap: wrap; }
+          .customer-pool-head h1 { margin: 0; }
+          .customer-pool-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+          .customer-pool-sub { max-width: 640px; }
+          .customer-pool-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+          .customer-pool-scope-switch { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+          .customer-pool-scope-switch button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+          .customer-pool-scope-switch button b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: rgba(22,35,64,.08); color: inherit; font-size: 10.5px; line-height: 16px; text-align: center; }
+          .customer-pool-scope-switch button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(22,35,64,.12); font-weight: 600; }
+          .customer-pool-scope-switch button.active b { background: rgba(29,78,216,.12); color: #1d4ed8; }
+          .customer-pool-select-col { width: 34px; }
+          .customer-pool-select-col input { width: 14px; height: 14px; }
+          .pool-share-preview { display: grid; gap: 4px; max-height: 168px; margin: 10px 0 12px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-2); list-style: none; font-size: 11.5px; }
+          .pool-share-preview li { display: flex; justify-content: space-between; gap: 10px; color: var(--ink); }
+          .pool-share-preview li span { color: var(--muted); }
+          .pool-share-preview li.more { color: var(--muted); }
+          .customer-pool-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+          .customer-pool-summary > div { min-height: 74px; display: grid; align-content: center; gap: 4px; padding: 12px 16px; border-right: 1px solid var(--line-soft); }
+          .customer-pool-summary > div:last-child { border-right: 0; }
+          .customer-pool-summary span { color: var(--muted); font-size: 10px; }
+          .customer-pool-summary b { color: var(--ink); font-size: 20px; }
+          .customer-pool-summary small { color: #778397; font-size: 10px; }
+          .customer-pool-toolbar { display: grid; grid-template-columns: minmax(220px,1fr) 180px auto; gap: 8px; margin-bottom: 10px; }
+          .customer-pool-toolbar input, .customer-pool-toolbar select { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); outline: 0; font: inherit; }
+          /* .btn 自带 display:flex 会压掉 hidden 属性：未勾选时批量按钮必须真的隐藏 */
+          .customer-pool-toolbar .btn[hidden], .customer-pool-toolbar .filter[hidden] { display: none; }
+          .customer-pool-toolbar input:focus, .customer-pool-toolbar select:focus { border-color: #91b8ad; box-shadow: 0 0 0 3px rgba(20,122,91,.08); }
+          .customer-pool-list { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+          .customer-pool-list table { width: 100%; border-collapse: collapse; }
+          .customer-pool-list th { height: 36px; padding: 0 13px; color: var(--muted); background: var(--surface-2); font-size: 10px; text-align: left; }
+          .customer-pool-list td { padding: 12px 13px; border-top: 1px solid var(--line-soft); font-size: 11px; }
+          .customer-pool-company { display: grid; gap: 3px; }
+          .customer-pool-company b { color: var(--ink); font-size: 12px; }
+          .customer-pool-company span { color: var(--muted); }
+          .customer-pool-reason { max-width: 340px; color: #536176; line-height: 1.5; }
+          .customer-pool-actions { display: flex; justify-content: flex-end; gap: 6px; }
+          .customer-pool-claim { color: #fff; border-color: var(--pool-green); background: var(--pool-green); }
+          .customer-pool-mobile { display: none; }
+          @media (max-width: 760px) {
+            .customer-pool-head { align-items: flex-start; flex-direction: column; }
+            .customer-pool-summary { grid-template-columns: 1fr; }
+            .customer-pool-summary > div { min-height: 58px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+            .customer-pool-summary > div:last-child { border-bottom: 0; }
+            .customer-pool-toolbar { grid-template-columns: 1fr; }
+            .customer-pool-list table { display: none; }
+            .customer-pool-mobile { display: grid; }
+            .customer-pool-card { display: grid; gap: 9px; padding: 13px; border-bottom: 1px solid var(--line-soft); }
+            .customer-pool-card:last-child { border-bottom: 0; }
+            .customer-pool-card > span { color: var(--muted); font-size: 10px; }
+            .customer-pool-card .customer-pool-actions .btn { flex: 1; min-height: 40px; }
+          }
+
+          /* ===== 导航栏 · Command Deck 暗夜（仅作用于 .sidebar 自身，安全 scope：无 !important / 无祖先 :has） ===== */
+          .sidebar {
+            --brand: #c8f23c;
+            --brand-tint: rgba(200, 242, 60, .12);
+            background: #0a0c0f;
+            border-right: 1px solid rgba(200, 242, 60, .10);
+            color: #cdd2cb;
+          }
+          .sidebar .brand > div:last-child strong { color: #eef0ea; }
+          .sidebar .brand > div:last-child span { color: #6f7a6a; }
+          .sidebar .brand::after { background: rgba(255, 255, 255, .06); }
+          .sidebar .brand-mark { background: rgba(200, 242, 60, .12); border-color: rgba(200, 242, 60, .22); }
+          .sidebar .brand-mark::after { background: #c8f23c; }
+          .sidebar .brand-mark span:first-child { color: #eef0ea; }
+          .sidebar .brand-mark span:last-child { color: #c8f23c; }
+          .sidebar .nav button { color: #9aa39a; }
+          .sidebar .nav button:hover,
+          .sidebar .nav button.active { color: #eef0ea; background: #14181c; }
+          .sidebar .nav button.active {
+            color: #c8f23c;
+            background: rgba(200, 242, 60, .10);
+            box-shadow: inset 0 0 0 1px rgba(200, 242, 60, .22), 0 8px 22px rgba(0, 0, 0, .35);
+          }
+          .sidebar .nav button.nav-secondary-button:hover,
+          .sidebar .nav button.nav-secondary-button.active { color: #eef0ea; background: #14181c; }
+          .sidebar .nav button.nav-secondary-button.active { color: #c8f23c; background: rgba(200, 242, 60, .07); }
+          .sidebar .nav-section-title { color: #9aa39a; }
+          .sidebar .nav-section-title:hover,
+          .sidebar .nav-section[open] .nav-section-title { color: #eef0ea; background: #14181c; }
+          .sidebar .nav-section:has(.nav-secondary-button.active) .nav-section-title { color: #eef0ea; background: #12160f; }
+          .sidebar .nav-chevron { color: #7d867c; background: #14181c; }
+          .sidebar .nav-section[open] .nav-chevron { color: #0a0c0f; background: #c8f23c; }
+          .sidebar .nav-secondary-grid { border-left: 1px solid rgba(255, 255, 255, .08); }
+          .sidebar .nav em { color: #8f988f; background: #14181c; }
+          .sidebar .nav button:hover em { color: #c8f23c; background: rgba(200, 242, 60, .12); }
+          .sidebar .nav button.active em { color: #0a0c0f; background: #c8f23c; }
+          .sidebar .nav-footer { border-top-color: rgba(255, 255, 255, .06); }
+          .sidebar .nav-footer .row { color: #6f7a6a; }
+          .sidebar .dot-ok { background: #c8f23c; box-shadow: 0 0 0 3px rgba(200, 242, 60, .12); }
+        

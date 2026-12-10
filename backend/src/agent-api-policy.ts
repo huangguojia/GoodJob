@@ -14,6 +14,7 @@ export const agentApiRequestSchema = z.object({
 
 const deniedPatterns: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /^\/api\/auth(?:\/|$)/u, reason: "登录与会话接口不向 Agent 开放" },
+  { pattern: /^\/api\/beta(?:\/|$)/u, reason: "内测注册与名额控制只能由人工操作，Agent 不得自助申请或改名额" },
   { pattern: /^\/api\/accounts(?:\/|$)/u, reason: "用户账号管理接口不向 Agent 开放" },
   { pattern: /^\/api\/system\/database-import(?:\/|$)/u, reason: "数据库迁移只允许人工管理员使用服务器授权码执行" },
   { pattern: /^\/api\/system\/database-maintenance(?:\/|$)/u, reason: "数据库维护控制面不向 Agent 开放" },
@@ -63,7 +64,13 @@ const externalPatterns = [
   /^\/api\/tools\/shipments\/sync-all$/u,
   /^\/api\/prospect-list\/[^/]+\/identity-bootstrap$/u,
   /^\/api\/prospect-strategies\/[^/]+\/runs$/u,
-  /^\/api\/prospect-campaigns\/[^/]+\/market-analysis-runs$/u
+  /^\/api\/prospect-campaigns\/[^/]+\/market-analysis-runs$/u,
+  // 抖音：三种真实外发动作。batch-approve 必须单独一条 ——
+  // /drafts/[^/]+/approve 匹配不到 /drafts/batch-approve（段数不同），
+  // 而它一次发 N 条评论，风险比单条更高，漏登记等于给批量外发开后门。
+  /^\/api\/douyin\/reply\/drafts\/[^/]+\/approve$/u,
+  /^\/api\/douyin\/reply\/drafts\/batch-approve$/u,
+  /^\/api\/douyin\/publish\/tasks\/[^/]+\/approve$/u
 ];
 
 const readOnlyPostPatterns = [

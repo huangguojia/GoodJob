@@ -5,7 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { activateNavView, openModal, state } from "../prototype-api";
-import { renderMailSectionNav } from "./mail-center";
+import { loadMailCenter } from "./view-chunks";
 import { ecLineChart, ecNiceMax, ecPct, ecShortLabel } from "./ec-charts";
 import { type User } from "./models";
 import { formatTime } from "./dashboard";
@@ -137,7 +137,7 @@ export async function renderEmailReturnFlow() {
     /* 发送台账仍可独立加载，资料状态沿用当前会话缓存。 */
   }
   box.className = "erf-page";
-  renderMailSectionNav();
+  void loadMailCenter().then((m) => m.renderMailSectionNav()).catch(() => {});
   const user = state.user;
   const syncState = !user?.inboundSyncEnabled
     ? "off"
@@ -573,6 +573,19 @@ export const mailCenterState: {
   assistResult: string;
   assistError: string;
   assistMessageId: string;
+  /** 邮件正文直接翻译：译文与引擎标注放 state，后台刷新整页重绘后不丢 */
+  translationMessageId: string;
+  translationLoading: boolean;
+  translationResult: {
+    text: string;
+    tier: "ai" | "mt" | "cli";
+    engine: string;
+    engineNote: string;
+    durationMs: number;
+  } | null;
+  translationError: string;
+  /** 翻译类型（与翻译插件同口径）：mt 机翻（默认）/ api / cli；auto 仅接口层保留 */
+  translateEngine: "mt" | "api" | "cli" | "auto";
   /** 写邮件弹窗：打开时的预填值与发送中标记（弹窗本身是临时 DOM，值走实时读取） */
   composeSending: boolean;
 } = {
@@ -611,6 +624,11 @@ export const mailCenterState: {
   assistResult: "",
   assistError: "",
   assistMessageId: "",
+  translationMessageId: "",
+  translationLoading: false,
+  translationResult: null,
+  translationError: "",
+  translateEngine: "mt",
   composeSending: false
 };
 

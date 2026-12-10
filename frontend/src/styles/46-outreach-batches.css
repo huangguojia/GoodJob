@@ -1,0 +1,305 @@
+/* 46-outreach-batches · 原 index.html <style> 块 18 · 顺序由 styles/index.css 维系 */
+
+            #outreach-batches { --ob-ink:#17233d; --ob-muted:#728099; --ob-line:#e4eaf3; }
+            #outreach-batches .ob-block { margin-bottom:18px; overflow:hidden; border:1px solid var(--ob-line); border-radius:10px; background:#fff; }
+            #outreach-batches .ob-block-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; border-bottom:1px solid var(--ob-line); background:#f8fafc; }
+            #outreach-batches .ob-block-head h2 { margin:0; color:var(--ob-ink); font-size:13px; }
+            #outreach-batches .ob-block-head small { display:block; margin-top:4px; color:var(--ob-muted); font-size:10px; font-weight:400; }
+            #outreach-batches .ob-head-count { margin-top:0; color:var(--ob-muted); font-size:11px; font-weight:500; }
+            #outreach-batches .ob-batch-list { display:grid; gap:12px; padding:14px 16px; }
+            /* 发信效果总览：已发 / 打开 / 回复 / 点击 / 退信 —— 数字沿用页面里的滚动动画 */
+            #outreach-batches .ob-engage-strip { display:flex; flex-wrap:wrap; align-items:baseline; gap:10px 32px; margin-bottom:14px; padding:12px 16px; border:1px solid var(--ob-line); border-radius:10px; background:linear-gradient(180deg,#f8fbfe,#f2f6fc); }
+            #outreach-batches .ob-engage-metric { display:flex; align-items:baseline; gap:5px; flex:0 1 auto; }
+            #outreach-batches .ob-engage-metric small { color:var(--ob-muted); font-size:11px; }
+            #outreach-batches .ob-engage-metric b { color:var(--ob-ink); font-size:19px; line-height:1; }
+            #outreach-batches .ob-engage-metric span { color:var(--ob-muted); font-size:11px; }
+            #outreach-batches .ob-engage-metric.is-open b { color:#2f6bc4; }
+            #outreach-batches .ob-engage-metric.is-reply b { color:#1d7a55; }
+            #outreach-batches .ob-engage-metric.is-bad b { color:#b03a3a; }
+            #outreach-batches .ob-engage-badges { display:inline-flex; gap:5px; margin-left:6px; }
+            /* ——— 一级：批次 ——— */
+            #outreach-batches .ob-batch { border:1px solid var(--ob-line); border-radius:11px; background:#fff; overflow:hidden; transition:border-color .18s var(--ease-out), box-shadow .18s var(--ease-out); }
+            #outreach-batches .ob-batch.is-open { border-color:#cddaea; box-shadow:0 14px 28px -26px rgba(23,35,61,.7); }
+            #outreach-batches .ob-batch-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:11px 13px; cursor:pointer; user-select:none; }
+            #outreach-batches .ob-batch-head:hover { background:#f8fafc; }
+            #outreach-batches .ob-batch-head:focus-visible { outline:2px solid #9db4d8; outline-offset:-2px; }
+            #outreach-batches .ob-batch-caret { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; color:#8595ad; transition:transform .26s var(--ease-out), color .26s var(--ease-out); }
+            #outreach-batches .ob-batch.is-open .ob-batch-caret { transform:rotate(90deg); color:#378ADD; }
+            #outreach-batches .ob-batch-seq { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:20px; padding:0 5px; border-radius:6px; background:#eef4fb; color:#3b5578; font-size:10.5px; font-weight:800; font-variant-numeric:tabular-nums; }
+            #outreach-batches .ob-batch-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:7px; min-width:0; flex:1 1 auto; }
+            #outreach-batches .ob-batch-title b { color:var(--ob-ink); font-size:12.5px; }
+            #outreach-batches .ob-batch-title small { color:var(--ob-muted); font-size:11px; }
+            #outreach-batches .ob-batch-stat { flex:0 0 auto; display:inline-flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--ob-muted); font-size:11px; }
+            #outreach-batches .ob-batch-stat .ob-next-send { color:#0b5f52; font-size:11px; font-weight:700; }
+            #outreach-batches .ob-batch-head .head-actions { flex:0 0 auto; display:flex; gap:6px; }
+            #outreach-batches .ob-batch-head .btn { min-height:26px; padding:3px 11px; font-size:11.5px; }
+            /* ——— 二级：批次内勾选的客户（左缩进 + 树形连线表明从属关系） ——— */
+            #outreach-batches .ob-batch-body { display:grid; gap:10px; padding:11px 13px 13px 40px; border-top:1px solid var(--ob-line); background:#fbfcfe; animation:obUnfold .3s var(--ease-out) backwards; }
+            #outreach-batches .ob-batch-rhythm { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+            #outreach-batches .ob-chip { padding:3px 9px; border:1px solid var(--ob-line); border-radius:999px; background:#fff; color:#5b6b82; font-size:10.5px; }
+            #outreach-batches .ob-cust-list { position:relative; display:grid; gap:6px; }
+            #outreach-batches .ob-cust-list::before { content:""; position:absolute; left:-14px; top:8px; bottom:8px; width:1px; background:#dbe4f0; }
+            #outreach-batches .ob-cust { position:relative; display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:6px 10px; padding:9px 11px; border:1px solid var(--ob-line); border-radius:9px; background:#fff; transition:border-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .18s var(--ease-out); }
+            #outreach-batches .ob-cust::before { content:""; position:absolute; left:-14px; top:50%; width:9px; height:1px; background:#dbe4f0; }
+            #outreach-batches .ob-cust:hover { transform:translateX(2px); border-color:#c9d6e8; box-shadow:0 8px 18px -16px rgba(23,35,61,.55); }
+            #outreach-batches .ob-cust-main { display:grid; gap:3px; min-width:0; }
+            #outreach-batches .ob-cust-name { display:flex; align-items:center; gap:7px; min-width:0; }
+            #outreach-batches .ob-cust-name b { color:var(--ob-ink); font-size:12.5px; font-weight:650; overflow-wrap:anywhere; }
+            #outreach-batches .ob-cust-mail { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:10.5px; color:var(--ob-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            #outreach-batches .ob-cust-steps { display:flex; flex-wrap:wrap; gap:5px; margin-top:1px; }
+            #outreach-batches .ob-pill { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border:1px solid var(--ob-line); border-radius:999px; background:#f8fafc; color:#66748c; font-size:10.5px; white-space:nowrap; }
+            #outreach-batches .ob-pill i { flex:0 0 auto; width:6px; height:6px; border-radius:50%; background:#cfd9e8; }
+            #outreach-batches .ob-pill.is-done { border-color:#bfe9db; background:#f1faf6; color:#0b5f52; }
+            #outreach-batches .ob-pill.is-done i { background:#12a37a; }
+            #outreach-batches .ob-pill.is-next { border-color:#f0dcb8; background:#fffaf0; color:#8a5a1b; }
+            #outreach-batches .ob-pill.is-next i { background:#e8a33d; box-shadow:0 0 0 3px rgba(232,163,61,.16); }
+            #outreach-batches .ob-pill.is-fail { border-color:#f0c9c9; background:#fdf5f5; color:#b03a3a; }
+            #outreach-batches .ob-pill.is-fail i { background:#d9534f; }
+            #outreach-batches .ob-cust-side { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+            #outreach-batches .ob-cust-side.is-row { flex-direction:row; align-items:center; gap:8px; }
+            #outreach-batches .ob-cust-side .btn { min-height:24px; padding:2px 10px; font-size:11px; }
+            #outreach-batches .ob-cust-foot { grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:7px; border-top:1px dashed var(--ob-line); }
+            #outreach-batches .ob-cust-foot .ob-note { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--ob-muted); }
+            #outreach-batches .ob-cust.is-skipped, #outreach-batches .ob-cust.is-removed { background:#fafbfc; border-style:dashed; }
+            #outreach-batches .ob-cust.is-skipped .ob-cust-name b, #outreach-batches .ob-cust.is-removed .ob-cust-name b { color:#7b8798; }
+            /* 成稿依据 + 阶段就地覆盖：只在有内容时出现，默认是安静的一行小字 */
+            #outreach-batches .ob-cust-basis { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:1px; }
+            #outreach-batches .ob-cust-basis .ob-note { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--ob-muted); }
+            #outreach-batches .ob-stage-select { display:inline-flex; align-items:center; gap:5px; color:var(--ob-muted); font-size:10.5px; }
+            #outreach-batches .ob-stage-select select { padding:1px 5px; border:1px solid var(--ob-line); border-radius:6px; background:#fff; color:#3b5578; font-size:10.5px; font-family:inherit; }
+            #outreach-batches .ob-stage-select select:hover { border-color:#9db4d8; }
+            #outreach-batches .ob-plan-list { display:grid; gap:10px; padding:14px 16px; }
+            #outreach-batches .ob-plan-card { border:1px solid var(--ob-line); border-radius:9px; padding:12px 14px; display:grid; gap:8px; cursor:pointer; }
+            #outreach-batches .ob-plan-card:hover { border-color:#9db4d8; }
+            /* 「已暂停」卡片：原先用暖黄底，夹在一排冷调白卡里显得发脏；
+               改成冷调石板蓝（与页面的 #378ADD / --ob-line 同色系），既一眼看出"这卡停着"，又不抢戏。 */
+            #outreach-batches .ob-plan-card.is-paused { background:linear-gradient(180deg,#f6f9fd,#edf2fa); border-color:#d5dfef; }
+            #outreach-batches .ob-plan-card.is-paused:hover { border-color:#9db4d8; }
+            #outreach-batches .ob-plan-card.is-stopped, #outreach-batches .ob-plan-card.is-completed { opacity:.82; }
+            #outreach-batches .ob-plan-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+            #outreach-batches .ob-plan-head b { color:var(--ob-ink); font-size:13px; }
+            #outreach-batches .ob-plan-meta { display:flex; flex-wrap:wrap; gap:12px; color:var(--ob-muted); font-size:11px; }
+            #outreach-batches .ob-plan-meta b { color:var(--ob-ink); }
+            #outreach-batches .ob-plan-track { height:6px; border-radius:4px; background:#edf1f7; overflow:hidden; display:flex; }
+            #outreach-batches .ob-plan-track i { display:block; height:100%; }
+            #outreach-batches .ob-plan-track .bar-sent { background:#1f9d6c; }
+            #outreach-batches .ob-plan-track .bar-progress { background:#378ADD; }
+            #outreach-batches .ob-plan-track .bar-failed { background:#d05b5b; }
+            #outreach-batches .ob-plan-track .bar-skipped { background:#c3ccda; }
+            #outreach-batches .ob-plan-status { font-size:11px; color:var(--ob-muted); }
+            #outreach-batches .ob-plan-status b { color:var(--ob-ink); }
+            #outreach-batches .ob-channel-note { margin:0 16px 10px; padding:9px 12px; border:1px solid #cfe6d8; border-left:3px solid #1f9d6c; border-radius:7px; background:#f2fbf6; color:#1c5f45; font-size:11px; line-height:1.7; }
+            #outreach-batches .ob-channel-note.is-missing { border-color:#f0d5b4; border-left-color:#c9812a; background:#fff8ee; color:#8a5a1b; }
+            #outreach-batches .ob-channel-note b { color:inherit; }
+            #outreach-batches .ob-plan-empty { display:grid; gap:9px; justify-items:center; padding:28px 18px; text-align:center; }
+            #outreach-batches .ob-plan-empty b { color:var(--ob-ink); font-size:14px; }
+            #outreach-batches .ob-plan-empty span { max-width:620px; color:var(--ob-muted); font-size:12px; line-height:1.85; }
+            #outreach-batches .ob-plan-empty .btn { min-height:32px; margin-top:4px; }
+            #outreach-batches .ob-empty { padding:26px 16px; text-align:center; }
+            #outreach-batches .ob-empty p { margin:0 0 12px; color:var(--ob-muted); font-size:12px; line-height:1.8; }
+            #outreach-batches .ob-empty .btn { min-height:30px; }
+            /* —— 动效：进场错峰 / 运行中呼吸 / 悬停反馈（沿用 --ease-out、--ease-expo 令牌） —— */
+            @keyframes obRise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+            @keyframes obBarGrow { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+            @keyframes obBarLive { 0%, 100% { opacity:.62; } 50% { opacity:1; } }
+            @keyframes obLiveBadge { 0%, 100% { box-shadow:0 0 0 0 rgba(31,157,108,.30); } 70% { box-shadow:0 0 0 6px rgba(31,157,108,0); } }
+            /* 区块整块进场，顺次错峰（page-head 是第 1 个子元素） */
+            #outreach-batches .ob-block { animation:obRise .42s var(--ease-expo) backwards; }
+            #outreach-batches .ob-block:nth-child(3) { animation-delay:.06s; }
+            /* 批次（一级）：错峰进场（--ob-i 由渲染函数按序号注入）+ 悬停抬升 */
+            #outreach-batches .ob-plan-card,
+            #outreach-batches .ob-batch { transition:border-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .18s var(--ease-out); animation:obRise .34s var(--ease-expo) backwards; animation-delay:calc(min(var(--ob-i, 0), 8) * 45ms); }
+            #outreach-batches .ob-plan-card:hover,
+            #outreach-batches .ob-batch:hover { transform:translateY(-1px); box-shadow:0 8px 18px -12px rgba(23,35,61,.45); }
+            #outreach-batches .ob-plan-card:active,
+            #outreach-batches .ob-batch:active { transform:translateY(0) scale(.997); }
+            /* 客户行（二级）：更细的错峰，序号用 --ob-j 避免继承一级的 --ob-i 导致越等越久 */
+            #outreach-batches .ob-cust { animation:obRise .3s var(--ease-out) backwards; animation-delay:calc(min(var(--ob-j, 0), 10) * 34ms); }
+            /* 展开二级列表：整体从上落下，说明"这一层是刚展开的" */
+            @keyframes obUnfold { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:none; } }
+            /* 进度条：从左生长；“处理中”段持续呼吸，暗示后台正在跑 */
+            #outreach-batches .ob-plan-track i { transform-origin:left center; animation:obBarGrow .85s var(--ease-expo) backwards; animation-delay:calc(var(--ob-seg, 0) * 90ms); }
+            #outreach-batches .ob-plan-track .bar-progress { animation:obBarGrow .85s var(--ease-expo) backwards, obBarLive 1.9s ease-in-out 1s infinite; animation-delay:calc(var(--ob-seg, 0) * 90ms), 1s; }
+            #outreach-batches .ob-plan-card.is-running .ob-plan-head .badge { animation:obLiveBadge 2.4s var(--ease-out) infinite; }
+            /* —— 动效第二组：数字滚动 / 扫光 / 运行光带 / 微反馈 —— */
+            @keyframes obNumFlash { 0% { color:#1f9d6c; } 100% { color:var(--ob-ink); } }
+            @keyframes obSheen { from { transform:translateX(-110%); } to { transform:translateX(320%); } }
+            @keyframes obRunBeam { 0% { transform:translateX(-100%); opacity:0; } 16% { opacity:1; } 84% { opacity:1; } 100% { transform:translateX(100%); opacity:0; } }
+            @keyframes obEmptyIn { from { opacity:0; transform:translateY(8px) scale(.985); } to { opacity:1; transform:none; } }
+            @keyframes obNextPulse { 0%, 100% { box-shadow:0 0 0 0 rgba(55,138,221,.45); opacity:1; } 70% { box-shadow:0 0 0 5px rgba(55,138,221,0); opacity:.72; } }
+            /* 数字：首次进视图从 0 滚上来；后续只在数值变化时滚动 + 闪一下（class 由 JS 挂/摘） */
+            #outreach-batches [data-ob-num] { font-variant-numeric:tabular-nums; display:inline-block; }
+            #outreach-batches [data-ob-num].is-flash { animation:obNumFlash .9s var(--ease-out); }
+            /* 进度条「处理中」段：一道高光持续扫过，暗示后台在跑 */
+            #outreach-batches .ob-plan-track .bar-progress { position:relative; overflow:hidden; background:linear-gradient(90deg,#378ADD,#5fa6ee); }
+            #outreach-batches .ob-plan-track .bar-progress::after { content:""; position:absolute; top:0; bottom:0; left:0; width:42%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.62),transparent); animation:obSheen 2.4s var(--ease-out) 1.1s infinite; }
+            /* 运行中的方案卡：顶边一条流动光带 */
+            #outreach-batches .ob-plan-card.is-running { position:relative; overflow:hidden; }
+            #outreach-batches .ob-plan-card.is-running::after { content:""; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,rgba(55,138,221,.9),transparent); animation:obRunBeam 3.2s ease-in-out .4s infinite; }
+            /* 「下一封」时间：前面一颗呼吸圆点 */
+            #outreach-batches .ob-next-send { display:inline-flex; align-items:center; gap:5px; }
+            #outreach-batches .ob-next-send::before { content:""; flex:0 0 auto; width:6px; height:6px; border-radius:50%; background:#378ADD; animation:obNextPulse 2.2s var(--ease-out) infinite; }
+            /* 按钮：按下回弹 + 悬停柔光 */
+            #outreach-batches .btn { transition:transform .12s var(--ease-out), box-shadow .18s var(--ease-out), background .18s var(--ease-out), border-color .18s var(--ease-out), color .18s var(--ease-out); }
+            #outreach-batches .btn:hover { box-shadow:0 4px 12px -8px rgba(23,35,61,.5); }
+            #outreach-batches .btn:active { transform:scale(.965); }
+            /* 空态：整块入场；主按钮一道高光扫过 */
+            #outreach-batches .ob-plan-empty,
+            #outreach-batches .ob-empty { animation:obEmptyIn .42s var(--ease-expo) backwards; }
+            #outreach-batches .ob-plan-empty .btn.primary,
+            #outreach-batches .ob-empty .btn.primary { position:relative; overflow:hidden; }
+            #outreach-batches .ob-plan-empty .btn.primary::after,
+            #outreach-batches .ob-empty .btn.primary::after { content:""; position:absolute; top:0; bottom:0; left:0; width:38%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.42),transparent); animation:obSheen 3.2s var(--ease-out) 1.4s infinite; }
+            /* 新建方案弹窗里的命中预览：结果块淡入 */
+            #obPlanPreviewBox > * { animation:obRise .3s var(--ease-out) backwards; }
+            /* 「刷新」按钮：悬停图标轻转，忙时持续旋转（is-busy 由 JS 挂 450ms 起） */
+            @keyframes obSpin { to { transform:rotate(360deg); } }
+            #outreach-batches #outreachBatchRefreshButton { display:inline-flex; align-items:center; gap:6px; }
+            #outreach-batches #outreachBatchRefreshButton .ob-refresh-ico { transition:transform .34s var(--ease-out); }
+            #outreach-batches #outreachBatchRefreshButton:hover .ob-refresh-ico { transform:rotate(120deg); }
+            #outreach-batches #outreachBatchRefreshButton.is-busy { opacity:.72; }
+            #outreach-batches #outreachBatchRefreshButton.is-busy .ob-refresh-ico { animation:obSpin .85s linear infinite; }
+
+            /* ================= 「方案详情 / 批次明细」结构化卡片 =================
+               原先每条目标是 flex-wrap 平铺，信息一多就糊成一片文字。
+               改成：头部（公司+邮箱 | 状态徽章）→ 三步时间轴 → 页脚（结论 / 操作）。
+               弹窗与页面共用同一套 .opd-* 结构，故两处都注入色板变量。 */
+            #outreach-batches, .outreach-plan-detail-modal { --opd-ink:#17233d; --opd-muted:#728099; --opd-line:#e4eaf3; }
+            /* 详情弹窗：默认只有 520px，装不下这些内容 */
+            .modal.outreach-plan-detail-modal { width:min(900px, calc(100vw - 32px)); }
+            .outreach-plan-detail-modal .modal-body { padding:16px 20px 18px; }
+            /* 详情是只读视图，弹窗骨架自带的那句「填写信息后保存…」在这里没有意义 */
+            .outreach-plan-detail-modal #modalDescription { display:none; }
+            /* 新建方案弹窗：手动名单勾选列表需要宽度 */
+            .modal.outreach-plan-create-modal { width:min(760px, calc(100vw - 32px)); }
+            .outreach-plan-create-modal .modal-body { max-height:min(72vh, 640px); overflow:auto; }
+            /* 新建同样只读提示噪音；并给 .form-field 压住 hidden 的情况上双保险 */
+            .outreach-plan-create-modal #modalDescription { display:none; }
+            .outreach-plan-create-modal #obPlanManualFields[hidden] { display:none; }
+            /* 目标来源：两张可选卡片（选中态高亮） */
+            .ob-plan-mode-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+            .ob-plan-mode-card { display:flex; gap:8px; align-items:flex-start; padding:9px 11px; border:1px solid var(--line,#dfe5ee); border-radius:10px; cursor:pointer; background:#fff; transition:border-color .15s, background .15s, box-shadow .15s; }
+            .ob-plan-mode-card:hover { border-color:#b9cce8; }
+            .ob-plan-mode-card:has(input:checked) { border-color:#378ADD; background:#f5f9ff; box-shadow:0 1px 4px -2px rgba(55,138,221,.45); }
+            .ob-plan-mode-card input { margin-top:2px; }
+            .ob-plan-mode-card b { display:block; font-size:12px; color:var(--ink,#17233d); }
+            .ob-plan-mode-card small { display:block; margin-top:2px; font-size:11px; color:var(--text-tertiary,#8a94a6); }
+            /* 自定义步骤卡片：序号是小徽章，不再是 16px 的大字 */
+            .ob-plan-step-card { border:1px solid var(--line,#dfe5ee); border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#fbfcfe; }
+            .ob-plan-step-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+            .ob-plan-step-head small { color:var(--text-tertiary,#8a94a6); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .ob-plan-step-tag { flex:0 0 auto; display:inline-flex; align-items:center; padding:2px 9px; border-radius:999px; background:#eef4fc; border:1px solid #d5e3f6; color:#1f5fa8; font-size:11px; font-weight:600; }
+            .ob-plan-source-tabs .btn.active { border-color:#378ADD; background:#f5f9ff; color:#1f5fa8; }
+            .ob-plan-pick-list { max-height:240px; overflow:auto; border:1px solid var(--line,#dfe5ee); border-radius:8px; background:#fbfcfe; }
+            .ob-plan-pick-row { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid #eef1f6; cursor:pointer; font-size:12px; }
+            .ob-plan-pick-row:last-of-type { border-bottom:none; }
+            .ob-plan-pick-row:hover { background:#f3f7fd; }
+            .ob-plan-pick-row .ob-plan-pick-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink,#17233d); font-weight:600; }
+            .ob-plan-pick-row small { flex:0 0 auto; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-tertiary,#8a94a6); }
+            .ob-plan-pick-row .ob-plan-pick-noemail { color:#b45309; font-style:normal; }
+            .ob-plan-pick-empty { padding:14px; text-align:center; color:var(--text-tertiary,#8a94a6); font-size:12px; }
+            .ob-plan-pick-chip { display:inline-flex; align-items:center; gap:4px; padding:3px 6px 3px 10px; border:1px solid #cfe0f5; background:#f5f9ff; border-radius:999px; font-size:11px; color:#1f5fa8; max-width:220px; }
+            .ob-plan-pick-chip span, .ob-plan-pick-chip { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .ob-plan-pick-chip button { border:none; background:none; cursor:pointer; color:#5b6b82; font-size:13px; line-height:1; padding:0 3px; }
+            .ob-plan-pick-chip button:hover { color:#b03a3a; }
+            /* 发件邮箱池（个人设置） */
+            .mailbox-pool-list { display:grid; gap:8px; margin-top:12px; }
+            .mailbox-pool-empty { padding:16px; text-align:center; color:var(--text-tertiary,#8a94a6); font-size:12px; border:1px dashed var(--line,#dfe5ee); border-radius:10px; background:#fbfcfe; }
+            .mailbox-pool-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:10px 12px; border:1px solid var(--line,#dfe5ee); border-radius:10px; background:#fff; animation:mbPoolIn .3s var(--ease-out,cubic-bezier(.22,1,.36,1)) backwards; animation-delay:calc(min(var(--mb-i,0),8) * 40ms); }
+            .mailbox-pool-row:hover { border-color:#b9cce8; }
+            .mailbox-pool-row.is-off { background:#f6f8fb; }
+            .mailbox-pool-row.is-off .mailbox-pool-main b { color:var(--text-tertiary,#8a94a6); }
+            .mailbox-pool-main { min-width:0; }
+            .mailbox-pool-main b { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink,#17233d); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .mailbox-pool-main small { display:block; margin-top:3px; font-size:11px; color:var(--text-tertiary,#8a94a6); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .mailbox-pool-side { flex:0 0 auto; }
+            .mailbox-pool-actions { display:flex; gap:6px; flex:0 0 auto; }
+            @keyframes mbPoolIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+            @media (prefers-reduced-motion: reduce) { .mailbox-pool-row { animation:none; } }
+            /* 发件邮箱登记弹窗 */
+            .modal.sender-mailbox-modal { width:min(640px, calc(100vw - 32px)); }
+            .sender-mailbox-modal #modalDescription { display:none; }
+
+            /* 顶部概览：状态 + 关键指标 + 分段进度条 */
+            .opd-overview { display:grid; gap:12px; margin-bottom:14px; padding:14px 16px; border:1px solid var(--opd-line); border-radius:12px; background:linear-gradient(180deg,#fbfdff,#f5f9fd); }
+            .opd-overview-head { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+            .opd-overview-head > em { font-style:normal; font-size:12px; color:var(--opd-muted); }
+            .opd-metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(92px, 1fr)); gap:8px; }
+            .opd-metric { display:grid; gap:1px; padding:8px 10px; border:1px solid var(--opd-line); border-radius:9px; background:#fff; }
+            .opd-metric b { font-size:17px; font-weight:650; line-height:1.15; color:var(--opd-ink); font-variant-numeric:tabular-nums; }
+            .opd-metric b .of { font-size:11px; font-weight:500; color:var(--opd-muted); }
+            .opd-metric small { font-size:10.5px; color:var(--opd-muted); }
+            .opd-metric.is-blue b { color:#1f6feb; }
+            .opd-metric.is-green b { color:#0b7a5f; }
+            .opd-metric.is-amber b { color:#b45309; }
+            .opd-metric.is-red b { color:#c0392b; }
+            .opd-bar { display:flex; height:7px; border-radius:99px; background:#e9eef7; overflow:hidden; }
+            .opd-bar > i { display:block; height:100%; transform-origin:left center; animation:obBarGrow .8s var(--ease-expo) backwards; }
+            .opd-bar > i.sent { background:#378ADD; }
+            .opd-bar > i.progress { background:#12a37a; }
+            .opd-bar > i.failed { background:#d9534f; }
+            .opd-bar > i.skipped { background:#c3ccda; }
+
+            /* 目标卡片 */
+            .opd-targets { display:grid; gap:9px; }
+            .opd-target { display:grid; gap:9px; padding:12px 14px; border:1px solid var(--opd-line); border-radius:12px; background:#fff; animation:obRise .3s var(--ease-out) backwards; animation-delay:calc(min(var(--opd-i, 0), 10) * 38ms); transition:border-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .18s var(--ease-out); }
+            .opd-target:hover { transform:translateY(-1px); border-color:#c9d6e8; box-shadow:0 8px 18px -14px rgba(23,35,61,.5); }
+            .opd-target.is-skipped, .opd-target.is-removed { background:#fbfcfe; border-style:dashed; }
+            .opd-target-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+            .opd-target-id { display:grid; gap:2px; min-width:0; }
+            .opd-target-id b { font-size:13.5px; font-weight:650; color:var(--opd-ink); overflow-wrap:anywhere; }
+            .opd-target-id small { font-size:11px; color:var(--opd-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            /* 目标编号：拿不到公司名时用它说明"这是内部标识"，等宽字体一眼就和公司名区分开 */
+            .opd-target-id small.opd-ref { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:10px; letter-spacing:.01em; }
+            .opd-target-head .badge { flex:0 0 auto; }
+            .opd-target-tags { flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:5px; }
+
+            /* 三步时间轴：点 + 连线，而不是「第 1 封已发 …第 2 封计划 …」连成一串 */
+            .opd-steps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); margin:0; padding:0; list-style:none; }
+            .opd-step { display:grid; gap:1px; padding-right:10px; min-width:0; }
+            .opd-rail { display:flex; align-items:center; height:10px; }
+            .opd-dot { flex:0 0 auto; width:9px; height:9px; border-radius:50%; background:#fff; border:2px solid #cfd9e8; box-sizing:border-box; }
+            .opd-link { flex:1 1 auto; height:2px; margin-left:3px; border-radius:2px; background:#e9eef7; }
+            .opd-step:last-child .opd-link { display:none; }
+            .opd-step > b { font-size:11px; font-weight:600; color:var(--opd-ink); }
+            .opd-step > small { font-size:10.5px; color:var(--opd-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .opd-step.is-done .opd-dot { background:#12a37a; border-color:#12a37a; }
+            .opd-step.is-done .opd-link { background:#bfe9db; }
+            .opd-step.is-next .opd-dot { border-color:#e8a33d; box-shadow:0 0 0 3px rgba(232,163,61,.14); }
+            .opd-step.is-fail .opd-dot { background:#d9534f; border-color:#d9534f; }
+            .opd-step.is-fail > small { color:#b03a3a; }
+
+            /* 卡片页脚：结论 / 主题预览 + 右侧操作 */
+            .opd-target-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:9px; border-top:1px dashed var(--opd-line); }
+            .opd-note { flex:1 1 auto; min-width:0; font-size:11px; color:var(--opd-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .opd-target-foot .btn { flex:0 0 auto; min-height:26px; padding:3px 11px; font-size:11.5px; }
+            .opd-target-foot > .btn:first-of-type { margin-left:auto; }
+            .opd-empty { padding:26px 14px; text-align:center; color:var(--opd-muted); font-size:12px; }
+
+            @media (prefers-reduced-motion: reduce) {
+              #outreach-batches [data-ob-num].is-flash,
+              #outreach-batches .ob-plan-track .bar-progress::after,
+              #outreach-batches .ob-plan-card.is-running::after,
+              #outreach-batches .ob-next-send::before,
+              #outreach-batches .ob-plan-empty,
+              #outreach-batches .ob-empty,
+              #outreach-batches .ob-plan-empty .btn.primary::after,
+              #outreach-batches .ob-empty .btn.primary::after,
+              .opd-target,
+              .opd-bar > i,
+              #obPlanPreviewBox > * { animation:none; }
+              #outreach-batches #outreachBatchRefreshButton:hover .ob-refresh-ico { transform:none; }
+              #outreach-batches #outreachBatchRefreshButton.is-busy .ob-refresh-ico { animation:none; }
+              #outreach-batches .btn:active { transform:none; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+              #outreach-batches .ob-block,
+              #outreach-batches .ob-plan-card,
+              #outreach-batches .ob-batch,
+              #outreach-batches .ob-batch-body,
+              #outreach-batches .ob-cust,
+              #outreach-batches .ob-plan-track i,
+              #outreach-batches .ob-plan-track .bar-progress,
+              #outreach-batches .ob-plan-head .badge { animation:none; }
+            }
+          

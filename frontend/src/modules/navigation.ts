@@ -324,8 +324,11 @@ export async function restoreSession() {
   let user: User;
   try {
     ({ user } = await api<{ user: User }>("/api/auth/me"));
-  } catch {
+  } catch (error) {
     localStorage.removeItem(storage.user);
+    // 内测到期/封禁不是「登录失效」：直接跳到期页，别让用户对着登录框猜原因
+    const { handleBetaLoginFailure } = await import("./beta-program");
+    await handleBetaLoginFailure(error);
     return;
   }
   localStorage.setItem(storage.user, JSON.stringify(user));

@@ -44,11 +44,15 @@ export interface AppState {
   leadIntentFilter: string;
   leadSourceFilter: string;
   leadFollowFilter: string;
-  /** 只看有客户回复的线索（绿色邮箱图标来源） */
-  leadReplyFilter: "all" | "replied";
+  /** 按客户是否已回复筛选（聊天 + 邮件都算；已回复的线索会打 💬/✉ 标记） */
+  leadReplyFilter: "all" | "replied" | "none";
+  /** 按是否被「一键触达」发过筛选（与「已跟进」独立：那个看人工活动流，这个看触达发送明细） */
+  leadTouchFilter: "all" | "touched" | "untouched";
   selectedLeadIds: string[];
   leadSearch: string;
   leadPage: number;
+  /** 线索列表每页条数（分页条可切换 10/20/50/100，默认 10） */
+  leadPageSize: number;
   whatsappThreads: WhatsAppThread[];
   whatsappMessages: WhatsAppMessage[];
   whatsappBinding: WhatsAppBinding | null;
@@ -304,6 +308,7 @@ export const viewLabels: Record<string, string> = {
   "packaging-plans": "包装方案",
   "customer-pool": "客户公池",
   whatsapp: "即刻沟通",
+  "bot-workforce": "Bot 军团",
   "outreach-journey": "发信明细",
   "outreach-customer-journey": "开发信过程",
   "customer-detail": "客户全景",
@@ -311,6 +316,7 @@ export const viewLabels: Record<string, string> = {
   "development-email": "开发信",
   "email-return-flow": "开发信回流",
   "mail-center": "邮件中心",
+  "social-douyin": "社媒",
   pipeline: "商机",
   orders: "订单",
   "order-detail": "订单详情",

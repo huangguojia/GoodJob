@@ -1475,7 +1475,13 @@ export class Repository {
     );
   }
 
-  /** 明细行按 `(run_id, conversation_key)` 覆盖写：重跑同一天不会把同一会话记两遍。 */
+  /**
+   * 明细行按 `(run_id, conversation_key)` 覆盖写：重跑同一天不会把同一会话记两遍。
+   *
+   * `created_at` 跟着刷新 —— 它被界面读成「已同步 11:38」，代表**最近一次写入**。
+   * 早先只更新内容不改时间，于是 11:38 追加的那条记录仍显示 10:33 的时间，
+   * 用户按那个时间去 CRM 里找，找到的是另一条。
+   */
   async saveFollowupSyncItem(input: Omit<import("../../shared/types.js").FollowupSyncItem, "id" | "createdAt">): Promise<void> {
     const timestamp = dbTime(new Date().toISOString());
     const existing = await this.database.query<{ id: string }>(
@@ -1485,8 +1491,8 @@ export class Repository {
     if (existing.rows[0]) {
       await this.database.query(
         `UPDATE followup_sync_items SET contact_name=$2,contact_phone=$3,kind=$4,status=$5,customer_id=$6,lead_id=$7,activity_id=$8,
-           message_count=$9,summary=$10,error=$11 WHERE id=$1`,
-        [existing.rows[0].id, input.contactName, input.contactPhone, input.kind, input.status, input.customerId, input.leadId, input.activityId, input.messageCount, input.summary, input.error]
+           message_count=$9,summary=$10,error=$11,created_at=$12 WHERE id=$1`,
+        [existing.rows[0].id, input.contactName, input.contactPhone, input.kind, input.status, input.customerId, input.leadId, input.activityId, input.messageCount, input.summary, input.error, timestamp]
       );
       return;
     }
@@ -1502,6 +1508,23 @@ export class Repository {
     const result = await this.database.query<Record<string, unknown>>(
       `SELECT * FROM followup_sync_items WHERE run_id=$1 AND ($2::text IS NULL OR owner_user_id=$2) ORDER BY created_at,contact_phone LIMIT 500`,
       [runId, ownerUserId ?? null]
+    );
+    return result.rows.map((row) => this.mapFollowupSyncItemRow(row));
+  }
+
+  /**
+   * 按 `run_date` 取这一天的全部明细（跨 run）。
+   *
+   * 「预览里标出哪些已经同步过」用它 —— 明细挂在 run 上，而 run 按
+   * `(owner_user_id, run_date)` 唯一，所以同一天不管手动还是定时、点了几次，
+   * 拿到的都是同一批行。`run_date` 记的是区间的末日（`to`），
+   * 因此「今天」与「最近 3 天」在同一天跑出来的记录也共用这一批。
+   */
+  async listFollowupSyncItemsByRunDate(ownerUserId: string, runDate: string): Promise<import("../../shared/types.js").FollowupSyncItem[]> {
+    const result = await this.database.query<Record<string, unknown>>(
+      `SELECT i.* FROM followup_sync_items i JOIN followup_sync_runs r ON r.id=i.run_id
+        WHERE r.owner_user_id=$1 AND r.run_date=$2 ORDER BY i.created_at, i.contact_phone LIMIT 500`,
+      [ownerUserId, runDate]
     );
     return result.rows.map((row) => this.mapFollowupSyncItemRow(row));
   }
@@ -1778,8 +1801,27 @@ export class Repository {
     return inserted;
   }
 
-  async updateMessageStatus(id: string, status: MessageStatus, providerMessageId?: string): Promise<ChatMessage> {
+  /**
+   * 修正一条已存在消息的时间。**只给「同一份历史重新导入」这条自愈路径用**。
+   *
+   * 0.7.x 导入把 WhatsApp 的本地时间当 UTC 存，东八区每条消息都晚 8 小时；按真时区重导
+   * 一遍时幂等键认得出是同一条（键用墙上时间），于是不会重复插入 —— 那就得把时间改对，
+   * 否则那条旧记录永远停在错误的日期上，跟进同步会一直把昨天的会话算成今天。
+   */
+  async repairMessageOccurredAt(id: string, occurredAt: string): Promise<void> {
+    const message = await this.getMessage(id);
+    if (!message) return;
+    await this.database.query("UPDATE messages SET occurred_at=$2 WHERE id=$1", [id, dbTime(occurredAt)]);
+    // 会话列表按 `last_message_at` 排序：只改消息不重算，列表会停在旧时间上。
+    // 用 SQL 里的 MAX 直接写回，避免把数据库里的 DATETIME 读成 JS Date 再写一遍 ——
+    // 那条路上 mysql2 会按进程本地时区解释，正好又制造一次时区漂移。
     await this.database.query(
+      "UPDATE conversations SET last_message_at=(SELECT MAX(m.occurred_at) FROM messages m WHERE m.conversation_id=$1),updated_at=$2 WHERE id=$1",
+      [message.conversationId, dbTime(new Date().toISOString())]
+    );
+  }
+
+  async updateMessageStatus(id: string, status: MessageStatus, providerMessageId?: string): Promise<ChatMessage> {    await this.database.query(
       "UPDATE messages SET status=$2,provider_message_id=COALESCE($3,provider_message_id) WHERE id=$1",
       [id, status, providerMessageId ?? null]
     );

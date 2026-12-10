@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { hostname, platform, release } from "node:os";
 import { promisify } from "node:util";
+import { executeAntigravityTask, antigravityProcessEnvironment, resolveAntigravityBinary } from "./antigravity-adapter.js";
 import { executeCodexTask, resolveCodexBinary } from "./codex-adapter.js";
 import { executeMuseTask, museProcessEnvironment, resolveMuseBinary } from "./muse-adapter.js";
 import { executeWorkbuddyTask, resolveWorkbuddyBinary, workbuddyProcessEnvironment } from "./workbuddy-adapter.js";
@@ -12,7 +13,7 @@ import type { RunnerConfig, RunnerIdentity, TaskEventInput } from "./types.js";
 const execFileAsync = promisify(execFile);
 export const RUNNER_VERSION = "0.1.0";
 
-type CliKind = "codex" | "workbuddy" | "muse";
+type CliKind = "codex" | "workbuddy" | "muse" | "antigravity";
 
 /**
  * 探测失败原因。区分"本机没装"与"装了但起不来"很重要：
@@ -48,7 +49,8 @@ function describeProbeFailure(binary: string, error: unknown) {
 const probeFailures: Record<CliKind, { missing: boolean; reason: string }> = {
   codex: { missing: false, reason: "" },
   workbuddy: { missing: false, reason: "" },
-  muse: { missing: false, reason: "" }
+  muse: { missing: false, reason: "" },
+  antigravity: { missing: false, reason: "" }
 };
 
 async function probeCliVersion(binary: string, args: string[], timeout: number, kind: CliKind, env?: NodeJS.ProcessEnv) {
@@ -88,6 +90,15 @@ export async function detectMuseVersion(binary = resolveMuseBinary()) {
   // 只取最后一行有效输出：启动横幅/更新提示可能混在前面
   return output.split("\n").map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 80) || "";
 }
+
+/**
+ * 探测 Google Antigravity CLI（`agy`）版本；未安装时返回空字符串，能力自动关闭。
+ * 给 20s：agy 启动时会做一次账号资格校验（loadCodeAssist），网络慢时比 muse 更久。
+ */
+export async function detectAntigravityVersion(binary = resolveAntigravityBinary()) {
+  const output = await probeCliVersion(binary, ["--version"], 20_000, "antigravity", antigravityProcessEnvironment());
+  return output.split("\n").map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 80) || "";
+}
 /** CLI 探测结果缓存有效期；心跳每 10s 一次，没必要每次重跑三个 CLI 进程 */
 const IDENTITY_TTL_MS = 5 * 60_000;
 /**
@@ -115,6 +126,7 @@ interface CliDetectionCache {
   codex: CliProbeState;
   workbuddy: CliProbeState;
   muse: CliProbeState;
+  antigravity: CliProbeState;
   /** 进入"掉线快速重探"窗口的时刻；全部正常时归零 */
   regressedAt: number;
 }
@@ -147,7 +159,8 @@ export function cliDetectionSnapshot() {
     regressedAt: cliDetection.regressedAt,
     codex: { ...cliDetection.codex },
     workbuddy: { ...cliDetection.workbuddy },
-    muse: { ...cliDetection.muse }
+    muse: { ...cliDetection.muse },
+    antigravity: { ...cliDetection.antigravity }
   };
 }
 
@@ -169,11 +182,12 @@ function recoverable(state: CliProbeState, kind: CliKind) {
   return !probeFailures[kind].missing && Boolean(probeFailures[kind].reason);
 }
 
-function capabilitiesFor(codexVersion: string, workbuddyVersion: string, museVersion = "") {
+function capabilitiesFor(codexVersion: string, workbuddyVersion: string, museVersion = "", antigravityVersion = "") {
   return [
     ...(codexVersion ? ["codex", "browser"] : []),
     ...(workbuddyVersion ? ["workbuddy"] : []),
-    ...(museVersion ? ["muse"] : [])
+    ...(museVersion ? ["muse"] : []),
+    ...(antigravityVersion ? ["antigravity"] : [])
   ];
 }
 
@@ -192,12 +206,14 @@ export async function detectRunnerClis(options: {
   detectCodex?: () => Promise<string>;
   detectWorkbuddy?: () => Promise<string>;
   detectMuse?: () => Promise<string>;
+  detectAntigravity?: () => Promise<string>;
 } = {}) {
   const now = Date.now();
   if (!options.force && cliDetection) {
     const recovering = recoverable(cliDetection.codex, "codex")
       || recoverable(cliDetection.workbuddy, "workbuddy")
-      || recoverable(cliDetection.muse, "muse");
+      || recoverable(cliDetection.muse, "muse")
+      || recoverable(cliDetection.antigravity, "antigravity");
     const degraded = recovering && now - cliDetection.regressedAt >= RECOVERY_WINDOW_MS;
     const ttl = options.ttlMs
       ?? (recovering ? (degraded ? DEGRADED_TTL_MS : options.recoveryTtlMs ?? RECOVERY_TTL_MS) : IDENTITY_TTL_MS);
@@ -205,27 +221,38 @@ export async function detectRunnerClis(options: {
       return {
         codexVersion: cliDetection.codex.version,
         workbuddyVersion: cliDetection.workbuddy.version,
-        museVersion: cliDetection.muse.version
+        museVersion: cliDetection.muse.version,
+        antigravityVersion: cliDetection.antigravity.version
       };
     }
   }
-  const [codexRaw, workbuddyRaw, museRaw] = await Promise.all([
+  const [codexRaw, workbuddyRaw, museRaw, antigravityRaw] = await Promise.all([
     (options.detectCodex || (() => detectCodexVersion()))().catch(() => ""),
     (options.detectWorkbuddy || (() => detectWorkbuddyVersion()))().catch(() => ""),
-    (options.detectMuse || (() => detectMuseVersion()))().catch(() => "")
+    (options.detectMuse || (() => detectMuseVersion()))().catch(() => ""),
+    (options.detectAntigravity || (() => detectAntigravityVersion()))().catch(() => "")
   ]);
-  const codex = carryOver(codexRaw, cliDetection?.codex || { version: "", failures: 0, everDetected: false });
-  const workbuddy = carryOver(workbuddyRaw, cliDetection?.workbuddy || { version: "", failures: 0, everDetected: false });
-  const muse = carryOver(museRaw, cliDetection?.muse || { version: "", failures: 0, everDetected: false });
-  const regressed = recoverable(codex, "codex") || recoverable(workbuddy, "workbuddy") || recoverable(muse, "muse");
+  const blank = { version: "", failures: 0, everDetected: false };
+  const codex = carryOver(codexRaw, cliDetection?.codex || blank);
+  const workbuddy = carryOver(workbuddyRaw, cliDetection?.workbuddy || blank);
+  const muse = carryOver(museRaw, cliDetection?.muse || blank);
+  const antigravity = carryOver(antigravityRaw, cliDetection?.antigravity || blank);
+  const regressed = recoverable(codex, "codex") || recoverable(workbuddy, "workbuddy")
+    || recoverable(muse, "muse") || recoverable(antigravity, "antigravity");
   cliDetection = {
     at: now,
     codex,
     workbuddy,
     muse,
+    antigravity,
     regressedAt: regressed ? (cliDetection?.regressedAt || now) : 0
   };
-  return { codexVersion: codex.version, workbuddyVersion: workbuddy.version, museVersion: muse.version };
+  return {
+    codexVersion: codex.version,
+    workbuddyVersion: workbuddy.version,
+    museVersion: muse.version,
+    antigravityVersion: antigravity.version
+  };
 }
 
 /**
@@ -234,7 +261,7 @@ export async function detectRunnerClis(options: {
  */
 export function runnerCliIssue() {
   const parts: string[] = [];
-  for (const [kind, label] of [["codex", "Codex CLI"], ["workbuddy", "WorkBuddy CLI"], ["muse", "Muse Code"]] as const) {
+  for (const [kind, label] of [["codex", "Codex CLI"], ["workbuddy", "WorkBuddy CLI"], ["muse", "Muse Code"], ["antigravity", "Antigravity CLI"]] as const) {
     const state = cliDetection?.[kind];
     const failure = probeFailures[kind];
     if (state && !state.version && failure.reason && !failure.missing) parts.push(`${label} 暂不可用：${failure.reason}`);
@@ -243,7 +270,7 @@ export function runnerCliIssue() {
 }
 
 export async function runnerIdentity(workspaces: string[]): Promise<RunnerIdentity> {
-  const { codexVersion, workbuddyVersion, museVersion } = await detectRunnerClis();
+  const { codexVersion, workbuddyVersion, museVersion, antigravityVersion } = await detectRunnerClis();
   const identity: RunnerIdentity = {
     hostname: hostname(),
     platform: `${platform()} ${release()}`,
@@ -251,7 +278,8 @@ export async function runnerIdentity(workspaces: string[]): Promise<RunnerIdenti
     codexVersion,
     workbuddyVersion,
     museVersion,
-    capabilities: capabilitiesFor(codexVersion, workbuddyVersion, museVersion),
+    antigravityVersion,
+    capabilities: capabilitiesFor(codexVersion, workbuddyVersion, museVersion, antigravityVersion),
     workspaces
   };
   identitySnapshot = { key: workspaces.join("|"), identity, at: Date.now() };
@@ -330,7 +358,10 @@ export async function runOneClaim(config: RunnerConfig, outerSignal?: AbortSigna
   const publisher = eventPublisher(client, claim.task.id, claim.leaseToken);
   try {
     const adapter = claim.task.adapter;
-    const adapterLabel = adapter === "workbuddy" ? "WorkBuddy CLI" : adapter === "muse" ? "Muse Code" : "Codex CLI";
+    const adapterLabel = adapter === "workbuddy" ? "WorkBuddy CLI"
+      : adapter === "muse" ? "Muse Code"
+        : adapter === "antigravity" ? "Antigravity CLI"
+          : "Codex CLI";
     await client.event(claim.task.id, claim.leaseToken, { eventType: "status", message: `正在启动 ${adapterLabel}` });
     const result = adapter === "workbuddy"
       ? await executeWorkbuddyTask(claim.task, {
@@ -344,12 +375,18 @@ export async function runOneClaim(config: RunnerConfig, outerSignal?: AbortSigna
           signal: controller.signal,
           onEvent: (event) => publisher.push(event)
         })
-        : await executeCodexTask(claim.task, {
-          allowedWorkspaces: config.workspaces,
-          browserMcpUrl,
-          signal: controller.signal,
-          onEvent: (event) => publisher.push(event)
-        });
+        : adapter === "antigravity"
+          ? await executeAntigravityTask(claim.task, {
+            allowedWorkspaces: config.workspaces,
+            signal: controller.signal,
+            onEvent: (event) => publisher.push(event)
+          })
+          : await executeCodexTask(claim.task, {
+            allowedWorkspaces: config.workspaces,
+            browserMcpUrl,
+            signal: controller.signal,
+            onEvent: (event) => publisher.push(event)
+          });
     await publisher.flush();
     await client.complete(claim.task.id, claim.leaseToken, result);
   } catch (error) {

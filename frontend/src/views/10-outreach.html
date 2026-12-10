@@ -1,0 +1,117 @@
+        <div class="view" id="outreach-batches">
+          <div class="mail-section-nav"></div>
+          <div class="page-head">
+            <div><h1>自动发信</h1></div>
+            <div class="head-actions">
+              <button class="btn primary" id="outreachPlanCreateButton" type="button">新建自动发送方案</button>
+              <button class="btn" id="outreachBatchRefreshButton" type="button"><svg class="ob-refresh-ico" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13.1 8a5.1 5.1 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><path d="M13.1 2.6v3.4H9.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>刷新</button>
+            </div>
+          </div>
+          <section class="ob-engage-strip" id="outreachEngageStrip" hidden></section>
+          <section class="ob-block">
+            <div class="ob-block-head"><div><h2>自动发送任务</h2></div></div>
+            <div class="ob-channel-note" id="outreachSendChannelNote"></div>
+            <div class="ob-plan-list" id="outreachPlanList"></div>
+          </section>
+          <section class="ob-block" id="outreachManualBatchBlock">
+            <div class="ob-block-head">
+              <div><h2>手动批次（勾选指定客户发送）</h2></div>
+              <small class="ob-head-count" id="outreachManualBatchCount"></small>
+            </div>
+            <!-- 一级：批次；二级：该批次勾选进来的客户（嵌套在批次内） -->
+            <div class="ob-batch-list" id="outreachBatchList"></div>
+          </section>
+          
+        </div>
+
+        <div class="view" id="outreach-journey">
+          <div class="mail-section-nav"></div>
+          <header class="oj-head">
+            <div>
+              <h1>发信明细</h1>
+              <p>把发信批次、自动方案、单发记录按「客户」聚合成一行：这家客户现在处于哪个开发阶段、共发了几封、有没有回复、有没有做过背调。点任意一行进入该客户的开发信过程档案。</p>
+            </div>
+            <div class="head-actions">
+              <select id="ojScopeFilter" aria-label="查看范围"><option value="self">只看我名下</option><option value="team">看整个团队</option></select>
+              <button class="btn" id="ojRefreshButton" type="button">刷新</button>
+            </div>
+          </header>
+          <section class="oj-summary" id="ojSummary"></section>
+          <div class="oj-toolbar">
+            <input id="ojSearch" placeholder="搜索公司、联系人、邮箱或主题" aria-label="搜索发信明细">
+            <select id="ojStageFilter" aria-label="按阶段筛选"><option value="all">全部阶段</option></select>
+            <button class="btn" id="ojResetButton" type="button">重置</button>
+          </div>
+          <section class="oj-list">
+            <table>
+              <thead><tr><th>客户 / 收件人</th><th>当前阶段</th><th>发送进度</th><th>最近一封</th><th>回复情况</th><th>打开 / 点击</th><th>背调</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody id="ojTableBody"></tbody>
+            </table>
+            <div class="oj-mobile" id="ojMobileList"></div>
+          </section>
+        </div>
+
+        <div class="view" id="outreach-customer-journey">
+          <div id="outreachCustomerJourneyPage"></div>
+        </div>
+
+        
+
+        <div class="view" id="sales-skill-center">
+          <div class="page-head">
+            <div><h1>销售技能中心</h1><span>内置 Skill 与团队蒸馏打法归拢于此；原「Agent Skills」「超级销售」入口保留</span></div>
+            <div class="head-actions">
+              <button class="btn" id="sscTabSkillsButton" type="button">内置技能</button>
+              <button class="btn" id="sscTabSalesButton" type="button">超级销售</button>
+              <button class="btn" id="sscRefreshButton" type="button">刷新</button>
+            </div>
+          </div>
+          <section class="ssc-block" id="sscSkillsPane">
+            <div class="ssc-grid" id="sscSkillCards"></div>
+          </section>
+          <section class="ssc-block" id="sscSalesPane" hidden>
+            <div class="ssc-sales-metrics" id="sscSalesMetrics"></div>
+            <div class="ssc-grid" id="sscSalesCards"></div>
+          </section>
+          
+        </div>
+
+        <div class="view" id="agent-skills">
+          <div class="page-head">
+            <div><h1>Skill 资源中心</h1><span>查找、学习并获取团队精选 Skill</span></div>
+            <div class="head-actions"><button class="btn" id="agentSkillsRefreshButton" type="button">刷新</button><button class="btn primary" id="agentSkillAddButton" type="button" hidden>上架 Skill</button></div>
+          </div>
+          <div class="agent-skills-summary">
+            <div><span>可用 Skill</span><b id="agentSkillsActiveCount">0</b></div>
+            <div><span>系统技能</span><b id="agentSkillsSystemCount">0</b></div>
+            <div><span>下载资源</span><b id="agentSkillsBusinessCount">0</b></div>
+            <div><span>累计获取</span><b id="agentSkillsDirectory">0</b></div>
+          </div>
+          <details class="agent-tuning-lab">
+            <summary><span>指令匹配诊断</span><small>验证 Agent 会调用哪些 Skill</small></summary>
+            <div class="agent-tuning-command">
+              <input id="agentTuningGoalInput" type="text" placeholder="输入一句真实业务指令" autocomplete="off">
+              <button class="btn primary" id="agentTuningInspectButton" type="button">诊断</button>
+            </div>
+            <div class="agent-tuning-result" id="agentTuningResult" hidden></div>
+          </details>
+          <section class="agent-skills-catalog">
+            <div class="agent-skills-toolbar">
+              <label class="agent-skills-search"><span>搜索 Skill</span><input id="agentSkillsSearchInput" type="search" placeholder="名称、说明、模块、触发语或作者"></label>
+              <label><span>分类</span><select id="agentSkillsCategoryFilter"><option value="all">全部分类</option></select></label>
+              <label><span>状态</span><select id="agentSkillsStatusFilter"><option value="all">全部状态</option><option value="active">系统启用</option><option value="published">已上架</option><option value="draft">草稿</option><option value="archived">已归档</option></select></label>
+              <label><span>获取方式</span><select id="agentSkillsSourceFilter"><option value="all">全部来源</option><option value="builtin">系统内置</option><option value="download">下载包</option><option value="repository">代码仓库</option><option value="marketplace">Skill 市场</option><option value="manual">人工获取</option></select></label>
+            </div>
+            <div class="agent-skills-result-head"><b id="agentSkillsResultCount">0 个 Skill</b><span>点击卡片查看获取与安装资料</span></div>
+            <div class="agent-skills-grid" id="agentSkillsGrid"><div class="agent-skills-empty">正在加载 Skills</div></div>
+          </section>
+          <div class="agent-skill-drawer-backdrop" id="agentSkillDrawerBackdrop"></div>
+          <aside class="agent-skills-detail" id="agentSkillsDetail" aria-hidden="true">
+            <div class="agent-skills-welcome"><span>SK</span><div><h2>选择一个 Skill</h2></div></div>
+          </aside>
+          
+        </div>
+
+        
+        
+        

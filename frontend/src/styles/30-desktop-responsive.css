@@ -1,0 +1,348 @@
+/* 30-desktop-responsive · 原 index.html <style> 块 2（id=desktop-responsive-overrides） · 顺序由 styles/index.css 维系 */
+
+          /* Desktop density is tuned independently from the mobile navigation rules above. */
+          @media (min-width: 761px) {
+            html,
+            body {
+              height: 100%;
+              overflow: hidden;
+            }
+
+            .shell {
+              height: 100vh;
+              min-height: 0;
+              overflow: hidden;
+            }
+
+            .sidebar {
+              position: relative;
+              top: auto;
+              height: 100vh;
+              min-height: 0;
+              overflow: hidden;
+            }
+
+            .main {
+              height: 100vh;
+              min-height: 0;
+              overflow-x: hidden;
+              overflow-y: auto;
+              overscroll-behavior: contain;
+              scrollbar-gutter: stable;
+            }
+          }
+
+          @media (min-width: 1181px) {
+            html,
+            body {
+              overflow-x: hidden;
+            }
+
+            .shell {
+              grid-template-columns: 228px minmax(0, 1fr);
+            }
+
+            .main,
+            .workspace,
+            .view,
+            .page-head,
+            .panel,
+            .section,
+            .content-grid,
+            .content-grid > * {
+              min-width: 0;
+            }
+
+            .workspace {
+              width: 100%;
+              max-width: 1680px;
+              margin-inline: auto;
+              padding: 18px 22px 30px;
+            }
+
+            .topbar {
+              height: 62px;
+              padding-inline: 22px;
+              gap: 14px;
+            }
+
+            .command:focus-within {
+              width: min(340px, 30vw);
+            }
+
+            .page-head {
+              gap: 14px;
+              margin-bottom: 11px;
+            }
+
+            .page-head > :first-child {
+              min-width: 0;
+            }
+
+            .page-head h1,
+            h1 {
+              max-width: 100%;
+              overflow-wrap: anywhere;
+            }
+
+            .head-actions,
+            .customer-head-actions,
+            .mail-studio-actions,
+            .top-actions {
+              flex-shrink: 0;
+            }
+
+            .table-wrap {
+              max-width: 100%;
+              overflow-x: auto;
+            }
+
+            .command-center {
+              grid-template-columns: minmax(0, 1.18fr) minmax(280px, .82fr);
+            }
+
+            .dashboard-grid {
+              grid-template-columns: minmax(0, 1.28fr) minmax(300px, .82fr);
+            }
+
+            .content-grid {
+              grid-template-columns: minmax(0, 1fr) minmax(300px, .34fr);
+            }
+
+            .lead-workbench {
+              grid-template-columns: minmax(0, 1.12fr) minmax(300px, .88fr);
+            }
+
+            .lead-finder-grid {
+              grid-template-columns: minmax(250px, .78fr) minmax(0, 1.55fr) minmax(260px, .77fr);
+            }
+
+            .lead-hero {
+              grid-template-columns: minmax(0, 1.28fr) minmax(300px, .72fr);
+            }
+
+            .ai-studio-grid {
+              grid-template-columns: minmax(440px, .82fr) minmax(0, 1.18fr);
+            }
+
+            .prospect-list-layout {
+              grid-template-columns: minmax(320px, .76fr) minmax(0, 1.24fr);
+            }
+
+            .customer-map-workspace {
+              grid-template-columns: minmax(0, 1fr) minmax(290px, 320px);
+            }
+
+            .customer-page-grid,
+            .research-layout {
+              grid-template-columns: minmax(0, 1.2fr) minmax(270px, .8fr);
+            }
+
+            .mail-studio-layout {
+              grid-template-columns: 220px minmax(0, 1fr) 250px;
+            }
+
+            .doc-studio {
+              grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+            }
+
+            .task-run-workspace {
+              grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
+            }
+
+            .daily-report-layout,
+            .inbox-layout {
+              grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+            }
+
+            body #whatsapp .wa-layout {
+              grid-template-columns: minmax(230px, 260px) minmax(0, 1fr) minmax(250px, 276px);
+            }
+          }
+
+          @media (min-width: 1181px) and (max-width: 1365px) {
+            .shell {
+              grid-template-columns: 216px minmax(0, 1fr);
+            }
+
+            .sidebar {
+              padding-inline: 10px;
+            }
+
+            .topbar {
+              height: 58px;
+              padding-inline: 16px;
+            }
+
+            .command:focus-within {
+              width: min(300px, 28vw);
+            }
+
+            .workspace {
+              padding: 14px 16px 24px;
+            }
+
+            .page-head {
+              margin-bottom: 9px;
+            }
+
+            .page-head h1,
+            h1 {
+              font-size: 22px;
+            }
+
+            .sub {
+              font-size: 12px;
+            }
+
+            .command-center {
+              grid-template-columns: minmax(0, 1.1fr) minmax(260px, .9fr);
+              gap: 10px;
+            }
+
+            .dashboard-grid {
+              grid-template-columns: minmax(0, 1.18fr) minmax(280px, .82fr);
+              gap: 10px;
+            }
+
+            .content-grid {
+              grid-template-columns: minmax(0, 1fr) minmax(270px, .32fr);
+              gap: 10px;
+            }
+
+            .panel.section,
+            #customers .panel.section {
+              padding: 14px;
+            }
+
+            .lead-workbench {
+              grid-template-columns: minmax(0, 1.06fr) minmax(270px, .94fr);
+              gap: 10px;
+            }
+
+            .lead-finder-grid {
+              grid-template-columns: minmax(220px, .72fr) minmax(0, 1.56fr) minmax(240px, .72fr);
+              gap: 10px;
+            }
+
+            .lead-hero {
+              grid-template-columns: minmax(0, 1.2fr) minmax(270px, .8fr);
+            }
+
+            .ai-studio-grid {
+              grid-template-columns: 1fr;
+              gap: 14px;
+            }
+
+            .prospect-list-layout {
+              grid-template-columns: minmax(290px, .72fr) minmax(0, 1.28fr);
+            }
+
+            .customer-map-workspace {
+              grid-template-columns: minmax(0, 1fr) 286px;
+              min-height: 560px;
+            }
+
+            .customer-map-stage {
+              min-height: clamp(560px, calc(100vh - 238px), 700px);
+            }
+
+            .customer-page-grid,
+            .research-layout {
+              grid-template-columns: minmax(0, 1.14fr) minmax(250px, .86fr);
+              gap: 10px;
+            }
+
+            .mail-studio-layout {
+              grid-template-columns: 204px minmax(0, 1fr) 232px;
+              gap: 9px;
+            }
+
+            .doc-studio {
+              grid-template-columns: minmax(0, 1fr) minmax(0, .88fr);
+              gap: 10px;
+            }
+
+            .task-run-workspace {
+              grid-template-columns: minmax(0, 1.12fr) minmax(260px, .88fr);
+              gap: 10px;
+            }
+
+            .task-run-stream {
+              height: 400px;
+            }
+
+            .daily-report-layout,
+            .inbox-layout {
+              grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+            }
+
+            body #whatsapp .wa-layout {
+              grid-template-columns: minmax(214px, 238px) minmax(0, 1fr) minmax(228px, 252px);
+            }
+          }
+
+          @media (min-width: 1680px) {
+            .shell {
+              grid-template-columns: 248px minmax(0, 1fr);
+            }
+
+            .topbar {
+              height: 66px;
+              padding-inline: 28px;
+            }
+
+            .workspace {
+              max-width: none;
+              margin-inline: 0;
+              padding: 22px 28px 36px;
+            }
+
+            .command-center,
+            .dashboard-grid,
+            .lead-workbench,
+            .lead-finder-grid,
+            .research-layout,
+            .mail-studio-layout,
+            .task-run-workspace {
+              gap: 16px;
+            }
+
+            .command-center {
+              grid-template-columns: minmax(0, 1.24fr) minmax(360px, .76fr);
+            }
+
+            .dashboard-grid {
+              grid-template-columns: minmax(0, 1.4fr) minmax(360px, .9fr);
+            }
+
+            .content-grid {
+              grid-template-columns: minmax(0, 1fr) 360px;
+              gap: 16px;
+            }
+
+            .customer-map-workspace {
+              grid-template-columns: minmax(0, 1fr) 340px;
+            }
+
+            .customer-page-grid {
+              grid-template-columns: minmax(0, 1.16fr) minmax(340px, .84fr);
+            }
+
+            .research-layout {
+              grid-template-columns: minmax(0, 1.38fr) minmax(340px, .62fr);
+            }
+
+            .mail-studio-layout {
+              grid-template-columns: 250px minmax(0, 1fr) 300px;
+            }
+
+            .task-run-workspace {
+              grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr);
+            }
+
+            body #whatsapp .wa-layout {
+              grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(280px, 320px);
+            }
+          }
+        

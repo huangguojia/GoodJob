@@ -1,8 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { htmlIncludes } from "./src/build/html-assemble";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), htmlIncludes()],
   server: {
     proxy: {
       "/whatsapp-plugin/api": {

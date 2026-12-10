@@ -25,6 +25,8 @@ await writeFile(
 );
 await writeFile(fakeCodex, `
 import { writeFileSync } from "node:fs";
+// Runner 会先探一次 \`--help\` 判断能不能传 --approve-for-me；这里照老版 Codex 的能力回答。
+if (process.argv.includes("--help")) { console.log("  --approve-for-me  Approve for me"); process.exit(0); }
 let prompt = "";
 process.stdin.resume();
 process.stdin.on("data", (chunk) => { prompt += chunk.toString("utf8"); });
@@ -44,6 +46,7 @@ process.stdin.on("end", () => {
 `, { mode: 0o700 });
 await chmod(fakeCodex, 0o700);
 await writeFile(lingeringCodex, `
+if (process.argv.includes("--help")) { console.log("  --approve-for-me"); process.exit(0); }
 process.stdin.resume();
 process.stdin.on("end", () => {
   console.log(JSON.stringify({type:"thread.started",thread_id:"thread_lingering"}));
@@ -405,13 +408,15 @@ let workbuddyProbes = 0;
 const firstDetection = await detectRunnerClis({
   detectCodex: async () => { codexProbes += 1; return "codex 1.0.0"; },
   detectWorkbuddy: async () => { workbuddyProbes += 1; return "codebuddy 2.156.0"; },
-  detectMuse: async () => ""
+  detectMuse: async () => "",
+  detectAntigravity: async () => ""
 });
-assert.deepEqual(firstDetection, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.156.0", museVersion: "" });
+assert.deepEqual(firstDetection, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.156.0", museVersion: "", antigravityVersion: "" });
 await detectRunnerClis({
   detectCodex: async () => { codexProbes += 1; return "codex 9.9.9"; },
   detectWorkbuddy: async () => { workbuddyProbes += 1; return "codebuddy 9.9.9"; },
-  detectMuse: async () => ""
+  detectMuse: async () => "",
+  detectAntigravity: async () => ""
 });
 assert.equal(codexProbes, 1, "TTL 内必须复用缓存，不得重复启动 CLI");
 assert.equal(workbuddyProbes, 1, "TTL 内必须复用缓存，不得重复启动 CLI");
@@ -419,16 +424,17 @@ const flakyDetection = await detectRunnerClis({
   force: true,
   detectCodex: async () => { throw new Error("probe timeout"); },
   detectWorkbuddy: async () => { throw new Error("probe timeout"); },
-  detectMuse: async () => ""
+  detectMuse: async () => "",
+  detectAntigravity: async () => ""
 });
-assert.deepEqual(flakyDetection, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.156.0", museVersion: "" },
+assert.deepEqual(flakyDetection, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.156.0", museVersion: "", antigravityVersion: "" },
   "单次探测失败必须保留上一次检测到的版本与能力");
 for (let attempt = 0; attempt < 3; attempt += 1) {
-  await detectRunnerClis({ force: true, detectCodex: async () => "", detectWorkbuddy: async () => "", detectMuse: async () => "" });
+  await detectRunnerClis({ force: true, detectCodex: async () => "", detectWorkbuddy: async () => "", detectMuse: async () => "", detectAntigravity: async () => "" });
 }
 assert.deepEqual(
-  await detectRunnerClis({ force: true, detectCodex: async () => "", detectWorkbuddy: async () => "", detectMuse: async () => "" }),
-  { codexVersion: "", workbuddyVersion: "", museVersion: "" },
+  await detectRunnerClis({ force: true, detectCodex: async () => "", detectWorkbuddy: async () => "", detectMuse: async () => "", detectAntigravity: async () => "" }),
+  { codexVersion: "", workbuddyVersion: "", museVersion: "", antigravityVersion: "" },
   "连续失败达阈值后必须承认 CLI 已不在，不能一直挂着不可用的能力"
 );
 
@@ -443,10 +449,11 @@ const recovered = await detectRunnerClis({
   recoveryTtlMs: 10,
   detectCodex: async () => { recoveryProbes += 1; return "codex 1.0.0"; },
   detectWorkbuddy: async () => { recoveryProbes += 1; return "codebuddy 2.160.0"; },
-  detectMuse: async () => ""
+  detectMuse: async () => "",
+  detectAntigravity: async () => ""
 });
 assert.equal(recoveryProbes, 2, "掉线窗口内必须重新探测，而不是死等 5 分钟 TTL");
-assert.deepEqual(recovered, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.160.0", museVersion: "" },
+assert.deepEqual(recovered, { codexVersion: "codex 1.0.0", workbuddyVersion: "codebuddy 2.160.0", museVersion: "", antigravityVersion: "" },
   "CLI 一恢复，能力就要立刻回来");
 assert.equal(cliDetectionSnapshot()?.regressedAt, 0, "恢复后必须退出快速重探窗口");
 assert.equal(runnerCliIssue(), "", "CLI 正常时不得上报故障");
@@ -541,11 +548,14 @@ console.log(JSON.stringify({ type: "run.usage", usage: { input_tokens: 1200, out
 process.exit(0);
 `, { mode: 0o755 });
 
-  // 模型标记：只取 model，effort 丢弃；标记行从正文剥掉
+  // 模型/档位标记：model 与 effort 都取；标记行从正文剥掉
   const museProfile = parseMuseCliProfile('[[gj-cli-options {"model":"muse-wonder-1.0","effort":"high"}]]\n给出结论');
   assert.equal(museProfile.profile.model, "muse-wonder-1.0");
+  assert.equal(museProfile.profile.effort, "high", "effort 要透传给 --reasoning-effort");
   assert.equal(museProfile.prompt, "给出结论");
   assert.equal(parseMuseCliProfile("没有标记的正文").profile.model, "", "无标记时不传 --model");
+  assert.equal(parseMuseCliProfile('[[gj-cli-options {"effort":"ultra"}]]\nx').profile.effort, "ultra", "ultra 是合法档位");
+  assert.equal(parseMuseCliProfile('[[gj-cli-options {"effort":"turbo"}]]\nx').profile.effort, "", "白名单外的档位丢弃，不交给 CLI");
 
   // help 探测：只认 help 里真实出现的开关，避免旧版本因未知参数直接退出
   const museFlags = parseMuseExecFlags("--json  --model <id>  --disable-approval  --sandbox-network <mode>");
@@ -553,8 +563,15 @@ process.exit(0);
   assert.equal(museFlags.has("--prompt-file"), false);
   const museReadOnly = buildMuseExecArgs({ profile: museProfile.profile, flags: museFlags, executionMode: "read_only", prompt: "x" });
   assert.deepEqual(museReadOnly, ["exec", "--json", "--disable-approval", "--sandbox-network", "unrestricted", "--model", "muse-wonder-1.0", "x"]);
-  const museMinimal = buildMuseExecArgs({ profile: { model: "muse-spark-1.3" }, flags: new Set<string>(), executionMode: "workspace_write", prompt: "y" });
+  const museMinimal = buildMuseExecArgs({ profile: { model: "muse-spark-1.3", effort: "" }, flags: new Set<string>(), executionMode: "workspace_write", prompt: "y" });
   assert.deepEqual(museMinimal, ["exec", "--json", "y"], "help 探不到时退化成最小参数集，不传未知开关");
+  // 档位：CLI 支持该开关才传，且写在 prompt 之前
+  const museEffortFlags = new Set(["--json", "--reasoning-effort", "--model"]);
+  const museWithEffort = buildMuseExecArgs({ profile: { model: "", effort: "ultra" }, flags: museEffortFlags, executionMode: "read_only", prompt: "z" });
+  assert.deepEqual(museWithEffort, ["exec", "--json", "--reasoning-effort", "ultra", "z"], "档位写在 prompt 之前；这套 flags 没探测到 --sandbox-network 就不加");
+  // 老版本 CLI 没有 --reasoning-effort：静默不传，不能让任务因未知参数直接失败
+  const museNoEffortFlag = buildMuseExecArgs({ profile: { model: "", effort: "high" }, flags: new Set(["--json"]), executionMode: "read_only", prompt: "z" });
+  assert.deepEqual(museNoEffortFlag, ["exec", "--json", "z"]);
 
   // 事件解析：助手文本 / 用量 / 未知事件兜底
   assert.equal(parseMuseEvent(JSON.stringify({ type: "assistant.message", text: "答案" })).text, "答案");

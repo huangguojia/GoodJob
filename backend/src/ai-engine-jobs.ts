@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, RowDataPacket } from "mysql2/promise";
-import type { AiEngineAdapter, EmailEngineSource, ResearchEngineSource } from "./ai-engine-settings.js";
+import { AI_ENGINE_ADAPTERS, type AiEngineAdapter, type EmailEngineSource, type ResearchEngineSource } from "./ai-engine-settings.js";
 
 // ---------------------------------------------------------------------------
 // AI 引擎作业（ai_engine_jobs）
@@ -106,7 +106,9 @@ function rowToJob(row: AiEngineJobRow): AiEngineJob {
     entityType: row.entity_type,
     entityId: row.entity_id,
     source: row.source as AiEngineJob["source"],
-    adapter: row.adapter === "workbuddy" || row.adapter === "codex" || row.adapter === "muse" ? row.adapter : "",
+    // 用统一白名单判断：这里原来手抄了 workbuddy / codex / muse，
+    // 新增引擎（antigravity）时漏改，导致写进库的引擎读回来变成空串。
+    adapter: (AI_ENGINE_ADAPTERS as string[]).includes(row.adapter) ? row.adapter as AiEngineAdapter : "",
     runnerId: row.runner_id,
     cliTaskId: row.cli_task_id,
     status: row.status === "succeeded" || row.status === "failed" ? row.status : "running",

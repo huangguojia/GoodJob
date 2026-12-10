@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Cloud,
   ExternalLink,
+  FlaskConical,
   HardDrive,
   LogOut,
   MessageSquareText,
@@ -29,6 +30,23 @@ interface Props {
   onOpenAccessSettings(): void;
 }
 
+/* 登录形式切换（用户 2026-12-09 要求「即刻沟通顶部切换三种登录形式」）：
+   账号页顶部三段切换，选中后由下方动作行直接发起对应创建/登录流程；
+   默认固定为「无头绑定」（Baileys 扫码绑定，用户当前使用的模式）；
+   可用性跟随 capabilities——officialOnly 禁 Baileys，demo 未启用禁 Demo。 */
+const loginModeOptions: Array<{
+  id: ProviderKind;
+  label: string;
+  description: string;
+  hint: string;
+  actionLabel: string;
+  icon: typeof QrCode;
+}> = [
+  { id: "baileys", label: "无头绑定", description: "Baileys 免费通道", hint: "创建账号后用手机扫码，服务端无头会话绑定（当前默认）", actionLabel: "创建账号并扫码", icon: QrCode },
+  { id: "meta", label: "官方 API", description: "Meta Cloud API", hint: "创建账号后在接入设置绑定 Meta App、WABA 与 Token", actionLabel: "创建官方账号", icon: Cloud },
+  { id: "demo", label: "测试登录", description: "Demo 演示通道", hint: "本机演示环境，无需真实 WhatsApp 凭据", actionLabel: "创建测试账号", icon: FlaskConical }
+];
+
 export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspace, onOpenAccessSettings }: Props) {
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
@@ -43,6 +61,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   const [error, setError] = useState<string | null>(null);
   const [retentionMode, setRetentionMode] = useState<"immediate" | "days">("immediate");
   const [retentionDays, setRetentionDays] = useState(30);
+  const [loginMode, setLoginMode] = useState<ProviderKind>("baileys");
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
   const updateAccountCache = (account: ChannelAccount) => {
@@ -181,6 +200,9 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
     connect.mutate(account.id);
   };
 
+  const currentLoginMode = loginModeOptions.find((item) => item.id === loginMode) ?? loginModeOptions[0];
+  const ModeIcon = currentLoginMode.icon;
+
   return (
     <div className="page page-accounts">
       <div className="page-heading">
@@ -198,6 +220,36 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
           </button>
         </div>
       </div>
+
+      <section className="login-mode-bar" aria-label="登录形式切换">
+        <div className="strategy-segments login-mode-segments" role="group" aria-label="三种登录形式">
+          {loginModeOptions.map((option) => {
+            const Icon = option.icon;
+            const selected = loginMode === option.id;
+            const baileysBlocked = option.id === "baileys" && capabilitiesQuery.data?.officialOnly === true;
+            const demoBlocked = option.id === "demo" && !capabilitiesQuery.data?.demoProviderEnabled;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={selected ? "is-selected" : ""}
+                aria-pressed={selected}
+                title={baileysBlocked ? "当前为官方专用模式，Baileys 通道已禁用" : demoBlocked ? "演示通道未启用" : undefined}
+                disabled={baileysBlocked || demoBlocked}
+                onClick={() => setLoginMode(option.id)}
+              >
+                <Icon size={17} /><span><strong>{option.label}</strong><small>{option.description}</small></span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="login-mode-action">
+          <span><strong>当前形式：{currentLoginMode.label} · {currentLoginMode.description}</strong><small>{currentLoginMode.hint}</small></span>
+          <button className="button primary" onClick={() => setShowCreate(true)}>
+            <ModeIcon size={16} /> {currentLoginMode.actionLabel}
+          </button>
+        </div>
+      </section>
 
       {/* DESIGN.md：条件化的阶段提示才允许常驻。officialOnly 运行时根本创建不出 Baileys 账号，
           这条风险警示只会变成噪音；非 officialOnly 时才展示（等 capabilities 明确返回再显示，
@@ -277,7 +329,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
         </div>
       )}
 
-      {showCreate && <CreateAccountModal demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} defaultProvider={integrationPreferenceQuery.data?.defaultProvider ?? "baileys"} onClose={() => setShowCreate(false)} onCreated={(account) => {
+      {showCreate && <CreateAccountModal demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} defaultProvider={loginMode} onClose={() => setShowCreate(false)} onCreated={(account) => {
         setShowCreate(false);
         onSelectAccount(account.id);
         updateAccountCache(account);
@@ -311,7 +363,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   );
 }
 
-function CreateAccountModal({ demoProviderEnabled, defaultProvider, onClose, onCreated }: { demoProviderEnabled: boolean; defaultProvider: "baileys" | "meta"; onClose(): void; onCreated(account: ChannelAccount): void }) {
+function CreateAccountModal({ demoProviderEnabled, defaultProvider, onClose, onCreated }: { demoProviderEnabled: boolean; defaultProvider: ProviderKind; onClose(): void; onCreated(account: ChannelAccount): void }) {
   const [provider, setProvider] = useState<ProviderKind>(defaultProvider);
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);

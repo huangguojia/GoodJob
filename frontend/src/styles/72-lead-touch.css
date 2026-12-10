@@ -1,0 +1,356 @@
+/* 72-lead-touch · 线索自动触达（勾选 → 排队 → 每隔 N 分钟发一条）
+   入口在线索列表的批量工具条；弹窗左设置 / 右任务进度与名单。
+   与 70-lead-sync 共用同一套视觉语言（pane 编号 + 连续读数，不做并排白格子）。 */
+
+/* 入口按钮：任务在跑时按钮本身就是进度牌 */
+#leads #leadBatchTouchButton.is-touching {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--brand-tint);
+  cursor: progress;
+  font-variant-numeric: tabular-nums;
+}
+#leads #leadBatchTouchButton.is-touching::before {
+  content: "";
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  animation: ltouch-blink 1.3s var(--ease-out) infinite;
+}
+@keyframes ltouch-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+.modal.lead-touch-modal { width: min(880px, calc(100vw - 32px)); }
+.lead-touch-modal #modalDescription { display: none; }
+
+.lead-touch-modal .ltouch { font-size: 13px; color: var(--ink); }
+
+/* 顶部「这次会这样发」：一行说清 方式 · 渠道 · 间隔 · 条数。
+   用户最容易迷路的地方就是「我到底用的是模板还是 AI」，这句就是答案。 */
+.lead-touch-modal .ltouch-now {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 12px; margin-bottom: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--brand-tint), var(--surface-2));
+}
+.lead-touch-modal .ltouch-now-main { display: grid; gap: 2px; min-width: 0; }
+.lead-touch-modal .ltouch-now-main b { font-size: 12.5px; letter-spacing: -.01em; }
+.lead-touch-modal .ltouch-now-main small { color: var(--muted); font-size: 11px; }
+.lead-touch-modal .ltouch-top-meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 顶部筛选条：默认勾选的「只发没跟进过的人」。勾着走品牌色，取消后变虚线条，
+   一眼能看出这次到底会不会把已经联系过的人再发一遍。 */
+.lead-touch-modal .ltouch-scope {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 12px; margin-bottom: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--line));
+  border-radius: 10px;
+  background: var(--brand-tint);
+  cursor: pointer;
+  transition: background .14s var(--ease-out), border-color .14s var(--ease-out);
+}
+.lead-touch-modal .ltouch-scope:has(input:not(:checked)) {
+  background: var(--surface-2);
+  border-color: var(--line);
+  border-style: dashed;
+}
+.lead-touch-modal .ltouch-scope input {
+  flex: 0 0 auto; width: 15px; height: 15px; margin: 0;
+  accent-color: var(--brand); cursor: pointer;
+}
+.lead-touch-modal .ltouch-scope input:disabled { cursor: not-allowed; }
+.lead-touch-modal .ltouch-scope-copy { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.lead-touch-modal .ltouch-scope-copy b { font-size: 12.5px; font-weight: 700; }
+.lead-touch-modal .ltouch-scope-copy em { font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.lead-touch-modal .ltouch-scope-count {
+  flex: 0 0 auto; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.lead-touch-modal .ltouch-scope-count.is-hit {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+.lead-touch-modal .ltouch-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.lead-touch-modal .ltouch-pane { padding: 16px 18px 18px; min-width: 0; background: var(--surface); }
+.lead-touch-modal .ltouch-pane + .ltouch-pane { border-left: 1px solid var(--line); background: linear-gradient(180deg, #fbfcfe, var(--surface)); }
+/* 右栏竖排：进度块在上，名单吃掉剩余高度，名单滚动条不出卡片 */
+.lead-touch-modal aside.ltouch-pane { display: flex; flex-direction: column; min-height: 0; }
+.lead-touch-modal aside.ltouch-pane > .ltouch-list-head { flex: 0 0 auto; }
+
+.lead-touch-modal .ltouch-pane-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.lead-touch-modal .ltouch-index {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 7px;
+  display: grid; place-items: center;
+  font: 700 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--brand); background: var(--brand-tint); border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.lead-touch-modal .ltouch-pane-head > div { display: grid; gap: 3px; min-width: 0; }
+.lead-touch-modal .ltouch-pane-head strong { font-size: 13.5px; letter-spacing: -.01em; }
+.lead-touch-modal .ltouch-pane-head small { color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+
+.lead-touch-modal .ltouch-field { display: grid; gap: 6px; margin-bottom: 13px; }
+.lead-touch-modal .ltouch-field > span { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.lead-touch-modal .ltouch-field > span em { font-style: normal; font-size: 10px; font-weight: 600; color: var(--brand); background: var(--brand-tint); border-radius: 4px; padding: 1px 5px; }
+.lead-touch-modal .ltouch-field input,
+.lead-touch-modal .ltouch-field textarea {
+  width: 100%; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+  font-size: 12.5px; line-height: 1.55;
+  transition: border-color .14s var(--ease-out), box-shadow .14s var(--ease-out);
+}
+.lead-touch-modal .ltouch-field input { height: 34px; padding: 0 10px; }
+.lead-touch-modal .ltouch-field textarea { resize: vertical; min-height: 140px; font-family: inherit; }
+.lead-touch-modal .ltouch-field input:focus,
+.lead-touch-modal .ltouch-field textarea:focus {
+  outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring);
+}
+.lead-touch-modal .ltouch-field input:disabled,
+.lead-touch-modal .ltouch-field textarea:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+.lead-touch-modal .ltouch-field small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+.lead-touch-modal .ltouch-interval { display: flex; align-items: center; gap: 8px; }
+.lead-touch-modal .ltouch-interval input { width: 88px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.lead-touch-modal .ltouch-presets { display: flex; gap: 4px; }
+.lead-touch-modal .ltouch-preset {
+  min-width: 30px; height: 26px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); color: var(--muted);
+  font-size: 11.5px; cursor: pointer;
+  transition: all .14s var(--ease-out);
+}
+.lead-touch-modal .ltouch-preset:hover { border-color: var(--brand); color: var(--brand); }
+.lead-touch-modal .ltouch-preset.active { border-color: var(--brand); color: var(--brand); background: var(--brand-tint); }
+
+/* 渠道策略：一排等宽选项。不做成 5 张卡片——这里选的是一个枚举，不是 5 个独立开关 */
+.lead-touch-modal .ltouch-channels { display: flex; flex-wrap: wrap; gap: 4px; }
+.lead-touch-modal .ltouch-channel {
+  flex: 1 1 auto; min-width: 64px; height: 30px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); color: var(--muted);
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: all .14s var(--ease-out);
+}
+.lead-touch-modal .ltouch-channel:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.lead-touch-modal .ltouch-channel.active {
+  border-color: var(--brand); color: var(--brand); background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+.lead-touch-modal .ltouch-channel:disabled { cursor: not-allowed; opacity: .5; }
+.lead-touch-modal .ltouch-channel.active:disabled { opacity: .78; }
+
+/* hidden 要显式写：.ltouch-field 自己是 display: grid，会盖掉 [hidden] 的 UA 样式 */
+.lead-touch-modal .ltouch-field[hidden] { display: none; }
+
+/* 名单行里的通道标签 */
+.lead-touch-modal .ltouch-tag {
+  flex: 0 0 auto; padding: 0 5px; border-radius: 4px;
+  font-size: 9.5px; font-weight: 600; letter-spacing: .02em;
+  color: var(--brand); background: var(--brand-tint);
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent);
+  white-space: nowrap;
+}
+
+.lead-touch-modal .ltouch-vars { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.lead-touch-modal .ltouch-var {
+  padding: 2px 7px; border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--brand) 34%, transparent);
+  background: transparent; color: var(--brand);
+  font: 500 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+}
+.lead-touch-modal .ltouch-var:hover { background: var(--brand-tint); }
+.lead-touch-modal .ltouch-preview {
+  display: block;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  color: var(--muted); font-size: 11px; line-height: 1.6;
+  max-height: 110px; overflow: auto; white-space: pre-wrap;
+}
+
+/* 模板保存：话术改好点一下就存进账号，下次打开自动带出 */
+.lead-touch-modal .ltouch-tpl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lead-touch-modal .ltouch-tpl-btn {
+  padding: 5px 12px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, transparent);
+  background: var(--brand-tint); color: var(--brand);
+  font: 600 11.5px/1.4 inherit; cursor: pointer;
+}
+.lead-touch-modal .ltouch-tpl-btn:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.lead-touch-modal .ltouch-tpl-btn:disabled { opacity: .6; cursor: default; }
+.lead-touch-modal .ltouch-tpl-btn.is-ghost { background: transparent; border-color: var(--line); color: var(--muted); }
+.lead-touch-modal .ltouch-tpl-btn.is-ghost:hover { background: var(--surface-2); color: var(--text); }
+.lead-touch-modal .ltouch-tpl-note { color: var(--muted); font-size: 11px; }
+.lead-touch-modal .ltouch-tpl-note.is-dirty { color: var(--brand); font-weight: 600; }
+
+/* 发送方式二选一：两张卡，选中的整块变品牌色。下面只显示选中那块，
+   不做「模板 + AI + 变量 + 保存」四块堆一起——那是上一版看不懂的根源。 */
+.lead-touch-modal .ltouch-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.lead-touch-modal .ltouch-mode {
+  display: grid; gap: 2px; text-align: left;
+  padding: 9px 10px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: border-color .14s var(--ease-out), background .14s var(--ease-out);
+}
+.lead-touch-modal .ltouch-mode b { font-size: 12.5px; }
+.lead-touch-modal .ltouch-mode em { font-style: normal; font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.lead-touch-modal .ltouch-mode:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 42%, var(--line)); }
+.lead-touch-modal .ltouch-mode.is-on {
+  border-color: var(--brand); background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+.lead-touch-modal .ltouch-mode.is-on b { color: var(--brand); }
+.lead-touch-modal .ltouch-mode.is-on em { color: color-mix(in srgb, var(--brand) 62%, var(--muted)); }
+.lead-touch-modal .ltouch-mode:disabled { opacity: .55; cursor: not-allowed; }
+
+.lead-touch-modal .ltouch-mode-pane[hidden] { display: none; }
+
+/* 预览：「第一位客户会收到」——把变量填好的真消息放出来，不用脑补 */
+.lead-touch-modal .ltouch-preview-wrap { display: grid; gap: 5px; margin-bottom: 10px; }
+.lead-touch-modal .ltouch-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lead-touch-modal .ltouch-preview-head b { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.lead-touch-modal .ltouch-preview-head span { font-size: 11px; color: var(--brand); font-variant-numeric: tabular-nums; }
+
+/* 「发送节奏」分隔：内容和节奏是两件事，用一条虚线分开 */
+.lead-touch-modal .ltouch-sub {
+  display: flex; align-items: baseline; gap: 8px;
+  margin: 14px 0 10px; padding-top: 12px; border-top: 1px dashed var(--line);
+}
+.lead-touch-modal .ltouch-sub strong { font-size: 12.5px; }
+.lead-touch-modal .ltouch-sub small { color: var(--muted); font-size: 11px; }
+
+/* AI 生成：按钮和说明同一行，少一行废话 */
+.lead-touch-modal .ltouch-ai-run { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.lead-touch-modal .ltouch-ai-run .ltouch-ai-note { flex: 1 1 auto; }
+.lead-touch-modal .ltouch-ai-btn {
+  flex: 0 0 auto; padding: 7px 14px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--brand); color: #fff; font: 650 11.5px/1.4 inherit; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.lead-touch-modal .ltouch-ai-btn:hover:not(:disabled) { filter: brightness(1.05); }
+.lead-touch-modal .ltouch-ai-btn:disabled { opacity: .6; cursor: not-allowed; }
+.lead-touch-modal .ltouch-mode-pane[data-pane="ai"] textarea { min-height: 62px; }
+.lead-touch-modal .ltouch-ai-note { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.lead-touch-modal .ltouch-ai-list {
+  display: grid; gap: 6px; max-height: 238px; overflow-y: auto;
+  margin: 8px 0 0; padding: 0; list-style: none;
+}
+.lead-touch-modal .ltouch-ai-item {
+  padding: 7px 9px; border-radius: 8px; background: var(--surface-1); border: 1px solid var(--line);
+}
+.lead-touch-modal .ltouch-ai-item-head { display: flex; align-items: center; gap: 6px; }
+.lead-touch-modal .ltouch-ai-item-head b {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 11.5px/1.4 inherit; color: var(--ink);
+}
+.lead-touch-modal .ltouch-ai-tag {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand);
+  font: 600 10px/1.6 inherit;
+}
+.lead-touch-modal .ltouch-ai-tag.is-fallback { background: var(--surface-3); color: var(--muted); }
+.lead-touch-modal .ltouch-ai-drop {
+  margin-left: auto; flex: 0 0 auto; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  font: 500 10.5px/1.6 inherit; cursor: pointer;
+}
+.lead-touch-modal .ltouch-ai-drop:hover { background: var(--surface-2); color: var(--text); }
+.lead-touch-modal .ltouch-ai-text {
+  margin: 4px 0 0; color: var(--text); font-size: 11.5px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.lead-touch-modal .ltouch-ai-item:hover .ltouch-ai-text { -webkit-line-clamp: unset; }
+
+/* AI 模式下的骨架提示：AI 只改这一句的语气，随时能切回去改 */
+.lead-touch-modal .ltouch-ai-skeleton {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 8px; padding: 7px 9px; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  color: var(--muted); font-size: 11px;
+}
+.lead-touch-modal .ltouch-ai-skeleton span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lead-touch-modal .ltouch-ai-skeleton i { font-style: normal; color: var(--ink); }
+.lead-touch-modal .ltouch-link {
+  margin-left: auto; flex: 0 0 auto; padding: 0; border: 0; background: transparent;
+  color: var(--brand); font: 600 11px/1.4 inherit; cursor: pointer;
+}
+.lead-touch-modal .ltouch-link:hover { text-decoration: underline; }
+
+/* 折叠区：变量、说明这类「要看才看」的内容不占首屏 */
+.lead-touch-modal .ltouch-more { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.lead-touch-modal .ltouch-more > summary { cursor: pointer; color: var(--muted); font-size: 11px; list-style: none; }
+.lead-touch-modal .ltouch-more > summary::-webkit-details-marker { display: none; }
+.lead-touch-modal .ltouch-more > summary::before {
+  content: "+"; display: inline-block; width: 12px;
+  color: var(--brand); font-weight: 700;
+}
+.lead-touch-modal .ltouch-more[open] > summary::before { content: "−"; }
+.lead-touch-modal .ltouch-more[open] > summary { margin-bottom: 8px; }
+.lead-touch-modal .ltouch-more p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+
+/* 右侧：任务进度 */
+.lead-touch-modal .ltouch-empty { display: grid; gap: 4px; min-height: 62px; align-content: start; }
+.lead-touch-modal .ltouch-empty strong { font-size: 12.5px; }
+.lead-touch-modal .ltouch-empty span { color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+
+.lead-touch-modal .ltouch-task-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.lead-touch-modal .ltouch-task-head > div { display: grid; gap: 3px; min-width: 0; }
+.lead-touch-modal .ltouch-task-head strong { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lead-touch-modal .ltouch-task-head small { color: var(--muted); font-size: 11px; }
+
+.lead-touch-modal .ltouch-meter { height: 5px; border-radius: 999px; background: var(--surface-3, #eef1f5); overflow: hidden; margin-bottom: 8px; }
+.lead-touch-modal .ltouch-meter i { display: block; height: 100%; background: var(--brand); border-radius: inherit; transition: width .5s var(--ease-out); }
+
+/* 指标连续读数：一行标签，竖线分隔 */
+.lead-touch-modal .ltouch-counts { display: flex; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.lead-touch-modal .ltouch-counts span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
+.lead-touch-modal .ltouch-counts b { color: var(--ink); font: 600 12.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; margin-right: 3px; }
+.lead-touch-modal .ltouch-error { margin: 6px 0 0; color: #8c2d29; font-size: 11.5px; line-height: 1.55; }
+
+.lead-touch-modal .ltouch-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.lead-touch-modal .ltouch-list-head i { flex: 0 0 auto; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+/* 名单跟着右栏剩余高度走：左栏长的时候能多显示几条，不再固定 268px 留一大片空白 */
+.lead-touch-modal .ltouch-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; grid-auto-rows: min-content; align-content: start; gap: 2px; flex: 1 1 auto; min-height: 96px; overflow: auto; overscroll-behavior: contain; }
+.lead-touch-modal .ltouch-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 6px 4px; border-radius: 7px; }
+.lead-touch-modal .ltouch-row:hover { background: var(--surface-2); }
+.lead-touch-modal .ltouch-row-no { margin-top: 2px; font: 500 10.5px/1 ui-monospace, Menlo, monospace; color: var(--muted); text-align: right; }
+.lead-touch-modal .ltouch-row-main { min-width: 0; display: grid; gap: 2px; }
+.lead-touch-modal .ltouch-row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lead-touch-modal .ltouch-row-title strong { flex: 0 1 auto; min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lead-touch-modal .ltouch-row-sub { display: flex; align-items: baseline; gap: 5px; min-width: 0; color: var(--muted); font-size: 10.5px; }
+.lead-touch-modal .ltouch-row-sub > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lead-touch-modal .ltouch-row-sub > span:first-child { flex: 0 1 auto; }
+.lead-touch-modal .ltouch-row-sub i { flex: 0 0 auto; font-style: normal; opacity: .6; }
+.lead-touch-modal .ltouch-row-reach { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.lead-touch-modal .ltouch-row-main em { font-style: normal; color: #8c2d29; font-size: 10.5px; line-height: 1.45; }
+.lead-touch-modal .ltouch-row.is-sent .ltouch-row-main strong { color: var(--ink); }
+.lead-touch-modal .ltouch-row.is-skipped .ltouch-row-main strong { color: var(--muted); }
+.lead-touch-modal .ltouch-row-state { margin-top: 1px; font-size: 10.5px; white-space: nowrap; justify-self: end; }
+.lead-touch-modal .ltouch-row-state .badge { font-size: 10px; padding: 1px 6px; white-space: nowrap; }
+.lead-touch-modal .ltouch-row-empty { color: var(--muted); font-size: 11.5px; padding: 8px 2px; }
+
+.lead-touch-modal .modal-foot .btn[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .lead-touch-modal .ltouch-grid { grid-template-columns: 1fr; }
+  .lead-touch-modal .ltouch-pane + .ltouch-pane { border-left: 0; border-top: 1px solid var(--line); }
+  .lead-touch-modal .ltouch-top { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .lead-touch-modal .ltouch-list { max-height: 220px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #leads #leadBatchTouchButton.is-touching::before { animation: none; }
+  .lead-touch-modal .ltouch-meter i { transition: none; }
+}

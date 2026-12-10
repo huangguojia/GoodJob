@@ -1,0 +1,211 @@
+        <div class="view" id="auto-flow">
+          <header class="af-head">
+            <div class="af-head-main">
+              <h1 class="af-title">自动流获客</h1>
+              <p class="af-sub">从找客户到把信发出去共四步，按顺序推进；第五步「数据监控」在发完之后自动接上，盯着这一批的打开、点击、回复与退信。每一步的产出就是下一步的输入，跑完一轮自动归档。</p>
+            </div>
+            <div class="af-actions">
+              <span class="af-sync" id="afSyncText" data-state="loading">读取实时数据…</span>
+              <button class="btn primary" id="afRunButton" type="button">开始运行</button>
+              <button class="btn" id="afStepButton" type="button" title="每完成一个节点就停下，在下方查看这一步的运行结果，再点「继续运行」进入下一步">步进运行</button>
+              <button class="btn" id="afScheduleButton" type="button" aria-expanded="false" aria-controls="afSchedulePanel">定时运行</button>
+              <button class="btn" id="afResetButton" type="button">重置</button>
+              <button class="btn af-history-button" id="afArchiveButton" type="button" data-top-view="auto-flow-history" title="查看历史任务与每一批的打开、回复">
+                任务归档 <span class="af-arch-badge" id="afArchiveBadge">0</span>
+              </button>
+            </div>
+          </header>
+
+          <section class="af-notify" id="afNotify" aria-label="通知总结">
+            <header class="af-notify-head">
+              <h3>通知总结</h3>
+              <span class="af-notify-note" id="afNotifyNote">本轮发完后自动通知 · 打开回复由一条线程每 30 秒统一刷新所有任务</span>
+            </header>
+            <ol class="af-notify-list">
+              <li class="af-notify-row" data-af-notify-row="wecom">
+                <span class="af-notify-label">企业微信</span>
+                <span class="af-notify-value" id="afNotifyWecom" data-tone="wait">还没有批次</span>
+                <span class="af-notify-detail" id="afNotifyWecomDetail">本轮发完后，自动推一条「本轮已发完」到企业微信</span>
+                <button class="af-notify-action" id="afNotifyWecomAction" type="button" data-af-notify="wecom">去配置</button>
+              </li>
+              <li class="af-notify-row" data-af-notify-row="email">
+                <span class="af-notify-label">邮箱总结</span>
+                <span class="af-notify-value" id="afNotifyEmail" data-tone="wait">还没发出</span>
+                <span class="af-notify-detail" id="afNotifyEmailDetail">本轮发完后，按发件邮箱各寄一份 Excel 发送总结</span>
+                <button class="af-notify-action" id="afNotifyEmailAction" type="button" data-af-notify="email" aria-expanded="false">明细</button>
+              </li>
+              <li class="af-notify-row" data-af-notify-row="monitor">
+                <span class="af-notify-label">打开回复</span>
+                <span class="af-notify-value" id="afNotifyMonitor" data-tone="wait">等待第一轮</span>
+                <span class="af-notify-detail" id="afNotifyMonitorDetail">跑完一轮后开始统计；所有任务共用同一次刷新，不会一个任务开一条线程</span>
+                <button class="af-notify-action" id="afNotifyRefresh" type="button" data-af-notify="refresh">刷新</button>
+              </li>
+            </ol>
+            <div class="af-notify-extra" id="afNotifyExtra" hidden></div>
+          </section>
+
+          <section class="af-schedule" id="afSchedulePanel" aria-label="定时运行" hidden>
+            <div class="af-schedule-form">
+              <label class="af-switch"><input type="checkbox" id="afScheduleEnabled"><span>按时自动运行</span></label>
+              <label class="af-field"><span>重复</span>
+                <select id="afScheduleRepeat">
+                  <option value="daily">每天</option>
+                  <option value="weekdays">工作日（周一至周五）</option>
+                  <option value="once">只运行一次</option>
+                </select>
+              </label>
+              <label class="af-field" id="afScheduleDateField" hidden><span>日期</span><input type="date" id="afScheduleDate"></label>
+              <label class="af-field"><span>时间</span><input type="time" id="afScheduleTime" value="09:00"></label>
+              <div class="af-schedule-actions">
+                <button class="btn primary" id="afScheduleSave" type="button">保存定时</button>
+                <button class="btn" id="afScheduleCancel" type="button">取消</button>
+              </div>
+            </div>
+            <p class="af-schedule-next" id="afScheduleNext"></p>
+          </section>
+
+          <section class="af-deck" aria-label="自动流控制台">
+            <div class="af-command">
+              <label class="af-command-head" for="afCommandInput">
+                <span class="af-command-label">要找什么样的客户</span>
+                <span class="af-command-tip">一句话就行，第 1 步会按它去搜</span>
+              </label>
+              <div class="af-command-row">
+                <input id="afCommandInput" type="text" autocomplete="off" placeholder="用一句话描述你要找的客户，例如：泰国做化工配料的工厂，需要称重配料系统" />
+                <label class="af-count cli-engine-pick" data-cli-engine-pick hidden title="本轮任务的搜客 / 背调 / 写信用哪个本机 CLI 执行。只影响这个浏览器发起的任务，不改团队设置">
+                  <span>执行引擎</span>
+                  <select id="afEngineSelect" aria-label="本轮任务使用的 CLI 引擎"></select>
+                </label>
+                <label class="af-count" title="第 1 步每次要找多少家。数量越多，本机 CLI 搜得越久（上限约 25 分钟），到时间会先交回已找到的">
+                  <span>每次找</span>
+                  <select id="afTargetCount" aria-label="每次找多少家">
+                    <option value="10">10 家</option>
+                    <option value="20">20 家</option>
+                    <option value="30" selected>30 家</option>
+                    <option value="50">50 家</option>
+                  </select>
+                </label>
+                <label class="af-count af-sender" title="本轮开发信用哪个邮箱发出：账号主邮箱，或发件邮箱池里的邮箱；也可以按封数轮换。邮箱池在个人设置里登记">
+                  <span>发信用</span>
+                  <select id="afSenderEmail" data-af-sender-select aria-label="发信邮箱"></select>
+                  <span class="af-sender-every" data-af-sender-every hidden>
+                    <span>每</span>
+                    <select data-af-sender-every-select aria-label="每多少封换一个发件邮箱">
+                      <option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option>
+                    </select>
+                    <span>封换</span>
+                  </span>
+                </label>
+                <button class="af-command-go" id="afCommandRun" type="button">以此开始</button>
+              </div>
+            </div>
+
+            <div class="af-canvas-bar">
+              <div class="af-bar-state"><span>运行状态</span><b id="afCurrentText">未开始</b></div>
+              <div class="af-bar-progress">
+                <span class="af-rail" role="progressbar" aria-label="自动流整体进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="afProgress"><i id="afProgressFill"></i></span>
+                <b id="afOverallText">0%</b>
+              </div>
+              <div class="af-bar-meta">已完成 <b id="afDoneText">0 / 5</b></div>
+              <span class="af-mode" id="afModeText" data-mode="auto">一次跑完</span>
+            </div>
+
+            <div class="af-track" id="afTrack"></div>
+            <div class="af-checkpoint" id="afCheckpoint" role="status" aria-live="polite" hidden></div>
+            <div class="af-result" id="afResult" hidden></div>
+            <div class="af-stage" id="afStage"></div>
+
+            <section class="af-live" aria-label="实时动态">
+              <div class="af-live-col">
+                <header class="af-live-head"><h3><i class="af-live-dot" aria-hidden="true"></i>流程事件</h3><span id="afLogCount">0 条</span></header>
+                <ol class="af-live-list" id="afLogList"></ol>
+              </div>
+              <div class="af-live-col">
+                <header class="af-live-head"><h3><i class="af-live-dot" aria-hidden="true"></i>系统动态</h3><span id="afFeedTime">连接中…</span></header>
+                <ol class="af-live-list" id="afFeedList"></ol>
+              </div>
+            </section>
+          </section>
+
+        </div>
+
+        <div class="view" id="auto-flow-history">
+          <header class="af-head">
+            <div class="af-head-main">
+              <button class="af-back" id="afArchiveBack" type="button" data-top-view="auto-flow">‹ 返回自动流</button>
+              <h1 class="af-title">任务归档</h1>
+              <p class="af-sub">每跑完一轮归档一条。点左侧任一任务，右侧看这一批的已发、打开、点击、回复，以及每个收件人的明细。</p>
+            </div>
+            <div class="af-actions">
+              <span class="af-sync" id="afArchiveSync" data-state="ok">共 <b id="afArchiveCount">0</b> 轮</span>
+              <button class="btn" id="afArchiveRefresh" type="button">刷新</button>
+            </div>
+          </header>
+
+          <section class="af-archive af-archive-page" aria-label="任务归档">
+            <div class="af-archive-body">
+              <ol class="af-archive-list" id="afArchiveList"></ol>
+              <div class="af-archive-detail" id="afArchiveDetail"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="view" id="plan-growth">
+          <div class="page-head">
+            <div><h1>计划任务</h1></div>
+            <div class="head-actions"><button class="btn" id="planExportButton">导出计划</button><button class="btn" id="planMemoButton">写入备忘</button><button class="btn" id="planTaskPushSelectedButton">推送选中</button><button class="btn primary" id="planTaskNewButton">新增任务</button></div>
+          </div>
+
+          <div class="dense-grid plan-task-stats" id="planTaskStats">
+            <div><span>任务总数</span><b>0</b></div>
+            <div><span>进行中</span><b>0</b></div>
+            <div><span>已完成</span><b>0</b></div>
+            <div><span>可推待办</span><b>0</b></div>
+          </div>
+
+          <div class="plan-grid">
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/></svg></span><div><h2>前置知识训练清单</h2></div></div></div>
+              <div class="knowledge-matrix" id="knowledgeTemplateList"></div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><div><h2>客户画像与搜索入口</h2></div></div></div>
+              <div class="persona-board" id="personaTemplateList"></div>
+            </section>
+          </div>
+
+          <div class="panel section plan-task-panel">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span><div><h2>任务列表</h2></div></div></div>
+            <div id="planTaskList" class="plan-task-list"></div>
+          </div>
+
+          <div class="plan-grid">
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg></span><div><h2>首周执行拆解</h2></div></div></div>
+              <div class="execution-board" id="executionTemplateList"></div>
+              <div class="plan-actionbar"><button class="btn primary" id="planTaskNewButtonInline">新增计划任务</button></div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></span><div><h2>英文话术与参数确认</h2></div></div></div>
+              <ul class="script-list">
+                <li><b>Distributor subject:</b> Product supplier support for your local market.</li>
+                <li><b>OEM subject:</b> Product options for your equipment applications.</li>
+                <li>We can support product selection, specifications, certificates, quotations and sample coordination.</li>
+                <li>Could you share the intended use, required specifications, quantity, target price, certification and delivery requirements?</li>
+                <li>For replacement demand, please send the existing model, photo or specification sheet, and we will check equivalent options.</li>
+              </ul>
+              <table class="mini-table" style="margin-top:12px">
+                <thead><tr><th>周报字段</th><th>目标</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td>新增目标客户</td><td>150-250/周</td><td>按国家、客户类型、产品线拆分。</td></tr>
+                  <tr><td>有效回复</td><td>8+/周</td><td>有需求、参数、采购计划或可继续沟通。</td></tr>
+                  <tr><td>深度沟通</td><td>5+/周</td><td>进入参数确认、样品、报价、会议。</td></tr>
+                  <tr><td>问题与改进</td><td>3 条</td><td>话术、资料、产品短板和下周动作。</td></tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+        </div>
+

@@ -64,6 +64,21 @@ function compatibilityRetryReason(error: unknown) {
   return /(temperature|system.{0,20}role|role.{0,20}system|unsupported.{0,30}(parameter|field)|unknown.{0,20}(parameter|field))/iu.test(detail);
 }
 
+/**
+ * 有些 OpenAI 兼容网关（Antigravity CLI / Magpie 这类）会把上游拒绝**当成正常回复内容**返回：
+ * HTTP 200 + content 里写「⚠ FAILED_PRECONDITION (code 400): User location is not supported」。
+ * 不识别这种内容的话，调用方会把错误提示词条当成模型结论（连通性测试还会显示「通过」）。
+ */
+const PROVIDER_FAILURE_CONTENT = /^\s*[⚠!]\s*(FAILED_PRECONDITION|PERMISSION_DENIED|RESOURCE_EXHAUSTED|UNAVAILABLE|INVALID_ARGUMENT|INTERNAL)\b/i;
+const PROVIDER_REGION_CONTENT = /location is not supported|not eligible for this service|地区|区域不支持/i;
+
+export function providerFailureMessage(content: string): string {
+  const text = content.trim();
+  if (!text) return "";
+  if (!PROVIDER_FAILURE_CONTENT.test(text) && !(text.startsWith("⚠") && PROVIDER_REGION_CONTENT.test(text))) return "";
+  return text.replace(/\s+/g, " ").slice(0, 200);
+}
+
 function aiResponseInvalid(message: string) {
   return new ProviderContractError({
     code: "AI_MODEL_RESPONSE_INVALID",
@@ -274,11 +289,48 @@ export async function callAiModel(
       const fields = Object.keys(data.choices?.[0]?.message || {}).slice(0, 8).join(",") || "none";
       throw aiResponseInvalid(`AI 模型在一次修复重试后仍未返回可用内容（finish_reason=${finishReason}，message_fields=${fields}${refusal ? `，refusal=${refusal.slice(0, 120)}` : ""}）；运行时将改用确定性证据和基础执行继续处理`);
     }
+    const providerFailure = providerFailureMessage(content);
+    if (providerFailure) throw aiResponseInvalid(`AI 通道拒绝了本次请求：${providerFailure}`);
     return content;
   } catch (error) {
     throw withFriendlyAiTimeout(error, effectiveTimeoutMs);
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/**
+ * Antigravity 的 Gemini 池额度用尽时，上游返回的是「User location is not supported」这类
+ * 与额度无关的文案。为了不让背调/host 流程在额度窗口用完时整段退化成「未联网」，
+ * Gemini 模型失败后自动改由同一条本机通道上的非 Gemini 模型接管（默认 Claude Sonnet 4.6）。
+ * 额度恢复后下一次调用会先试 Gemini，命中即用回，无需人工切换。
+ * 置 AGY_GEMINI_FALLBACK_MODEL="" 可关闭该接管。
+ */
+const AGY_GEMINI_FALLBACK_MODEL = "agy-cli/claude-sonnet-4-6";
+const AI_QUOTA_OR_REGION_FAILURE = /额度|配额|quota|exhaust|location|地区|region|FAILED_PRECONDITION|RESOURCE_EXHAUSTED|PERMISSION_DENIED/iu;
+
+export function aiFallbackModelFor(config: AiModelConfig): string {
+  if (!/^agy-cli\//iu.test(config.model) || !/gemini/iu.test(config.model)) return "";
+  const override = process.env.AGY_GEMINI_FALLBACK_MODEL;
+  if (override !== undefined) return override.trim();
+  return AGY_GEMINI_FALLBACK_MODEL;
+}
+
+export async function callAiModelResilient(
+  config: AiModelConfig,
+  prompt: string,
+  maxInputChars = 12_000,
+  timeoutMs = AI_MODEL_TIMEOUT_MS
+): Promise<{ content: string; model: string; fallbackUsed: boolean }> {
+  try {
+    const content = await callAiModel(config, prompt, maxInputChars, undefined, timeoutMs);
+    return { content, model: config.model, fallbackUsed: false };
+  } catch (error) {
+    const fallback = aiFallbackModelFor(config);
+    const detail = error instanceof Error ? error.message : String(error);
+    if (!fallback || fallback === config.model || !AI_QUOTA_OR_REGION_FAILURE.test(detail)) throw error;
+    const content = await callAiModel({ ...config, model: fallback }, prompt, maxInputChars, undefined, timeoutMs);
+    return { content, model: fallback, fallbackUsed: true };
   }
 }
 

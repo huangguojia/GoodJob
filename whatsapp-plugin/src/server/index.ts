@@ -64,8 +64,18 @@ async function main(): Promise<void> {
 
 void main().catch((error) => {
   process.exitCode = 1;
+  // 只记 errorType 等于什么都没说：2026-12-09 那次「service startup failed」在日志里
+  // 只剩一个 Error 字样，排查时连端口占用还是连不上库都分不出来。message / cause / 栈顶
+  // 必须一起落，否则这条 fatal 的价值还不如没有。
+  const detail = error instanceof Error ? error : new Error(String(error));
+  const cause = (error as { cause?: unknown } | null)?.cause;
   logger.fatal(
-    { errorType: error instanceof Error ? error.name : typeof error },
+    {
+      errorType: detail.name,
+      message: detail.message,
+      cause: cause instanceof Error ? `${cause.name}: ${cause.message}` : cause ? String(cause) : undefined,
+      stack: String(detail.stack || "").split("\n").slice(0, 8).join("\n")
+    },
     "service startup failed"
   );
 });

@@ -6,7 +6,7 @@
  */
 import { activateNavView, closeModal, dailyAutoDate, openModal, state } from "../prototype-api";
 import { type CollaborationUser, type DailyReport, type DailyReportComment, type InternalMessage } from "./models";
-import { integrationCenterController } from "./events";
+import { ensureIntegrationCenter } from "./events";
 import { badge, escapeHtml, qs, qsa, roleLabel, setFieldValue } from "./shared";
 import { api, setButtonPending, toast } from "./ui";
 import { openLead, reloadLeads } from "./leads";
@@ -14,6 +14,7 @@ import { setDocumentWorkspaceMode } from "./trade-documents";
 import { LOG_CATEGORY_LABEL, LOG_LEVEL_ICON, type LogCategory } from "./logs";
 import { collaborationAvatar, collaborationDate, collaborationDateTime, localDateValue, updateInternalMessageBadge } from "./reports";
 import { openEmailReturnDetail } from "./email-return-flow";
+import { openExamFromNotice } from "./exams";
 
 function renderDailyReports() {
   const list = qs<HTMLElement>("#dailyReportList");
@@ -452,6 +453,7 @@ function internalMessageActionLabel(message: InternalMessage) {
   if (message.relatedType === "lead" && message.relatedId) return "查看线索";
   if (message.relatedType === "email_return" && message.relatedId) return "查看邮件回流";
   if (message.relatedType === "quote_history" && message.relatedId) return "查看报价变化";
+  if (message.relatedType === "exam" && message.relatedId) return "查看考试";
   if (message.relatedType === "integration_approval") return "处理审批";
   if (message.relatedType === "integration_call") return "查看运行记录";
   if (message.relatedType === "integration_connection") return "查看连接";
@@ -504,6 +506,13 @@ function navigateFromInternalMessage(message: InternalMessage) {
     void openEmailReturnDetail(message.relatedId);
     return;
   }
+  if (message.relatedType === "exam" && message.relatedId) {
+    // 考生进「我的考试」，管理员进「成绩分析」：两边点同一条通知都能直接落到要处理的地方
+    activateNavView("exam");
+    state.selectedExamId = message.relatedId;
+    void openExamFromNotice(message.relatedId);
+    return;
+  }
   if (message.relatedType === "quote_history" && message.relatedId) {
     state.quoteHistoryFocusId = message.relatedId;
     state.quoteHistoryPage = 1;
@@ -513,7 +522,7 @@ function navigateFromInternalMessage(message: InternalMessage) {
   }
   if (["integration_approval", "integration_call", "integration_connection", "integration_event", "integration_connector"].includes(message.relatedType)) {
     activateNavView("integration-center");
-    void integrationCenterController?.refresh(false).finally(() => {
+    void ensureIntegrationCenter().then((c) => c?.refresh(false)).finally(() => {
       const tab = message.relatedType === "integration_approval" ? "approvals"
         : message.relatedType === "integration_connection" ? "connected"
           : message.relatedType === "integration_event" ? "events"

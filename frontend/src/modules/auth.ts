@@ -12,6 +12,7 @@ import { api, toast } from "./ui";
 import { renderProfile } from "./profile";
 import { recordLog } from "./logs";
 import { applyTheme, getInitialTheme, rememberedWorkspaceView } from "./navigation";
+import { refreshTrialBadge } from "./trial-badge";
 
 export async function completeLogin(user: User) {
   localStorage.setItem(storage.user, JSON.stringify(user));
@@ -20,6 +21,7 @@ export async function completeLogin(user: User) {
   document.body.classList.add("is-authenticated");
   await refreshAll(user);
   activateNavView(state.iamCapabilities?.source === "platform" ? "platform-operations" : rememberedWorkspaceView(user));
+  void refreshTrialBadge(true);
   void recordLog({ level: "info", category: "auth", action: "login", message: `用户 ${user.name} 登录系统`, meta: { role: user.role } });
 }
 
@@ -92,13 +94,21 @@ export async function loginWithLocalAdmin() {
 
 /**
  * 登录页初始化：服务端说能用就显示「一键登录」；地址栏带 ?autologin=1 时直接进（单机版双击直达）。
+ * 地址栏带 ?login=1 时强制停在登录页（自动登录开着也能看登录页与内置账号）。
  */
 export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
+  if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+    const emailEl = qs<HTMLInputElement>("#loginEmail");
+    const passEl = qs<HTMLInputElement>("#loginPassword");
+    if (emailEl && !emailEl.value) emailEl.value = "admin@goodjob.com";
+    if (passEl && !passEl.value) passEl.value = "goodjob123";
+  }
   const button = qs<HTMLButtonElement>("#localLoginButton");
   if (!button) return;
-  let info: { enabled?: boolean; email?: string; autoLogin?: boolean } = {};
+  type LocalLoginInfo = { enabled?: boolean; email?: string; autoLogin?: boolean };
+  let info: LocalLoginInfo = {};
   try {
-    info = await api<{ enabled?: boolean; email?: string; autoLogin?: boolean }>("/api/auth/local-login");
+    info = await api<LocalLoginInfo>("/api/auth/local-login");
   } catch {
     return;
   }
@@ -118,7 +128,8 @@ export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
     document.body.classList.add("is-local-login");
   }
   const emailInput = qs<HTMLInputElement>("#loginEmail");
-  if (emailInput && !emailInput.value.trim() && info.email) emailInput.value = info.email;
+  // 只填账号：口令只在服务器文件里，接口不再下发，前端也永远不预填密码框。
+  if (emailInput && info.email) emailInput.value = info.email;
 
   const idleLabel = button.textContent || "一键登录";
   button.onclick = () => {
@@ -133,8 +144,10 @@ export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
       });
   };
 
+  const params = new URLSearchParams(window.location.search);
   const wantsAuto = options.auto !== false
-    && (new URLSearchParams(window.location.search).get("autologin") === "1" || info.autoLogin === true);
+    && params.get("login") !== "1"
+    && (params.get("autologin") === "1" || info.autoLogin === true);
   if (wantsAuto) {
     // 自动登录只跑一次：清掉地址栏参数，退出登录后停留在登录页而不是又被踢回工作台。
     window.history.replaceState(null, "", window.location.pathname);
@@ -266,6 +279,7 @@ export const viewPermissionRequirements: Record<string, string> = {
   inbox: "message.read",
   knowledge: "training.read",
   "mail-center": "communication.read",
+  "social-douyin": "social.douyin.read",
   "kb-training": "training.read",
   exam: "training.read",
   "question-bank": "training.manage",

@@ -1,0 +1,1025 @@
+/* ============================================================================
+   社媒 · 抖音工作台
+   ----------------------------------------------------------------------------
+   设计基调（照 DOUYIN-SOCIAL-DESIGN.md §6.0）：
+   - 不用白格子堆 KPI，用一条连续读数条；
+   - 不用暖黄底，不铺抖音霓虹渐变（只出现在 34×34 徽标里）；
+   - 徽章走冷色（绿/蓝/灰/琥珀小徽章）；
+   - 所有颜色走主题令牌（--surface / --ink / --line / --brand …），
+     否则换主题时这一块会变成"别的系统的截图"。
+   二级导航（.msn-tab）不在本文件里定义 —— 直接复用 55-mail-center.css，
+   复制一份必然随时间漂移成两套视觉。
+   ============================================================================ */
+
+/* 二级导航容器：只补 .mail-section-nav 没覆盖到的类名作用域 */
+.social-section-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line, #e8eef7);
+}
+
+/* ---------------------------------------------------------------- 页面骨架 */
+.sdy-page {
+  display: block;
+  min-height: 320px;
+}
+.sdy-page-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 32px;
+}
+
+.sdy-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border: 1px solid var(--line, #e6ecf5);
+  border-radius: var(--radius, 8px);
+  background: var(--surface, #fff);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(16, 33, 31, .06));
+}
+.sdy-head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sdy-head-main > div {
+  min-width: 0;
+}
+.sdy-head h1 {
+  margin: 0;
+  font-size: var(--fs-lg, 17px);
+  font-weight: var(--fw-semibold, 600);
+  color: var(--ink, #10211f);
+  letter-spacing: -.01em;
+}
+.sdy-head p {
+  margin: 3px 0 0;
+  font-size: var(--fs-caption, 12px);
+  color: var(--muted, #6a7975);
+  line-height: 1.5;
+}
+.sdy-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  color: #fff;
+  /* 抖音渐变只出现在这一处 34×34 徽标 */
+  background: linear-gradient(135deg, #25f4ee 0%, #1f6bff 48%, #fe2c55 100%);
+  box-shadow: 0 6px 16px -10px rgba(31, 107, 255, .9);
+}
+.sdy-logo svg {
+  width: 18px;
+  height: 18px;
+}
+.sdy-head-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sdy-auth-line {
+  font-size: var(--fs-caption, 12px);
+  color: var(--muted, #6a7975);
+}
+.sdy-auth-line[data-status="valid"] { color: var(--green, #15803d); }
+.sdy-auth-line[data-status="expired"],
+.sdy-auth-line[data-status="invalid"] { color: var(--amber, #b45309); }
+
+/* ---------------------------------------------------------------- 按钮/输入 */
+.sdy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--line, #e1e9f4);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--text, #2b3a36);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .18s var(--ease-out, ease), background .18s var(--ease-out, ease), color .18s var(--ease-out, ease), transform .12s ease;
+}
+.sdy-btn:hover:not([disabled]) {
+  border-color: var(--brand, #4a8ef7);
+  color: var(--brand, #2f7ad6);
+}
+.sdy-btn:active:not([disabled]) { transform: scale(.98); }
+.sdy-btn[disabled] {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.sdy-btn svg { width: 14px; height: 14px; flex: none; }
+.sdy-btn-primary {
+  border-color: transparent;
+  background: var(--brand, #2f7ad6);
+  color: #fff;
+}
+.sdy-btn-primary:hover:not([disabled]) {
+  background: var(--brand-strong, #2569b8);
+  color: #fff;
+}
+.sdy-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand, #2f7ad6);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sdy-link:hover { text-decoration: underline; }
+.sdy-danger { color: var(--rose, #be123c); }
+
+.sdy-input,
+.sdy-select,
+.sdy-field input,
+.sdy-field select,
+.sdy-field-file input,
+.sdy-rule-form input,
+.sdy-rule-form select,
+.sdy-rule-form textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--line, #e1e9f4);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--text, #2b3a36);
+  font: inherit;
+  font-size: 13px;
+}
+.sdy-select { width: auto; min-width: 110px; }
+.sdy-input:focus,
+.sdy-field input:focus,
+.sdy-field-file input:focus,
+.sdy-rule-form input:focus,
+.sdy-rule-form textarea:focus {
+  outline: 2px solid var(--brand-ring, rgba(47, 122, 214, .2));
+  border-color: var(--brand, #2f7ad6);
+}
+.sdy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* 落地页域名最长也就 www.xxx.com，输入框不该铺满整卡 */
+.sdy-row .sdy-input[data-sdy-landing] { flex: 0 1 420px; max-width: 420px; }
+
+/* ---------------------------------------------------------------- 读数条 */
+.sdy-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  border: 1px solid var(--line, #e6ecf5);
+  border-radius: var(--radius, 8px);
+  background: var(--surface, #fff);
+  overflow: hidden;
+}
+.sdy-readout-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-right: 1px solid var(--line-soft, #eef3f2);
+}
+.sdy-readout-item:last-child { border-right: 0; }
+.sdy-readout-label {
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+  letter-spacing: .02em;
+}
+.sdy-readout-value {
+  font-size: var(--fs-xl, 20px);
+  font-weight: var(--fw-semibold, 600);
+  color: var(--ink, #10211f);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.sdy-tone-brand .sdy-readout-value { color: var(--brand, #2f7ad6); }
+.sdy-tone-green .sdy-readout-value { color: var(--green, #15803d); }
+.sdy-tone-amber .sdy-readout-value { color: var(--amber, #b45309); }
+.sdy-tone-rose .sdy-readout-value { color: var(--rose, #be123c); }
+
+/* ---------------------------------------------------------------- 卡片与栅格 */
+/* 固定两列，不要用 auto-fit：auto-fit 会按可用宽度先切出 3 条轨道，
+   而本页第 3 个子元素是 .sdy-span-2（跨列），于是第一行永远空着一条轨道，
+   右侧出现一大片空白（平台页实测浪费 700px）。 */
+.sdy-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.sdy-span-2 { grid-column: 1 / -1; }
+.sdy-card {
+  padding: 16px 18px;
+  border: 1px solid var(--line, #e6ecf5);
+  border-radius: var(--radius, 8px);
+  background: var(--surface, #fff);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(16, 33, 31, .05));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sdy-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sdy-section-head h2 {
+  margin: 0;
+  font-size: var(--fs-md, 15px);
+  font-weight: var(--fw-semibold, 600);
+  color: var(--ink, #10211f);
+}
+.sdy-section-head p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+}
+.sdy-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- 折线图 */
+.sdy-chart { overflow: hidden; }
+.sdy-chart svg { width: 100%; height: auto; display: block; }
+.sdy-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+}
+.sdy-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+
+/* ---------------------------------------------------------------- 归因/待办 */
+.sdy-attr {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.sdy-attr-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2, #f6f9fd);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sdy-attr-item span { font-size: 11.5px; color: var(--muted, #6a7975); }
+.sdy-attr-item b {
+  font-size: var(--fs-lg, 17px);
+  color: var(--ink, #10211f);
+  font-variant-numeric: tabular-nums;
+}
+.sdy-attr-empty strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink, #10211f);
+  margin-bottom: 4px;
+}
+.sdy-attr-empty p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--muted, #6a7975);
+  line-height: 1.6;
+}
+.sdy-todo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sdy-todo li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--line-soft, #eef3f2);
+  font-size: 12.5px;
+  color: var(--text, #2b3a36);
+}
+.sdy-todo li:last-child { border-bottom: 0; }
+.sdy-todo li > div { flex: 1; min-width: 0; }
+.sdy-todo li p { margin: 2px 0 0; color: var(--muted, #6a7975); font-size: 11.5px; }
+.sdy-todo-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--line, #d8e0ea);
+}
+.sdy-todo-dot.is-warn { background: var(--amber, #b45309); }
+
+/* ---------------------------------------------------------------- 空态/闸门 */
+.sdy-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.sdy-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-2, #f2f6fd);
+  color: var(--muted, #8fa1bb);
+}
+.sdy-empty-icon svg { width: 20px; height: 20px; }
+.sdy-empty strong { font-size: 13.5px; color: var(--ink, #10211f); }
+.sdy-empty p {
+  margin: 0 0 6px;
+  max-width: 380px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted, #6a7975);
+}
+
+.sdy-gate {
+  display: flex;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line, #e6ecf5);
+  border-left: 3px solid var(--brand, #2f7ad6);
+  border-radius: var(--radius, 8px);
+  background: var(--surface, #fff);
+}
+.sdy-gate-warn { border-left-color: var(--amber, #b45309); }
+.sdy-gate-error { border-left-color: var(--rose, #be123c); }
+.sdy-gate-info { border-left-color: var(--violet, #64748b); }
+.sdy-gate-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--surface-2, #f2f6fd);
+  color: var(--brand, #2f7ad6);
+}
+.sdy-gate-icon svg { width: 16px; height: 16px; }
+.sdy-gate-body { flex: 1; min-width: 0; }
+.sdy-gate-body strong { display: block; font-size: 13.5px; color: var(--ink, #10211f); margin-bottom: 4px; }
+.sdy-gate-body p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.65; color: var(--muted, #5a6b80); }
+.sdy-gate-hint { color: var(--muted, #7b8aa0) !important; font-size: 11.5px !important; }
+.sdy-gate-body code,
+.sdy-note code,
+.sdy-footnote code,
+.sdy-attr-empty code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3, #eef3f2);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text, #2b3a36);
+}
+.sdy-cached-hint {
+  font-size: 12px;
+  color: var(--muted, #6a7975);
+}
+
+/* ---------------------------------------------------------------- 加载态 */
+.sdy-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  font-size: 12.5px;
+  color: var(--muted, #6a7975);
+}
+.sdy-spinner {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border: 2px solid var(--line, #dbe4f0);
+  border-top-color: var(--brand, #2f7ad6);
+  border-radius: 50%;
+  animation: sdy-spin .7s linear infinite;
+  display: inline-block;
+}
+@keyframes sdy-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- 表格 */
+.sdy-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line-soft, #eef3f2);
+  border-radius: 8px;
+}
+.sdy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.sdy-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 10px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted, #6a7975);
+  background: var(--surface-2, #f7fafd);
+  border-bottom: 1px solid var(--line, #e6ecf5);
+  white-space: nowrap;
+}
+.sdy-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft, #f1f5fa);
+  color: var(--text, #2b3a36);
+  vertical-align: middle;
+}
+.sdy-table tbody tr:hover { background: var(--surface-2, #f8fbff); }
+.sdy-table tr.is-expanded { background: var(--surface-2, #f8fbff); }
+.sdy-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sdy-nowrap { white-space: nowrap; }
+.sdy-col-cover { width: 56px; }
+.sdy-col-cover img,
+.sdy-cover-fallback {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: var(--surface-3, #eef3f2);
+}
+.sdy-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #9aa9bd);
+}
+.sdy-cover-fallback svg { width: 16px; height: 16px; }
+.sdy-col-title {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ink, #10211f) !important;
+}
+.sdy-leads { color: var(--brand, #2f7ad6) !important; font-weight: 600; }
+.sdy-row-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.sdy-detail-row > td {
+  background: var(--surface-2, #f8fbff);
+  padding: 12px 14px;
+}
+.sdy-detail {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.sdy-detail-facts {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted, #6a7975);
+}
+.sdy-detail-facts b { color: var(--ink, #10211f); }
+.sdy-detail-comments { flex: 1; min-width: 260px; }
+.sdy-detail-comments strong { font-size: 12px; color: var(--ink, #10211f); }
+.sdy-detail-comments ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sdy-detail-comments li {
+  font-size: 12px;
+  color: var(--text, #2b3a36);
+  line-height: 1.55;
+}
+.sdy-detail-comments li span { color: var(--brand, #2f7ad6); margin-right: 6px; }
+.sdy-detail-comments li em {
+  font-style: normal;
+  color: var(--muted, #8fa1bb);
+  margin-left: 8px;
+  font-size: 11px;
+}
+.sdy-more { align-self: center; }
+
+/* ---------------------------------------------------------------- 三栏（评论） */
+.sdy-three-col {
+  display: grid;
+  grid-template-columns: 240px 340px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.sdy-col {
+  border: 1px solid var(--line, #e6ecf5);
+  border-radius: var(--radius, 8px);
+  background: var(--surface, #fff);
+  padding: 12px 14px;
+  min-width: 0;
+  max-height: 620px;
+  overflow: auto;
+}
+.sdy-video-list,
+.sdy-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sdy-video-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text, #2b3a36);
+}
+.sdy-video-item:hover { background: var(--surface-2, #f4f8fd); }
+.sdy-video-item.is-active { background: var(--brand-tint, #eef4ff); }
+.sdy-video-item b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink, #10211f);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sdy-video-item span { font-size: 11px; color: var(--muted, #6a7975); }
+
+.sdy-comment {
+  display: flex;
+  gap: 9px;
+  padding: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line-soft, #f2f6fa);
+}
+.sdy-comment:hover { background: var(--surface-2, #f6faff); }
+.sdy-comment.is-active { background: var(--brand-tint, #eef4ff); }
+.sdy-comment-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-3, #e8eff8);
+  color: var(--muted, #5a6b80);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.sdy-comment-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sdy-comment-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sdy-comment-head b { font-size: 12px; color: var(--ink, #10211f); }
+.sdy-comment-text {
+  font-size: 12.5px;
+  color: var(--text, #2b3a36);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sdy-comment-meta { font-size: 11px; color: var(--muted, #8fa1bb); }
+
+.sdy-detail-panel { display: flex; flex-direction: column; gap: 10px; }
+.sdy-detail-panel header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sdy-detail-panel header b { font-size: 13px; color: var(--ink, #10211f); }
+/* 详情卡里的动作条：打开原视频 / 去待回评论出稿，两者都是次要动作，并排即可 */
+.sdy-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sdy-detail-actions .sdy-btn { text-decoration: none; }
+/* 作品标题比"点赞/时间"长得多，占两格才不会挤成两行 */
+.sdy-detail-meta > .is-wide { grid-column: span 2; }
+.sdy-detail-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2, #f7fafd);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text, #2b3a36);
+}
+.sdy-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.sdy-detail-meta dt { font-size: 11px; color: var(--muted, #8fa1bb); }
+.sdy-detail-meta dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink, #10211f);
+  font-variant-numeric: tabular-nums;
+}
+.sdy-detail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 12px;
+  color: var(--muted, #9aa9bd);
+  font-size: 12.5px;
+}
+.sdy-detail-empty svg { width: 22px; height: 22px; }
+
+/* ---------------------------------------------------------------- 徽章 */
+.sdy-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.sdy-chip-green { background: var(--green-tint, #e7f6ee); color: var(--green, #15803d); }
+.sdy-chip-blue { background: #e9f2ff; color: #2563c9; }
+.sdy-chip-amber { background: var(--amber-tint, #fbf1dc); color: var(--amber, #b45309); }
+.sdy-chip-rose { background: var(--rose-tint, #fdeceb); color: var(--rose, #be123c); }
+.sdy-chip-gray { background: var(--surface-3, #eef3f2); color: var(--muted, #6a7975); }
+
+/* ---------------------------------------------------------------- 规则/草稿 */
+.sdy-rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sdy-rule {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft, #eef3f2);
+  border-radius: 8px;
+}
+.sdy-rule.is-off { opacity: .55; }
+.sdy-rule-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sdy-rule-main b { font-size: 12.5px; color: var(--ink, #10211f); }
+.sdy-rule-match,
+.sdy-rule-template {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sdy-rule-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.sdy-rule-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--line, #dbe4f0);
+  border-radius: 9px;
+  background: var(--surface-2, #f9fbfe);
+}
+.sdy-rule-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted, #6a7975); }
+.sdy-rule-form button { align-self: end; }
+
+.sdy-draft-list { display: flex; flex-direction: column; gap: 10px; }
+.sdy-draft {
+  border: 1px solid var(--line-soft, #eef3f2);
+  border-radius: 9px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sdy-draft.sent { border-color: var(--green-tint, #d6ecdf); }
+.sdy-draft.failed { border-color: var(--amber-tint, #f3e2c2); background: #fffdf7; }
+.sdy-draft header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sdy-draft header b { font-size: 12px; color: var(--ink, #10211f); }
+.sdy-draft-text {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: var(--surface-2, #f7fafd);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text, #2b3a36);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sdy-draft footer { display: flex; gap: 8px; }
+.sdy-check { position: relative; display: inline-flex; width: 15px; height: 15px; }
+.sdy-check input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.sdy-check span {
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line, #c9d6e6);
+  border-radius: 4px;
+  background: #fff;
+}
+.sdy-check input:checked + span {
+  border-color: var(--brand, #2f7ad6);
+  background: var(--brand, #2f7ad6);
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+/* ---------------------------------------------------------------- 发布 */
+.sdy-steps { display: flex; flex-direction: column; gap: 14px; }
+.sdy-field,
+.sdy-field-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+}
+.sdy-field-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.sdy-field-row label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted, #6a7975); }
+.sdy-preflight { font-size: 12px; color: var(--muted, #6a7975); overflow-wrap: anywhere; }
+.sdy-job { display: flex; flex-direction: column; gap: 8px; }
+.sdy-job-card {
+  border: 1px solid var(--line-soft, #eef3f2);
+  border-radius: 9px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sdy-job-card.is-ok { border-color: var(--green-tint, #d6ecdf); }
+.sdy-job-card.is-bad { border-color: var(--rose-tint, #f7d5d5); }
+.sdy-job-head { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink, #10211f); }
+.sdy-job-head span { color: var(--muted, #6a7975); font-variant-numeric: tabular-nums; }
+.sdy-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3, #eef3f2);
+  overflow: hidden;
+}
+.sdy-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand, #2f7ad6);
+  transition: width .3s var(--ease-out, ease);
+}
+
+/* ---------------------------------------------------------------- 卡片墙（雷达） */
+.sdy-card-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.sdy-wall-card {
+  border: 1px solid var(--line-soft, #eef3f2);
+  border-radius: 9px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--surface, #fff);
+}
+.sdy-wall-card b {
+  font-size: 12.5px;
+  color: var(--ink, #10211f);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sdy-wall-card footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted, #6a7975);
+}
+
+/* ---------------------------------------------------------------- 平台页 */
+.sdy-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.sdy-kv dt { font-size: 11px; color: var(--muted, #8fa1bb); }
+.sdy-kv dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink, #10211f);
+  overflow-wrap: anywhere;
+}
+.sdy-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px !important; }
+.sdy-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text, #2b3a36);
+}
+.sdy-bullets b { color: var(--ink, #10211f); }
+.sdy-compliance {
+  display: grid;
+  /* 固定 3 列：auto-fit 会在 1010px 上切出 5 列，6 条说明变成"5 条 + 1 条落单"，
+     最后一条右边留一大块空白，看着像渲染坏了。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sdy-compliance-item {
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: var(--surface-2, #f7fafd);
+  border-left: 3px solid var(--line, #cfdcec);
+}
+.sdy-compliance-item.is-red {
+  border-left-color: var(--rose, #be123c);
+  background: #fff8f8;
+}
+.sdy-compliance-item b { display: block; font-size: 12.5px; color: var(--ink, #10211f); margin-bottom: 4px; }
+.sdy-compliance-item p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted, #5a6b80); }
+
+/* ---------------------------------------------------------------- 说明文字 */
+.sdy-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted, #7b8aa0);
+  line-height: 1.6;
+}
+.sdy-warn {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: var(--amber-tint, #fdf6e7);
+  color: var(--amber, #8a5a08);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sdy-footnote {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--surface-2, #f7fafd);
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted, #6a7975);
+}
+.sdy-batch-banner { padding: 6px 0; }
+
+/* ---------------------------------------------------------------- 弹层 */
+.sdy-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, .42);
+  backdrop-filter: blur(2px);
+  animation: sdy-fade .18s var(--ease-out, ease) backwards;
+}
+.sdy-modal {
+  width: min(440px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  box-shadow: var(--shadow, 0 18px 48px rgba(16, 33, 31, .2));
+  animation: sdy-pop .22s var(--ease-out, ease) backwards;
+  animation-fill-mode: backwards;
+}
+.sdy-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line-soft, #eef3f2);
+}
+.sdy-modal-head strong { font-size: 14px; color: var(--ink, #10211f); }
+.sdy-modal-close {
+  border: 0;
+  background: none;
+  color: var(--muted, #6a7975);
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+}
+.sdy-modal-close svg { width: 16px; height: 16px; }
+.sdy-modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sdy-modal-tip { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted, #6a7975); }
+.sdy-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line-soft, #eef3f2);
+}
+.sdy-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  border: 1px dashed var(--line, #dbe4f0);
+  border-radius: 10px;
+  background: var(--surface-2, #fafcff);
+  font-size: 12.5px;
+  color: var(--muted, #6a7975);
+  padding: 12px;
+}
+.sdy-qr img { width: 200px; height: 200px; image-rendering: pixelated; }
+.sdy-qr-ascii {
+  margin: 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: pre;
+  color: var(--ink, #10211f);
+}
+.sdy-qr-hint { margin: 0; text-align: center; font-size: 11.5px; color: var(--muted, #8fa1bb); }
+
+@keyframes sdy-fade { from { opacity: 0; } }
+@keyframes sdy-pop { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+
+/* ---------------------------------------------------------------- 窄屏 */
+@media (max-width: 1100px) {
+  .sdy-three-col { grid-template-columns: 200px 1fr; }
+  .sdy-col-detail { grid-column: 1 / -1; max-height: none; }
+}
+@media (max-width: 900px) {
+  /* 二级导航在窄屏横向滚动，不换行堆成三排 */
+  .social-section-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .social-section-nav .msn-tabs { flex-wrap: nowrap; }
+  .sdy-three-col { grid-template-columns: 1fr; }
+  .sdy-grid-2 { grid-template-columns: 1fr; }
+  .sdy-compliance { grid-template-columns: 1fr; }
+  .sdy-col { max-height: none; }
+  .sdy-readout { grid-template-columns: repeat(2, 1fr); }
+  .sdy-attr { grid-template-columns: 1fr; }
+  .sdy-head { padding: 14px; }
+  .sdy-card { padding: 14px; }
+}
+
+/* ---------------------------------------------------------------- 降低动效 */
+@media (prefers-reduced-motion: reduce) {
+  .sdy-spinner { animation: none; border-top-color: var(--brand, #2f7ad6); }
+  .sdy-modal-backdrop,
+  .sdy-modal { animation: none; }
+  .sdy-progress i { transition: none; }
+  .sdy-btn { transition: none; }
+}

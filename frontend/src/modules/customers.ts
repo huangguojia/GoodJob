@@ -237,7 +237,7 @@ export function renderCustomers(customers: Customer[]) {
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       const customer = state.customers.find((item) => item.id === button.closest<HTMLElement>("tr")?.dataset.customerId);
-      if (customer) void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company });
+      if (customer) void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company, customerId: customer.id });
     });
   });
   qsa<HTMLButtonElement>("[data-release-customer]", tbody).forEach((button) => {
@@ -255,13 +255,14 @@ export function renderCustomers(customers: Customer[]) {
       selectCustomerForContact(customer);
     });
     qs<HTMLButtonElement>("[data-customer-mobile-whatsapp]", card)?.addEventListener("click", () => {
-      void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company });
+      void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company, customerId: customer.id });
     });
     qs<HTMLButtonElement>("[data-customer-mobile-pool]", card)?.addEventListener("click", () => openCustomerReleaseModal(customer));
   });
   const selected = customers.find((item) => item.id === state.selectedCustomerId);
   if (selected && qs("#customerDrawer")?.classList.contains("open")) renderCustomerDrawer(selected);
   if (mapActive) void renderCustomerMap(visibleCustomers);
+  ensureCustomerGrowthButtons();
 }
 
 function filteredPublicCustomers() {
@@ -318,7 +319,7 @@ export function renderCustomerPool() {
       selectPoolCustomerForContact(customer);
     });
     qs<HTMLButtonElement>("[data-pool-whatsapp]", row)?.addEventListener("click", () => {
-      void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company });
+      void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company, customerId: customer.id });
     });
     qs<HTMLButtonElement>("[data-pool-claim]", row)?.addEventListener("click", (event) => {
       void claimCustomerFromPool(customer.id, event.currentTarget as HTMLButtonElement);
@@ -754,5 +755,348 @@ export function markInstantCommunicationReady() {
   if (frame) {
     frame.hidden = false;
     frame.dataset.ready = "true";
+  }
+}
+
+let customerGrowthButtonsBound = false;
+
+function ensureCustomerGrowthButtons() {
+  if (customerGrowthButtonsBound) return;
+  customerGrowthButtonsBound = true;
+  qs<HTMLButtonElement>("#alibabaSyncButton")?.addEventListener("click", () => void openAlibabaSyncModal());
+  qs<HTMLButtonElement>("#overseasSocialHubButton")?.addEventListener("click", () => void openOverseasSocialModal());
+  qs<HTMLButtonElement>("#customerBgCheckButton")?.addEventListener("click", () => void openCustomerBackgroundCheckModal());
+}
+
+async function openCustomerBackgroundCheckModal() {
+  const target = state.customers.find((c) => c.id === state.selectedCustomerId) || state.customers[0];
+  if (!target) {
+    toast("暂无客户可供背调", "error");
+    return;
+  }
+  openModal(`客户一键背调 · ${target.company}`, `<div id="bgCheckModalBody" class="todo-history-empty">正在聚合多渠道背调信息…</div>`, `<button class="btn" data-modal-close>关闭</button>`);
+  try {
+    const res = await api<{
+      report: {
+        company: string;
+        country: string;
+        trustScore: number;
+        riskLevel: string;
+        signals: string[];
+        channels: Array<{ key: string; label: string; url: string }>;
+      };
+    }>(`/api/customers/${encodeURIComponent(target.id)}/background-check`, { method: "POST" });
+    const r = res.report;
+    const body = qs<HTMLElement>("#bgCheckModalBody");
+    if (!body) return;
+    body.className = "";
+    body.innerHTML = `
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
+        <div style="padding:10px 14px;border-radius:10px;background:rgba(15,118,110,.08);font-size:13px;">信用初筛 <b style="font-size:20px;color:#0f766e;margin-left:4px;">${r.trustScore}</b> / 100</div>
+        ${badge(r.riskLevel, r.trustScore >= 80 ? "green" : r.trustScore >= 60 ? "amber" : "red")}
+        <span style="font-size:12px;color:var(--muted,#64748b);">${escapeHtml(r.country)}</span>
+      </div>
+      <ul style="margin:0 0 12px 18px;padding:0;font-size:13px;line-height:1.65;">${r.signals.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${r.channels.map((ch) => `<a class="btn" href="${escapeHtml(ch.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ch.label)}</a>`).join("")}
+      </div>
+    `;
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "一键背调失败", "error");
+  }
+}
+
+async function openAlibabaSyncModal() {
+  openModal("阿里巴巴国际站客户管理与同步", `<div id="alibabaModalBody" class="todo-history-empty">加载阿里店铺状态…</div>`, `<button class="btn" data-modal-close>关闭</button>`);
+  try {
+    const status = await api<{
+      account: { storeName: string; memberId: string; status: string; lastSyncedAt: string };
+      linkedBuyerCount: number;
+    }>("/api/alibaba/status");
+    const body = qs<HTMLElement>("#alibabaModalBody");
+    if (!body) return;
+    body.className = "";
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,.03);font-size:12px;">
+        <span>店铺状态：<b>${status.account.status === "connected" ? `已连接（${escapeHtml(status.account.storeName)}）` : "未连接"}</b> · 已绑定买家 <b>${status.linkedBuyerCount}</b> 位</span>
+        <span>${status.account.lastSyncedAt ? `最近同步 ${escapeHtml(status.account.lastSyncedAt.slice(0, 16).replace("T", " "))}` : "尚未同步"}</span>
+      </div>
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="form-field"><label>国际站店铺名称</label><input id="aliStoreName" value="${escapeHtml(status.account.storeName || "")}" placeholder="例如：GoodJob Machinery Co."></div>
+        <div class="form-field"><label>主账号 / Member ID</label><input id="aliMemberId" value="${escapeHtml(status.account.memberId || "")}" placeholder="cn1520xxxx"></div>
+        <div class="form-field full" style="display:flex;justify-content:flex-end;"><button class="btn" type="button" id="aliSaveAccountBtn">保存店铺授权配置</button></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field full" style="padding:8px 10px;border:1px dashed var(--border,#cbd5e1);border-radius:8px;font-size:12px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span><b>批量文件导入（CSV / JSON）</b>：支持从阿里国际站后台导出的询盘表一键去重同步</span>
+            <input id="aliBatchFileInput" type="file" accept=".csv,.json,text/csv,application/json" style="max-width:210px;">
+          </label>
+        </div>
+        <div class="form-field"><label>阿里买家 ID</label><input id="aliBuyerId" placeholder="例如：us_buyer_8801"></div>
+        <div class="form-field"><label>买家公司名</label><input id="aliBuyerCompany" placeholder="例如：Apex Packaging LLC"></div>
+        <div class="form-field"><label>联系人</label><input id="aliBuyerContact" placeholder="John Smith"></div>
+        <div class="form-field"><label>国家</label><input id="aliBuyerCountry" value="美国"></div>
+        <div class="form-field"><label>邮箱</label><input id="aliBuyerEmail" placeholder="john@apexpack.com"></div>
+        <div class="form-field"><label>询盘产品</label><input id="aliBuyerProduct" placeholder="高速装盒机 LT-9000"></div>
+        <div class="form-field full"><label>询盘内容</label><textarea id="aliBuyerMsg" rows="2" placeholder="Need quotation for 2 sets with CIF Los Angeles"></textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn primary" type="button" id="aliRunSyncBtn">同步至 CRM 客户池</button></div>
+    `;
+    qs<HTMLButtonElement>("#aliSaveAccountBtn", body)?.addEventListener("click", async () => {
+      await api("/api/alibaba/account", {
+        method: "PUT",
+        body: JSON.stringify({
+          storeName: qs<HTMLInputElement>("#aliStoreName", body)?.value.trim() || "",
+          memberId: qs<HTMLInputElement>("#aliMemberId", body)?.value.trim() || ""
+        })
+      });
+      toast("阿里店铺配置已保存");
+    });
+    qs<HTMLInputElement>("#aliBatchFileInput", body)?.addEventListener("change", async (event) => {
+      const file = (event.currentTarget as HTMLInputElement).files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        let inquiries: Array<Record<string, unknown>> = [];
+        if (file.name.toLowerCase().endsWith(".json")) {
+          const parsed = JSON.parse(text);
+          inquiries = Array.isArray(parsed) ? parsed : Array.isArray(parsed.inquiries) ? parsed.inquiries : [];
+        } else {
+          const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const headers = (lines.shift() || "").split(",").map((h) => h.trim().toLowerCase());
+          inquiries = lines.map((line, idx) => {
+            const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+            const pick = (...names: string[]) => {
+              const at = headers.findIndex((h) => names.some((n) => h.includes(n)));
+              return at >= 0 ? cols[at] || "" : "";
+            };
+            return {
+              alibabaBuyerId: pick("buyerid", "buyer_id", "id") || `csv_${Date.now()}_${idx}`,
+              company: pick("company", "公司") || cols[0] || `阿里买家 ${idx + 1}`,
+              contact: pick("contact", "name", "联系人") || "",
+              country: pick("country", "国家") || "海外",
+              email: pick("email", "邮箱") || "",
+              productInterest: pick("product", "产品") || "",
+              message: pick("message", "content", "询盘") || ""
+            };
+          });
+        }
+        if (!inquiries.length) {
+          toast("文件中未解析到有效询盘记录", "error");
+          return;
+        }
+        const res = await api<{ created: number; updated: number }>("/api/alibaba/sync", {
+          method: "POST",
+          body: JSON.stringify({ inquiries: inquiries.slice(0, 200) })
+        });
+        toast(`批量导入完成：新增 ${res.created} 家、合并更新 ${res.updated} 家`);
+        const refreshed = await api<{ customers: Customer[] }>("/api/customers");
+        state.customers = refreshed.customers || state.customers;
+        renderCustomers(state.customers);
+        closeModal();
+      } catch (err) {
+        toast(err instanceof Error ? err.message : "批量文件解析失败", "error");
+      }
+    });
+    qs<HTMLButtonElement>("#aliRunSyncBtn", body)?.addEventListener("click", async () => {
+      const alibabaBuyerId = qs<HTMLInputElement>("#aliBuyerId", body)?.value.trim() || "";
+      const company = qs<HTMLInputElement>("#aliBuyerCompany", body)?.value.trim() || "";
+      if (!alibabaBuyerId || !company) {
+        toast("请填写阿里买家 ID 与公司名", "error");
+        return;
+      }
+      const res = await api<{ created: number; updated: number }>("/api/alibaba/sync", {
+        method: "POST",
+        body: JSON.stringify({
+          inquiries: [{
+            alibabaBuyerId,
+            company,
+            contact: qs<HTMLInputElement>("#aliBuyerContact", body)?.value.trim() || "",
+            country: qs<HTMLInputElement>("#aliBuyerCountry", body)?.value.trim() || "",
+            email: qs<HTMLInputElement>("#aliBuyerEmail", body)?.value.trim() || "",
+            productInterest: qs<HTMLInputElement>("#aliBuyerProduct", body)?.value.trim() || "",
+            message: qs<HTMLTextAreaElement>("#aliBuyerMsg", body)?.value.trim() || ""
+          }]
+        })
+      });
+      toast(`同步完成：新增 ${res.created} 家、合并更新 ${res.updated} 家`);
+      const refreshed = await api<{ customers: Customer[] }>("/api/customers");
+      state.customers = refreshed.customers || state.customers;
+      renderCustomers(state.customers);
+      closeModal();
+    });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "加载阿里同步中心失败", "error");
+  }
+}
+
+async function openOverseasSocialModal() {
+  openModal("海外社媒营销（INS / FB / TK / YouTube + AI 视频中心）", `<div id="overseasSocialBody" class="todo-history-empty">加载多平台社媒数据…</div>`, `<button class="btn" data-modal-close>关闭</button>`);
+  try {
+    const [data, videoData] = await Promise.all([
+      api<{
+        stats: { accountCount: number; scheduledPosts: number; highIntentComments: number; syncedToCrm: number };
+        accounts: Array<{ id: string; platform: string; handle: string; displayName: string }>;
+        posts: Array<{ id: string; title: string; platforms: string[]; scheduledAt: string; status: string }>;
+        comments: Array<{ id: string; platform: string; authorName: string; commentText: string; intentLevel: string; intentScore: number; syncedLeadId?: string }>;
+      }>("/api/social/overseas/overview"),
+      api<{
+        ffmpegAvailable: boolean;
+        jobs: Array<{ id: string; title: string; deduplicateMode: string; srtPreview: string; ffmpegCommand: string; createdAt: string }>;
+      }>("/api/social/overseas/video-jobs")
+    ]);
+    const body = qs<HTMLElement>("#overseasSocialBody");
+    if (!body) return;
+    body.className = "";
+    body.innerHTML = `
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;">
+        <span>已绑账号 <b>${data.stats.accountCount}</b></span>
+        <span>排期任务 <b>${data.stats.scheduledPosts}</b></span>
+        <span>高意向评论 <b>${data.stats.highIntentComments}</b></span>
+        <span>已转 CRM 线索 <b>${data.stats.syncedToCrm}</b></span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+        <div style="padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;">
+          <b style="font-size:13px;">一键多平台排期发布</b>
+          <div class="form-grid" style="margin-top:8px;">
+            <div class="form-field full"><input id="osPostTitle" placeholder="视频/图文标题"></div>
+            <div class="form-field full"><input id="osPostSchedule" type="datetime-local"></div>
+            <div class="form-field full" style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
+              <label><input type="checkbox" name="osPlatform" value="instagram" checked> INS</label>
+              <label><input type="checkbox" name="osPlatform" value="facebook" checked> FB</label>
+              <label><input type="checkbox" name="osPlatform" value="tiktok" checked> TK</label>
+              <label><input type="checkbox" name="osPlatform" value="youtube"> YouTube</label>
+            </div>
+            <div class="form-field full"><button class="btn primary" type="button" id="osCreatePostBtn">创建多平台排期</button></div>
+          </div>
+        </div>
+        <div style="padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;">
+          <b style="font-size:13px;">评论采集与意向识别</b>
+          <div class="form-grid" style="margin-top:8px;">
+            <div class="form-field"><select id="osCommentPlatform"><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="youtube">YouTube</option></select></div>
+            <div class="form-field"><input id="osCommentAuthor" placeholder="评论人名称"></div>
+            <div class="form-field full"><input id="osCommentText" placeholder="例如：How much is this machine? Send price & MOQ"></div>
+            <div class="form-field full"><button class="btn" type="button" id="osIngestCommentBtn">采集并识别意向</button></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto;margin-bottom:12px;">
+        ${data.comments.length ? data.comments.slice(0, 8).map((c) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;font-size:12px;">
+          <div><b>${escapeHtml(c.authorName)}</b> (${escapeHtml(c.platform)}) · ${badge(`${c.intentLevel === "high" ? "高意向" : c.intentLevel === "medium" ? "中意向" : "低意向"} ${c.intentScore}`, c.intentLevel === "high" ? "red" : c.intentLevel === "medium" ? "amber" : "blue")}<div style="color:var(--muted,#64748b);margin-top:2px;">${escapeHtml(c.commentText)}</div></div>
+          <button class="btn" type="button" data-os-sync-comment="${escapeHtml(c.id)}" ${c.syncedLeadId ? "disabled" : ""}>${c.syncedLeadId ? "已转 CRM" : "转 CRM 线索"}</button>
+        </div>`).join("") : `<div class="todo-history-empty" style="padding:8px 0;">暂无海外社媒评论，可在右侧录入测试或同步</div>`}
+      </div>
+      <div style="padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;background:rgba(15,23,42,.02);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <b style="font-size:13px;">AI 视频中心（剪辑 / 混剪 / SRT 字幕 / 去重）</b>
+          <span style="font-size:11px;color:var(--muted,#64748b);">本机 FFmpeg：${videoData.ffmpegAvailable ? "已就绪" : "未安装（可下载 SRT 与命令）"}</span>
+        </div>
+        <div class="form-grid" style="margin-bottom:8px;">
+          <div class="form-field"><input id="osVideoTitle" placeholder="视频工单标题，如 LT-9000 英文混剪"></div>
+          <div class="form-field"><select id="osVideoDedup"><option value="mirror_crop">镜像+微裁去重</option><option value="speed_pitch">微变速去重</option><option value="metadata_strip">清除元数据去重</option></select></div>
+          <div class="form-field full"><textarea id="osVideoSubtitles" rows="2" placeholder="每行一句字幕，自动生成标准 .srt 字幕文件"></textarea></div>
+          <div class="form-field full" style="display:flex;justify-content:flex-end;"><button class="btn primary" type="button" id="osCreateVideoJobBtn">生成视频工单与 SRT 字幕</button></div>
+        </div>
+        ${videoData.jobs.length ? `<div style="display:flex;flex-direction:column;gap:6px;max-height:130px;overflow:auto;">
+          ${videoData.jobs.slice(0, 5).map((j) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border,#e5e7eb);border-radius:6px;background:#fff;font-size:12px;">
+            <span><b>${escapeHtml(j.title)}</b> <small style="color:var(--muted,#64748b);">(${escapeHtml(j.deduplicateMode)})</small></span>
+            <div style="display:flex;gap:6px;">
+              ${j.srtPreview ? `<button class="btn" type="button" data-os-dl-srt="${escapeHtml(j.id)}">下载 .srt</button>` : ""}
+              <button class="btn" type="button" data-os-copy-ffmpeg="${escapeHtml(j.id)}">复制 FFmpeg 命令</button>
+            </div>
+          </div>`).join("")}
+        </div>` : ""}
+      </div>
+    `;
+    qs<HTMLButtonElement>("#osCreatePostBtn", body)?.addEventListener("click", async () => {
+      const title = qs<HTMLInputElement>("#osPostTitle", body)?.value.trim() || "";
+      const platforms = qsa<HTMLInputElement>('input[name="osPlatform"]:checked', body).map((el) => el.value);
+      if (!title || !platforms.length) {
+        toast("请填写标题并至少选择一个平台", "error");
+        return;
+      }
+      await api("/api/social/overseas/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          platforms,
+          scheduledAt: qs<HTMLInputElement>("#osPostSchedule", body)?.value || "",
+          aiVideoOps: { autoSubtitle: true, smartRemix: true, deduplicate: true }
+        })
+      });
+      toast("多平台排期任务已创建");
+      void openOverseasSocialModal();
+    });
+    qs<HTMLButtonElement>("#osIngestCommentBtn", body)?.addEventListener("click", async () => {
+      const authorName = qs<HTMLInputElement>("#osCommentAuthor", body)?.value.trim() || "";
+      const commentText = qs<HTMLInputElement>("#osCommentText", body)?.value.trim() || "";
+      if (!authorName || !commentText) {
+        toast("请填写评论人与评论内容", "error");
+        return;
+      }
+      await api("/api/social/overseas/comments", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: qs<HTMLSelectElement>("#osCommentPlatform", body)?.value || "tiktok",
+          authorName,
+          commentText
+        })
+      });
+      toast("评论已采集并完成意向打分");
+      void openOverseasSocialModal();
+    });
+    qsa<HTMLButtonElement>("[data-os-sync-comment]", body).forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.osSyncComment || "";
+        await api(`/api/social/overseas/comments/${encodeURIComponent(id)}/sync-crm`, { method: "POST" });
+        toast("高意向评论已同步至 CRM 线索池");
+        void openOverseasSocialModal();
+      });
+    });
+    qs<HTMLButtonElement>("#osCreateVideoJobBtn", body)?.addEventListener("click", async () => {
+      const title = qs<HTMLInputElement>("#osVideoTitle", body)?.value.trim() || "";
+      if (!title) { toast("请填写视频工单标题", "error"); return; }
+      const subtitleLines = (qs<HTMLTextAreaElement>("#osVideoSubtitles", body)?.value || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      await api("/api/social/overseas/video-jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          deduplicateMode: qs<HTMLSelectElement>("#osVideoDedup", body)?.value || "mirror_crop",
+          subtitleLines
+        })
+      });
+      toast("AI 视频处理工单与 SRT 字幕已生成");
+      void openOverseasSocialModal();
+    });
+    qsa<HTMLButtonElement>("[data-os-dl-srt]", body).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const job = videoData.jobs.find((j) => j.id === btn.dataset.osDlSrt);
+        if (!job?.srtPreview) return;
+        const blob = new Blob([job.srtPreview], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${job.title || "subtitles"}.srt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      });
+    });
+    qsa<HTMLButtonElement>("[data-os-copy-ffmpeg]", body).forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const job = videoData.jobs.find((j) => j.id === btn.dataset.osCopyFfmpeg);
+        if (!job?.ffmpegCommand) return;
+        try {
+          await navigator.clipboard.writeText(job.ffmpegCommand);
+          toast("FFmpeg 剪辑去重命令已复制");
+        } catch {
+          toast("复制失败，请手动复制", "error");
+        }
+      });
+    });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "加载海外社媒中心失败", "error");
   }
 }

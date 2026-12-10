@@ -1,0 +1,56 @@
+/* 66-cli-engine · 搜客 / 自动流共用的「执行引擎」下拉
+   ------------------------------------------------------------------
+   这两个界面上的任务都派给本机 Runner 的某个 CLI，以前只能在设置页统一改。
+   控件刻意做得轻：一行文字 + 一个下拉，跟右边的「每次找 N 家」同一视觉层级，
+   不抢「开始获客」主按钮的注意力。 */
+.cli-engine-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--af-line, var(--line));
+  border-radius: 8px;
+  background: var(--af-wash, var(--surface-2));
+  font-size: 13px;
+  color: var(--af-dim, var(--muted));
+  white-space: nowrap;
+}
+
+.cli-engine-pick[hidden] {
+  display: none !important;
+}
+
+.cli-engine-pick > select {
+  height: 32px;
+  max-width: 210px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--af-ink, var(--ink));
+  cursor: pointer;
+}
+
+.cli-engine-pick:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-ring, rgba(190, 18, 60, .18));
+}
+
+/* 搜客页顶部按钮组里空间紧，字号收一档 */
+#leadFinderEngineSelect {
+  max-width: 190px;
+}
+
+@media (max-width: 720px) {
+  .cli-engine-pick {
+    height: 40px;
+    padding: 0 4px 0 10px;
+    font-size: 12px;
+  }
+
+  .cli-engine-pick > select {
+    max-width: 150px;
+    font-size: 13px;
+  }
+}

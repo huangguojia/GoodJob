@@ -16,6 +16,19 @@ import { contentDisposition, FILE_CHUNK_BYTES, FILE_MAX_BYTES, getFileRepository
 import { deriveQueue, isHeicFile, isOfficeFile, previewCapabilityIssue, probeDeriveCapabilities, retryDerivation } from "../file-derive.js";
 import { buildWatermarkText, createShareToken, hashSharePassword, SHARE_BLOCK_TEXT, shareBlockReason, shareCookieMatches, shareCookieName, shareCookieValue, sharePageHtml, verifySharePassword, watermarkPdf } from "../file-share.js";
 import { buildZipStream, mergePdfs } from "../file-bundle.js";
+import {
+  addCloudFileBusinessLink,
+  buildCloudOAuthAuthorizeInfo,
+  connectCloudDrive,
+  deleteUnifiedCloudFile,
+  disconnectCloudDrive,
+  listCloudConnections,
+  listUnifiedCloudFiles,
+  registerUnifiedCloudFile,
+  removeCloudFileBusinessLink,
+  type CloudDriveProvider,
+  type FileBusinessEntityType
+} from "../cloud-drive-hub.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { asyncRoute, enforceIamTenantPermission, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
@@ -1759,5 +1772,140 @@ export function registerFilesRoutes(app: Express) {
     res.setHeader("Cache-Control", "private, no-store");
     if (!wantsDownload) res.setHeader("Content-Security-Policy", "sandbox");
     res.send(bytes);
+  }));
+
+  // ---------------------------------------------------------------------------
+  // 第三方云盘（WPS Office / 百度网盘）OAuth 适配与 7 类业务对象统一关联
+  // ---------------------------------------------------------------------------
+  const cloudProviderSchema = z.enum(["wps", "baidu_pan"]);
+  const fileEntityTypeSchema = z.enum([
+    "product_model", "knowledge_category", "customer", "deal", "quotation", "contract", "after_sales"
+  ]);
+
+  app.get("/api/files/cloud/connections", requireAuth, asyncRoute(async (req, res) => {
+    const connections = await listCloudConnections(req.user!.teamId);
+    res.json({ connections });
+  }));
+
+  app.get("/api/files/cloud/oauth/:provider/authorize-url", requireAuth, (req, res) => {
+    const provider = cloudProviderSchema.parse(req.params.provider) as CloudDriveProvider;
+    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "http").split(",")[0]!.trim();
+    const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0]!.trim();
+    const redirectUri = `${proto}://${host}/api/files/cloud/oauth/${provider}/callback`;
+    res.json(buildCloudOAuthAuthorizeInfo(provider, redirectUri));
+  });
+
+  app.post("/api/files/cloud/connections/:provider", requireAuth, asyncRoute(async (req, res) => {
+    const provider = cloudProviderSchema.parse(req.params.provider) as CloudDriveProvider;
+    const body = z.object({
+      accountName: z.string().trim().min(1, "请填写云盘账号名称").max(160),
+      accessToken: z.string().trim().max(2048).optional().default(""),
+      refreshToken: z.string().trim().max(2048).optional().default(""),
+      expiresInDays: z.coerce.number().int().min(1).max(365).optional().default(30)
+    }).parse(req.body || {});
+    const connections = await connectCloudDrive({
+      teamId: req.user!.teamId,
+      provider,
+      accountName: body.accountName,
+      accessToken: body.accessToken || undefined,
+      refreshToken: body.refreshToken || undefined,
+      expiresInDays: body.expiresInDays,
+      operatorName: req.user!.name
+    });
+    res.json({ connections });
+  }));
+
+  app.delete("/api/files/cloud/connections/:provider", requireAuth, asyncRoute(async (req, res) => {
+    const provider = cloudProviderSchema.parse(req.params.provider) as CloudDriveProvider;
+    const connections = await disconnectCloudDrive(req.user!.teamId, provider);
+    res.json({ connections });
+  }));
+
+  app.get("/api/files/cloud/items", requireAuth, asyncRoute(async (req, res) => {
+    const result = await listUnifiedCloudFiles({
+      teamId: req.user!.teamId,
+      source: String(req.query.source || "all"),
+      entityType: String(req.query.entityType || "all"),
+      q: String(req.query.q || "")
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/files/cloud/items", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      source: z.enum(["local", "wps", "baidu_pan"]).default("wps"),
+      remoteId: z.string().trim().max(160).optional().default(""),
+      name: z.string().trim().min(1, "请填写文件名").max(255),
+      folderPath: z.string().trim().max(400).optional().default("/"),
+      mime: z.string().trim().max(120).optional().default("application/octet-stream"),
+      size: z.coerce.number().min(0).optional().default(0),
+      version: z.string().trim().max(40).optional().default("v1"),
+      externalUrl: z.string().trim().max(1000).optional().default(""),
+      shareUrl: z.string().trim().max(1000).optional().default(""),
+      entityType: fileEntityTypeSchema.optional(),
+      entityId: z.string().trim().max(120).optional().default(""),
+      entityLabel: z.string().trim().max(200).optional().default("")
+    }).parse(req.body || {});
+    const item = await registerUnifiedCloudFile({
+      teamId: req.user!.teamId,
+      ownerId: req.user!.id,
+      source: body.source,
+      remoteId: body.remoteId,
+      name: body.name,
+      folderPath: body.folderPath,
+      mime: body.mime,
+      size: body.size,
+      version: body.version,
+      externalUrl: body.externalUrl,
+      shareUrl: body.shareUrl,
+      initialLink: body.entityType && body.entityLabel
+        ? {
+            entityType: body.entityType as FileBusinessEntityType,
+            entityId: body.entityId || body.entityLabel,
+            entityLabel: body.entityLabel,
+            operatorName: req.user!.name
+          }
+        : undefined
+    });
+    res.status(201).json({ item });
+  }));
+
+  app.post("/api/files/cloud/items/:id/links", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      entityType: fileEntityTypeSchema,
+      entityId: z.string().trim().max(120).optional().default(""),
+      entityLabel: z.string().trim().min(1, "请填写关联业务名称").max(200)
+    }).parse(req.body || {});
+    const item = await addCloudFileBusinessLink({
+      teamId: req.user!.teamId,
+      fileId: req.params.id,
+      entityType: body.entityType as FileBusinessEntityType,
+      entityId: body.entityId || body.entityLabel,
+      entityLabel: body.entityLabel,
+      operatorName: req.user!.name
+    });
+    if (!item) {
+      res.status(404).json({ message: "云盘文件记录不存在" });
+      return;
+    }
+    res.json({ item });
+  }));
+
+  app.delete("/api/files/cloud/items/:id/links/:linkId", requireAuth, asyncRoute(async (req, res) => {
+    const item = await removeCloudFileBusinessLink(req.user!.teamId, req.params.id, req.params.linkId);
+    if (!item) {
+      res.status(404).json({ message: "云盘文件记录不存在" });
+      return;
+    }
+    res.json({ item });
+  }));
+
+  app.delete("/api/files/cloud/items/:id", requireAuth, asyncRoute(async (req, res) => {
+    const removed = await deleteUnifiedCloudFile(req.user!.teamId, req.params.id);
+    if (!removed) {
+      res.status(404).json({ message: "云盘文件记录不存在" });
+      return;
+    }
+    res.json({ ok: true });
   }));
 }

@@ -1585,19 +1585,6 @@ export function renderAgent(run = state.agentRun) {
   syncAgentRunPolling(run);
 }
 
-export function salesDistillationMetricLabel(key: keyof SalesDistillationMetrics) {
-  return ({
-    customerCount: "客户",
-    leadCount: "有效线索",
-    activeDealCount: "活跃商机",
-    wonDealCount: "成交商机",
-    wonAmount: "成交金额",
-    followupCount: "跟进记录",
-    completedTodoCount: "完成待办",
-    reportCount: "日报"
-  } as Record<keyof SalesDistillationMetrics, string>)[key];
-}
-
 export async function loadAgentRuns() {
   try {
     const conversationId = ensureAgentConversationId();
@@ -1862,23 +1849,3 @@ async function streamAgentPlan(
   return streamState.completed;
 }
 
-export function ensureUiLayer() {
-  if (!qs(".toast-stack")) {
-    document.body.insertAdjacentHTML("beforeend", `<div class="toast-stack" aria-live="polite"></div>`);
-  }
-  if (!qs("#appModal")) {
-    document.body.insertAdjacentHTML("beforeend", `
-      <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true">
-        <div class="modal">
-          <div class="modal-head"><div class="modal-heading"><span class="modal-heading-mark" aria-hidden="true"></span><div><h2 id="modalTitle">操作</h2><p id="modalDescription">填写信息后保存，随时可以关闭此窗口</p></div></div><button class="btn icon-only modal-close" data-modal-close title="关闭" aria-label="关闭弹窗">×</button></div>
-          <div class="modal-body" id="modalBody"></div>
-          <div class="modal-foot" id="modalFoot"></div>
-        </div>
-      </div>
-    `);
-    qs("[data-modal-close]")?.addEventListener("click", closeModal);
-    qs<HTMLElement>("#appModal")?.addEventListener("mousedown", (event) => {
-      if (modalCloseOnBackdrop && event.target === event.currentTarget) closeModal();
-    });
-  }
-}

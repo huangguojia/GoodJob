@@ -1,0 +1,297 @@
+        <div class="view" id="integration-center">
+          <div class="integration-center">
+            <header class="integration-head">
+              <div>
+                <p class="integration-eyebrow">连接与治理</p>
+                <div class="integration-title-row"><h1>集成中心</h1></div>
+                <p>集中管理外部系统、可调用工具与数据权限。</p>
+              </div>
+              <div class="integration-head-actions">
+                <span class="integration-health is-loading"><i></i>等待同步集成状态</span>
+                <button class="btn primary" id="integrationConnectButton" type="button" data-permission="integration.manage">
+                  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>连接工具</span>
+                </button>
+              </div>
+            </header>
+
+            <section class="integration-launcher" aria-label="集成工具入口">
+              <div class="integration-launcher-head">
+                <div><h2>集成工具</h2><p>选择一个能力进入独立工作区。</p></div>
+                <span>按需进入 · 权限隔离</span>
+              </div>
+              <div class="tool-cards integration-launcher-grid">
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="catalog" style="--tc:#1f6f6b">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">应用目录</span><span class="tool-card-desc">浏览可接入的外部系统与公共数据工具</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="catalog">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="local-runner" style="--tc:#7561d8">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 9 3 3-3 3M13 16h4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">本地 Runner</span><span class="tool-card-desc">调用本机 Codex / WorkBuddy CLI，查看任务过程与结果</span></span>
+                  <span class="tool-card-badge">CLI</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="mail-calendar" style="--tc:#3578b8">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="m4 7 8 6 8-6M8 3v4M16 3v4"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">邮箱与日历</span><span class="tool-card-desc">统一查看邮件、客户往来与会议安排</span></span>
+                  <span class="tool-card-badge">2 个入口</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="connected" style="--tc:#2b8a70">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7h6a4 4 0 0 1 0 8H9a4 4 0 0 1 0-8Z"/><path d="m8 12-3 3M16 12l3-3"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">已连接应用</span><span class="tool-card-desc">查看连接状态、授权范围与凭证健康度</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="connected">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="wecom-commands" style="--tc:#1d74a5">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">企业微信指令</span><span class="tool-card-desc">管理指令入口、成员绑定与回执记录</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="wecom-commands">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="permissions" style="--tc:#c3842a">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">工具与权限</span><span class="tool-card-desc">查看 Agent 可调用范围与数据权限策略</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="permissions">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="approvals" style="--tc:#b45b4a">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8 12 3 3 5-6"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">审批中心</span><span class="tool-card-desc">审核外部写入、敏感读取与权限变更</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="approvals">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="events" style="--tc:#5d7b86">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">事件与死信</span><span class="tool-card-desc">追踪外部通知的验签、去重与失败状态</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="events">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" type="button" data-integration-launch-tab="activity" style="--tc:#6c7482">
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">运行记录</span><span class="tool-card-desc">查看工具调用、执行结果与数据变更审计</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="activity">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+                <button class="tool-card integration-launch-card" id="integrationLaunchConnectorReviews" type="button" data-integration-launch-tab="connector-reviews" style="--tc:#865d9d" hidden>
+                  <span class="tool-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/></svg></span>
+                  <span class="tool-card-body"><span class="tool-card-title">连接器审核</span><span class="tool-card-desc">审核私有 MCP 端点、认证方式与 Manifest 指纹</span></span>
+                  <span class="tool-card-badge" data-integration-launch-count="connector-reviews">0</span><span class="tool-card-go" aria-hidden="true">&#8594;</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="integration-overview" aria-label="集成状态概览" hidden>
+              <div><span>可用连接器</span><strong>6</strong><small>当前目录</small></div>
+              <div><span>已连接</span><strong>0</strong><small>待完成授权</small></div>
+              <div><span>启用工具</span><strong>0</strong><small>未开放调用</small></div>
+              <div><span>待审批</span><strong>0</strong><small>当前无申请</small></div>
+            </section>
+
+            <nav class="integration-tabs" aria-label="集成中心工作区" hidden>
+              <button class="active" type="button" data-integration-tab="catalog">应用目录</button>
+              <button type="button" data-integration-tab="local-runner">本地 Runner <span>CLI</span></button>
+              <button type="button" data-integration-tab="mail-calendar">邮箱与日历</button>
+              <button type="button" data-integration-tab="connected">已连接 <span>0</span></button>
+              <button type="button" data-integration-tab="wecom-commands">企业微信指令 <span>0</span></button>
+              <button type="button" data-integration-tab="permissions">工具与权限</button>
+              <button type="button" data-integration-tab="connector-reviews" hidden>连接器审核 <span>0</span></button>
+              <button type="button" data-integration-tab="approvals">审批中心 <span>0</span></button>
+              <button type="button" data-integration-tab="events">事件与死信</button>
+              <button type="button" data-integration-tab="activity">运行记录</button>
+            </nav>
+
+            <section class="integration-tab-panel" data-integration-panel="catalog" hidden>
+              <div class="integration-directory-layout">
+                <main class="integration-catalog">
+                  <div class="integration-toolbar">
+                    <label class="integration-search" for="integrationSearchInput">
+                      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                      <input id="integrationSearchInput" type="search" placeholder="搜索应用或工具" autocomplete="off">
+                    </label>
+                    <div class="integration-toolbar-actions">
+                      <button class="btn" id="integrationPrivateConnectorButton" type="button" data-permission="integration.manage" hidden>提交私有连接器</button>
+                      <div class="integration-filters" aria-label="连接器分类">
+                        <button class="active" type="button" data-integration-filter="all">全部</button>
+                        <button type="button" data-integration-filter="collaboration">协作</button>
+                        <button type="button" data-integration-filter="erp">ERP</button>
+                        <button type="button" data-integration-filter="data">数据</button>
+                        <button type="button" data-integration-filter="logistics">物流</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="integration-section-head">
+                    <div><h2>连接器目录</h2><p>授权后按团队范围开放工具。</p></div>
+                    <span>6 个连接器</span>
+                  </div>
+
+                  <div class="integration-card-grid" id="integrationCatalogGrid">
+                    <button class="integration-app-card selected" type="button" data-integration-connector="microsoft-365" data-integration-category="collaboration" data-integration-name="Microsoft 365" data-integration-mark="M" data-integration-kind="邮件与协作" data-integration-tools="Outlook 邮件,日历事件,忙闲查询" data-integration-scope="本人邮箱与日历" data-integration-risk="外发审批" data-integration-text="microsoft 365 outlook 邮件 日历 忙闲 会议 协作">
+                      <span class="integration-app-mark">M</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>Microsoft 365</b><em>待连接</em></span><small>Outlook 邮箱与日历</small><span class="integration-app-tags"><i>9 个工具</i><i>外发审批</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <button class="integration-app-card" type="button" data-integration-connector="google-workspace" data-integration-category="collaboration" data-integration-name="Google Workspace" data-integration-mark="G" data-integration-kind="邮件与协作" data-integration-tools="Gmail 邮件,Google Calendar 日程,忙闲查询" data-integration-scope="本人邮箱与主日历" data-integration-risk="外发审批" data-integration-text="google workspace gmail 邮件 calendar 日历 忙闲 会议 协作">
+                      <span class="integration-app-mark">G</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>Google Workspace</b><em>待连接</em></span><small>Gmail 与 Google Calendar</small><span class="integration-app-tags"><i>9 个工具</i><i>外发审批</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <button class="integration-app-card" type="button" data-integration-connector="odoo" data-integration-category="erp" data-integration-name="Odoo" data-integration-mark="O" data-integration-kind="ERP 与订单" data-integration-tools="客户读取,销售订单,产品目录,发票查询" data-integration-scope="业务对象与指定公司账套" data-integration-risk="管理员审批" data-integration-text="odoo erp 客户 销售订单 产品 发票">
+                      <span class="integration-app-mark">O</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>Odoo</b><em>待连接</em></span><small>客户、订单、产品与发票</small><span class="integration-app-tags"><i>4 个工具</i><i>管理员审批</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <button class="integration-app-card" type="button" data-integration-connector="erpnext" data-integration-category="erp" data-integration-name="ERPNext" data-integration-mark="E" data-integration-kind="ERP 与库存" data-integration-tools="客户读取,销售订单,库存查询,应收查询" data-integration-scope="业务对象与指定公司账套" data-integration-risk="管理员审批" data-integration-text="erpnext erp 客户 销售订单 库存 应收">
+                      <span class="integration-app-mark">E</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>ERPNext</b><em>待连接</em></span><small>订单、库存与应收数据</small><span class="integration-app-tags"><i>4 个工具</i><i>管理员审批</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <button class="integration-app-card" type="button" data-integration-connector="public-data" data-integration-category="data" data-integration-name="公共数据源" data-integration-mark="D" data-integration-kind="企业与采购数据" data-integration-tools="企业主体查询,采购公告检索,法律实体校验" data-integration-scope="公开数据查询，不写入外部系统" data-integration-risk="低风险" data-integration-text="公共数据 免费 api usaspending gleif companies house 企业 采购 法律实体">
+                      <span class="integration-app-mark">D</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>公共数据源</b><em>待配置</em></span><small>企业、采购与实体校验</small><span class="integration-app-tags"><i>3 个工具</i><i>低风险</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <button class="integration-app-card" type="button" data-integration-connector="logistics" data-integration-category="logistics" data-integration-name="国际物流" data-integration-mark="L" data-integration-kind="物流与轨迹" data-integration-tools="运单查询,节点同步,异常状态读取" data-integration-scope="指定运单与物流服务商" data-integration-risk="标准审批" data-integration-text="国际物流 运单 轨迹 节点 异常 tracking logistics">
+                      <span class="integration-app-mark">L</span>
+                      <span class="integration-app-main"><span class="integration-app-name"><b>国际物流</b><em>待配置</em></span><small>运单轨迹与节点同步</small><span class="integration-app-tags"><i>3 个工具</i><i>标准审批</i></span></span>
+                      <svg class="integration-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                  </div>
+                  <div class="integration-empty-filter" id="integrationEmptyFilter" hidden><b>没有匹配的连接器</b><span>调整关键词或分类后重试。</span></div>
+                </main>
+
+                <aside class="integration-detail" id="integrationDetailPanel" aria-label="连接器详情">
+                  <div class="integration-detail-head">
+                    <span class="integration-detail-mark" id="integrationDetailMark">M</span>
+                    <div><span id="integrationDetailKind">邮件与协作</span><h2 id="integrationDetailName">Microsoft 365</h2></div>
+                    <button class="integration-icon-button" id="integrationDetailClose" type="button" title="关闭详情" aria-label="关闭详情">
+                      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                    </button>
+                  </div>
+                  <div class="integration-detail-state"><span><i></i>尚未连接</span><em id="integrationDetailRisk">外发审批</em></div>
+                  <section class="integration-detail-section">
+                    <header><h3>可用工具</h3><span id="integrationDetailToolCount">9 项</span></header>
+                    <ul id="integrationDetailTools"><li>Outlook 邮件</li><li>日历事件</li><li>忙闲查询</li></ul>
+                  </section>
+                  <section class="integration-detail-section">
+                    <header><h3>连接范围</h3></header>
+                    <div class="integration-scope-row"><span>数据范围</span><b id="integrationDetailScope">本人邮箱与日历</b></div>
+                    <div class="integration-scope-row"><span>团队可见性</span><b>按授权团队隔离</b></div>
+                    <div class="integration-scope-row"><span>写入动作</span><b>逐项审批后开放</b></div>
+                  </section>
+                  <div class="integration-detail-foot">
+                    <p>连接凭证由服务端加密保存。</p>
+                    <button class="btn primary" id="integrationPrototypeConnect" type="button"><svg viewBox="0 0 24 24"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg><span>开始连接</span></button>
+                  </div>
+                </aside>
+              </div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="local-runner" hidden>
+              <div class="local-runner-head">
+                <div><h2>GoodJob Runner</h2><p>让网页安全调用本机 Codex CLI 或 WorkBuddy CLI，任务过程与结果自动回到 CRM。</p></div>
+                <button class="btn primary" id="localRunnerPairButton" type="button" data-permission="integration.connect">配对设备</button>
+              </div>
+              <div class="local-runner-summary" aria-label="Runner 状态概览">
+                <div><span>当前在线</span><strong data-runner-summary>0</strong><small>30 秒内有心跳</small></div>
+                <div><span>已配对设备</span><strong data-runner-summary>0</strong><small>当前可见范围</small></div>
+                <div><span>执行中</span><strong data-runner-summary>0</strong><small>含等待与停止中</small></div>
+                <div><span>已完成</span><strong data-runner-summary>0</strong><small>最近 100 条任务</small></div>
+              </div>
+              <div class="local-ai-gateway" id="localAiGatewayPanel" hidden></div>
+              <div class="local-runner-layout">
+                <aside class="local-runner-sidebar">
+                  <section>
+                    <header><div><h3>本地设备</h3><p>主动连接 CRM 的电脑</p></div><button class="local-runner-link" id="localRunnerRevokeButton" type="button" hidden>解除</button></header>
+                    <div class="local-runner-device-list" id="localRunnerDeviceList"><div class="local-runner-empty compact"><b>正在读取设备</b></div></div>
+                  </section>
+                  <section class="local-runner-task-section">
+                    <header><div><h3>最近任务</h3><p>点击查看进度与结果</p></div></header>
+                    <div class="local-runner-task-list" id="localRunnerTaskList"><div class="local-runner-empty compact"><b>正在读取任务</b></div></div>
+                  </section>
+                </aside>
+                <main class="local-runner-main">
+                  <section class="local-runner-composer">
+                    <header><div><h3>发送本机 CLI 任务</h3><p id="localRunnerComposerIdentity">等待配对设备</p></div><span class="local-runner-adapter" data-local-runner-adapter-badge>CODEX</span></header>
+                    <div class="local-runner-adapter-group" data-runner-adapter-group role="group" aria-label="选择执行任务的 CLI"></div>
+                    <label class="local-runner-prompt-field" for="localRunnerPrompt"><span>任务内容</span><textarea id="localRunnerPrompt" rows="5" maxlength="20000" placeholder="例如：阅读当前项目，定位客户分页丢失的原因并给出修复方案。"></textarea></label>
+                    <div class="local-runner-controls">
+                      <label><span>工作目录</span><select id="localRunnerWorkspace"><option value="">没有已授权目录</option></select></label>
+                      <label><span>最长执行</span><select id="localRunnerTimeout"><option value="300">5 分钟</option><option value="600" selected>10 分钟</option><option value="1800">30 分钟</option><option value="3600">1 小时</option><option value="21600">6 小时</option><option value="43200">12 小时</option><option value="86400">24 小时</option></select></label>
+                    </div>
+                    <footer>
+                      <div class="local-runner-mode" role="group" aria-label="CLI 执行权限">
+                        <button class="active" type="button" data-runner-mode="read_only" aria-pressed="true"><b>只读分析</b><small>不能修改文件</small></button>
+                        <button type="button" data-runner-mode="workspace_write" aria-pressed="false"><b>可修改工作区</b><small>仅限授权目录</small></button>
+                      </div>
+                      <button class="btn primary" id="localRunnerSubmit" type="button" disabled>发送到本机</button>
+                    </footer>
+                  </section>
+                  <section class="local-runner-task-detail" id="localRunnerTaskDetail">
+                    <div class="local-runner-empty detail"><b>选择一条任务查看结果</b><span>运行进度、CLI 回复和错误原因会集中显示在这里。</span></div>
+                  </section>
+                </main>
+              </div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="mail-calendar" hidden>
+              <div class="integration-workspace-head integration-mail-calendar-head">
+                <div><h2 id="integrationWorkspaceTitle">Microsoft 365</h2><p>邮箱与日历</p></div>
+                <div class="integration-workspace-head-actions">
+                  <div class="integration-provider-switch" role="tablist" aria-label="邮箱服务">
+                    <button class="active" type="button" role="tab" aria-selected="true" data-integration-workspace-provider="microsoft">Microsoft 365</button>
+                    <button type="button" role="tab" aria-selected="false" data-integration-workspace-provider="google">Google Workspace</button>
+                  </div>
+                  <span class="integration-workspace-state" id="integrationWorkspaceState">等待连接</span>
+                </div>
+              </div>
+              <div class="integration-workspace-toolbar">
+                <label class="integration-search" for="integrationWorkspaceSearch">
+                  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  <input id="integrationWorkspaceSearch" type="search" placeholder="主题、发件人或产品词" autocomplete="off">
+                </label>
+                <select id="integrationWorkspaceFolder" aria-label="邮件文件夹"><option value="inbox">收件箱</option><option value="sentitems">已发送</option><option value="drafts">草稿箱</option></select>
+                <button class="btn primary" id="integrationWorkspaceSearchButton" type="button">搜索</button>
+              </div>
+              <div class="integration-workspace-results" id="integrationWorkspaceResults">
+                <div class="integration-empty-state"><h3>邮箱尚未就绪</h3></div>
+              </div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="wecom-commands" hidden>
+              <div class="integration-empty-state"><h3>正在读取企业微信配置</h3><p>系统会从服务端同步连接和成员绑定状态。</p></div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="connected" hidden>
+              <div class="integration-workspace-head"><div><h2>已连接应用</h2><p>查看授权范围、健康状态与凭证有效期。</p></div><button class="btn" type="button" data-integration-open-catalog><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>添加连接</span></button></div>
+              <div class="integration-empty-state"><span class="integration-empty-icon"><svg viewBox="0 0 24 24"><path d="M8 3v4M16 3v4"/><path d="M5 7h14v3a7 7 0 0 1-14 0V7Z"/><path d="M12 17v4"/></svg></span><h3>暂无已连接应用</h3><p>完成授权后，连接状态会显示在这里。</p><button class="btn primary" type="button" data-integration-open-catalog>浏览应用目录</button></div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="permissions" hidden>
+              <div class="integration-workspace-head"><div><h2>工具与权限</h2><p>统一查看 Agent 可调用范围与审批级别。</p></div><span class="integration-workspace-state">0 项已启用</span></div>
+              <div class="integration-permission-list">
+                <div class="integration-permission-row integration-permission-head"><span>工具组</span><span>来源</span><span>权限级别</span><span>状态</span></div>
+                <div class="integration-permission-row"><b>邮件与日历</b><span>Microsoft 365 / Google</span><span>读写需审批</span><em>未授权</em></div>
+                <div class="integration-permission-row"><b>ERP 业务对象</b><span>Odoo / ERPNext</span><span>团队管理员审批</span><em>未授权</em></div>
+                <div class="integration-permission-row"><b>企业与采购查询</b><span>公共数据源</span><span>只读</span><em>未配置</em></div>
+                <div class="integration-permission-row"><b>物流轨迹</b><span>国际物流</span><span>只读</span><em>未配置</em></div>
+              </div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="connector-reviews" hidden>
+              <div class="integration-workspace-head"><div><h2>连接器审核</h2><p>核对私有 MCP 端点、认证方式和 Manifest 指纹。</p></div><span class="integration-workspace-state">0 项待处理</span></div>
+              <div class="integration-empty-state"><h3>暂无连接器审核记录</h3></div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="approvals" hidden>
+              <div class="integration-workspace-head"><div><h2>审批中心</h2><p>审核外部写入、敏感数据读取与权限变更。</p></div><div class="integration-mini-tabs"><button class="active" type="button">待处理 0</button><button type="button">已处理</button></div></div>
+              <div class="integration-empty-state"><span class="integration-empty-icon"><svg viewBox="0 0 24 24"><path d="M9 11l2 2 4-4"/><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/></svg></span><h3>当前没有待审批事项</h3><p>连接申请与高风险动作会进入此队列。</p></div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="events" hidden>
+              <div class="integration-workspace-head"><div><h2>事件与死信</h2><p>查看外部通知的验签、去重、处理和失败状态。</p></div><span class="integration-workspace-state">最近 0 条</span></div>
+              <div class="integration-empty-state"><span class="integration-empty-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg></span><h3>暂无外部事件</h3><p>配置连接器订阅后，外部通知会在这里留下处理证据。</p></div>
+            </section>
+
+            <section class="integration-tab-panel" data-integration-panel="activity" hidden>
+              <div class="integration-workspace-head"><div><h2>运行记录</h2><p>追踪工具调用、执行结果与数据变更。</p></div><div class="integration-log-filters"><select aria-label="运行结果"><option>全部结果</option><option>成功</option><option>失败</option></select><input type="date" aria-label="运行日期"></div></div>
+              <div class="integration-empty-state"><span class="integration-empty-icon"><svg viewBox="0 0 24 24"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><h3>暂无运行记录</h3><p>连接工具开始执行后，审计记录会显示在这里。</p></div>
+            </section>
+          </div>
+
+          
+        </div>
+

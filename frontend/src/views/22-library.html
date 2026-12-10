@@ -1,0 +1,169 @@
+        <div class="view" id="competitors">
+          <div class="page-head">
+            <div><h1>竞争公司清单</h1></div>
+            <div class="head-actions"><button class="btn">导出情报</button><button class="btn primary">新增竞争公司</button></div>
+          </div>
+
+          <div class="dense-grid">
+            <div class="dense-card"><span>竞争公司</span><b id="competitor-total-count">0</b><small>情报库</small></div>
+            <div class="dense-card"><span>高威胁</span><b id="competitor-high-count">0</b><small style="color:var(--rose)">重点盯防</small></div>
+            <div class="dense-card"><span>覆盖品类</span><b id="competitor-segment-count">0</b><small>产品线</small></div>
+            <div class="dense-card"><span>危险预警</span><b id="competitor-alert-count">0</b><small style="color:var(--amber)">6 类自动监测</small></div>
+            <div class="dense-card" hidden><span>策略已维护</span><b id="competitor-strategy-count">0</b><small style="color:var(--green)">可复用</small></div>
+          </div>
+
+          <section class="panel section" id="competitorAlertsPanel" style="margin-bottom:16px;">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+                <div><h2>竞品危险预警中心</h2><span id="competitorAlertsMeta">自动监测 A级高危 / 价格 / 产品 / 客户 / 丢单 / 数据 6 类预警</span></div>
+              </div>
+              <button class="btn" id="competitorRefreshAlertsButton" type="button">刷新预警</button>
+            </div>
+            <div id="competitorAlertsBody"><div class="todo-history-empty">正在扫描竞品威胁预警…</div></div>
+          </section>
+
+          <div class="intel-grid">
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-3"/></svg></span><div><h2>竞争公司</h2></div></div><button class="btn">只看高威胁</button></div>
+              <div class="intel-list"><div class="todo-history-empty">竞争公司数据加载中</div></div>
+            </section>
+
+            <aside class="intel-detail">
+              <section class="panel section">
+                <div class="section-head">
+                  <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><div><h2 id="competitor-detail-title">竞争详情</h2><span id="competitor-detail-meta"></span></div></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn" id="competitorEditButton" type="button">编辑情报</button>
+                    <button class="btn primary" id="competitorThreatButton">调整威胁</button>
+                  </div>
+                </div>
+                <div class="problem-flow">
+                  <div class="flow-step"><b>竞争产品</b><span id="competitor-products">--</span></div>
+                  <div class="flow-step"><b>优势</b><span id="competitor-strengths">--</span></div>
+                  <div class="flow-step"><b>弱点</b><span id="competitor-weaknesses">--</span></div>
+                </div>
+              </section>
+              <section class="panel section">
+                <div class="section-head">
+                  <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M9 11l2 2 4-4"/><path d="M21 12a9 9 0 1 1-9-9"/></svg></span><div><h2>9 维情报与谈单方案</h2></div></div>
+                  <button class="btn" id="competitorNineDimButton" type="button">生成 9 维与谈单方案</button>
+                </div>
+                <div class="detail-block"><span>我们的打法</span><p id="competitor-strategy">--</p></div>
+                <div id="competitorNineDimBody" style="margin-top:12px;"></div>
+              </section>
+              <section class="panel section" id="competitorPainPointPanel">
+                <div class="section-head">
+                  <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></span><div><h2>AI 8 类客户痛点分析</h2><span>聚合 CRM 跟进、WhatsApp、报价、异议与丢单记录</span></div></div>
+                </div>
+                <div class="form-grid" style="margin-bottom:10px;">
+                  <div class="form-field"><label>关联客户（可选）</label><select id="painPointCustomerSelect"><option value="">不指定客户</option></select></div>
+                  <div class="form-field"><label>关联商机（可选）</label><select id="painPointDealSelect"><option value="">不指定商机</option></select></div>
+                  <div class="form-field full"><label>客户最新异议 / 聊天原文补充</label><textarea id="painPointContextInput" rows="2" placeholder="例如：客户嫌我们报价贵 12%，担心当地不好维修，又想对比竞品交期"></textarea></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                  <button class="btn primary" id="runPainPointAnalysisButton" type="button">一键识别 8 类客户痛点</button>
+                </div>
+                <div id="competitorPainPointBody"><div class="todo-history-empty" style="padding:8px 0;">选择客户或输入异议后，点击上方按钮生成 8 类痛点评分与谈单话术</div></div>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+        <div class="view" id="cases">
+          <div class="page-head">
+            <div><h1>成功案例清单</h1></div>
+            <div class="head-actions"><button class="btn">导出案例集</button><button class="btn primary">新增成功案例</button></div>
+          </div>
+
+          <div class="dense-grid">
+            <div class="dense-card"><span>案例总数</span><b id="case-total-count">0</b><small>素材库</small></div>
+            <div class="dense-card"><span>已发布</span><b id="case-published-count">0</b><small style="color:var(--green)">可引用</small></div>
+            <div class="dense-card"><span>产品覆盖</span><b id="case-product-count">0</b><small>SKU/方案</small></div>
+            <div class="dense-card"><span>草稿</span><b id="case-draft-count">0</b><small style="color:var(--amber)">待完善</small></div>
+          </div>
+
+          <div class="case-grid">
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0z"/></svg></span><div><h2>案例列表</h2></div></div><button class="btn">只看已发布</button></div>
+              <div class="case-list"><div class="todo-history-empty">成功案例数据加载中</div></div>
+            </section>
+
+            <aside class="case-detail">
+              <section class="panel section">
+                <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/></svg></span><div><h2 id="case-detail-title">案例详情</h2><span id="case-detail-meta"></span></div></div><button class="btn primary" id="casePublishButton">发布案例</button></div>
+                <div class="problem-flow">
+                  <div class="flow-step"><b>产品</b><span id="case-product">--</span></div>
+                  <div class="flow-step"><b>结果</b><span id="case-result">--</span></div>
+                  <div class="flow-step"><b>行业</b><span id="case-industry">--</span></div>
+                </div>
+              </section>
+              <section class="panel section">
+                <div class="detail-block"><span>成交故事</span><p id="case-story">--</p></div>
+                <div class="detail-block" style="margin-top:8px"><span>可复用打法</span><p id="case-reusable">--</p></div>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+	        <div class="view" id="problems">
+          <div class="page-head">
+	          <div><h1>问题清单</h1></div>
+            <div class="head-actions"><button class="btn">导出复盘</button><button class="btn primary">新增问题</button></div>
+          </div>
+
+	          <section class="panel problem-workspace">
+	            <div class="problem-list-tools">
+	              <input id="problemSearchInput" type="search" placeholder="搜索问题、客户、原因或下一动作" aria-label="搜索问题">
+	              <select id="problemStatusFilter" aria-label="按状态筛选"><option value="all">全部状态</option><option value="open">未解决</option><option value="solving">解决中</option><option value="resolved">已解决</option></select>
+	              <select id="problemSeverityFilter" aria-label="按级别筛选"><option value="all">全部级别</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select>
+	              <select id="problemCategoryFilter" aria-label="按分类筛选"><option value="all">全部分类</option></select>
+	              <button class="btn" id="problemResetFiltersButton" type="button">清空筛选</button>
+	              <span class="problem-result-count" id="problemResultCount">0 条</span>
+	            </div>
+	            <div class="problem-table-scroll">
+	              <div class="problem-table-head"><span>问题</span><span>分类</span><span>级别</span><span>状态</span><span>问题时间</span><span>解决时间</span><span>操作</span></div>
+	              <div class="problem-list"><div class="problem-empty">问题数据加载中</div></div>
+	            </div>
+	          </section>
+	          <div class="problem-drawer-backdrop" id="problemDrawerBackdrop"></div>
+	          <aside class="problem-drawer" id="problemDrawer" aria-label="问题详情"></aside>
+	        </div>
+
+        <div class="view" id="memos">
+          <div class="page-head">
+            <div><h1>备忘录</h1></div>
+            <div class="head-actions"><button class="btn primary" id="memoNewButton">新增备忘</button></div>
+          </div>
+
+          <div class="memo-grid" id="memoGrid">
+            <section class="panel section memo-sidebar">
+              <div class="memo-list-tools">
+                <input id="memoSearchInput" type="search" placeholder="搜索标题、正文或标签" aria-label="搜索备忘录">
+                <div class="memo-status-tabs" role="tablist" aria-label="备忘录状态">
+                  <button class="active" data-memo-status="active">使用中</button>
+                  <button data-memo-status="archived">已归档</button>
+                  <button data-memo-status="deleted">已删除</button>
+                </div>
+                <label class="memo-pin-filter"><input type="checkbox" id="memoPinnedOnly"> 只看置顶</label>
+              </div>
+              <div class="memo-list"><div class="todo-history-empty">备忘数据加载中</div></div>
+            </section>
+
+            <aside class="panel section memo-detail">
+              <div class="section-head"><div class="section-title"><button class="btn memo-back-button" id="memoBackButton">返回列表</button><div><h2 id="memo-detail-title">备忘编辑</h2><span id="memo-detail-meta"></span></div></div><div class="head-actions"><button class="memo-save-state" id="memoSaveState" type="button">已保存</button><button class="btn" id="memoPinButton">置顶</button><button class="btn" id="memoArchiveButton">归档</button><button class="btn memo-delete" id="memoDeleteButton">删除</button></div></div>
+              <div class="memo-draft-recovery" id="memoDraftRecovery" hidden></div>
+              <div class="memo-content-box">
+                <input class="memo-title-input" id="memoTitleEditor" value="" placeholder="选择或新建备忘">
+                <div class="memo-fields">
+                  <label><span>分类</span><select class="memo-meta-input" id="memoCategoryEditor"><option>客户备忘</option><option>销售话术</option><option>产品知识</option><option>报价复盘</option><option>个人记录</option></select></label>
+                  <label><span>标签</span><input class="memo-meta-input" id="memoTagsEditor" value="" placeholder="多个标签用逗号分隔"></label>
+                  <label><span>关联客户</span><select class="memo-meta-input" id="memoCustomerEditor"><option value="">不关联客户</option></select></label>
+                  <label><span>关联商机</span><select class="memo-meta-input" id="memoDealEditor"><option value="">不关联商机</option></select></label>
+                </div>
+                <textarea class="memo-editor" id="memoContentEditor" placeholder="选择或新建备忘后编辑内容"></textarea>
+              </div>
+            </aside>
+          </div>
+        </div>
+

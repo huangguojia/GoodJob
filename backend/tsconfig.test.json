@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  // 只覆盖重构会动的测试文件及其依赖。全量测试文件里存在历史类型错误（与本轮无关），
+  // 因此不能用 include: ["src/**/*.ts"] 当门禁。
+  "include": [
+    "src/structure-test.ts",
+    "src/self-test.ts",
+    "src/prospect-execution-kernel-test.ts",
+    "src/organization-strong-identity-mysql-test.ts",
+    "src/prospect-execution-mysql-test.ts"
+  ],
+  "exclude": []
+}

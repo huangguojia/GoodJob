@@ -290,6 +290,21 @@ define("POST /api/leads/ingest", objectSchema(["company"], { ...leadFields, occu
 define("PATCH /api/leads/{id}", objectSchema([], { ...leadFields, status: oneOf("new", "following", "converted", "invalid") }), "更新当前账号可见线索，只提交需要变更的字段。");
 define("DELETE /api/leads/{id}", objectSchema([], { reason: string({ default: "" }) }), "把线索移入垃圾箱；已生成的客户和商机继续保留，已转客户线索不得永久删除。");
 defineMany(["POST /api/leads/{id}/restore", "DELETE /api/leads/{id}/permanent"], emptySchema, "恢复或永久删除线索；永久删除必须单独确认。");
+define("PUT /api/lead-sync/settings", objectSchema(["skillName"], {
+  skillName: string({ minLength: 1, maxLength: 120 }),
+  adapter: string({ maxLength: 20, default: "" }),
+  sourceLabel: string({ maxLength: 80, default: "Skill 同步" }),
+  limit: integer({ minimum: 1, maximum: 200, default: 50 }),
+  runnerId: string({ maxLength: 80, default: "" })
+}), "保存团队的线索同步配置（Skill 名称 + 执行 Agent）。只影响后续派单，不改动已有线索。");
+define("POST /api/lead-sync/run", objectSchema([], {
+  skillName: string({ maxLength: 120 }),
+  adapter: string({ maxLength: 20 }),
+  sourceLabel: string({ maxLength: 80 }),
+  limit: integer({ minimum: 1, maximum: 200 }),
+  runnerId: string({ maxLength: 80 })
+}), "按已保存（或本次覆盖）的 Skill 与 Agent 派一次线索同步；结果写入线索列表，重复线索按 externalId 幂等。");
+define("POST /api/lead-sync/runs/{id}/import", emptySchema, "把已完成的同步作业结果补写为线索；按 externalId 幂等，重复调用不会重复建线索。");
 define("POST /api/leads/{id}/activities", objectSchema(["content"], { type: oneOf("call", "wechat", "whatsapp", "linkedin", "email", "meeting", "note"), content: string({ minLength: 1 }), nextFollowAt: string() }), "记录线索跟进并核验 activity.id。");
 define("POST /api/leads/{id}/social-touch", objectSchema(["channel", "message"], { channel: oneOf("call", "wechat", "whatsapp", "linkedin"), message: string({ minLength: 1, maxLength: 1200 }), nextFollowAt: string() }), "只记录社媒触达结果，不代表系统真实发送消息。");
 define("POST /api/leads/{id}/send-email", objectSchema(["to", "subject", "body"], { to: string({ format: "email" }), subject: string({ minLength: 1, maxLength: 160 }), body: string({ minLength: 10, maxLength: 3000 }), nextFollowAt: string() }), "真实发送开发邮件；收件人、主题和完整正文冻结后确认。");
@@ -544,6 +559,13 @@ define("POST /api/mail-center/assist", objectSchema(["action"], {
   messageId: string({ maxLength: 80 }),
   lang: oneOf("", "zh", "en")
 }), "AI 邮件助手：按动作（起草/总结/润色/续写/翻译/优化）用本机 CLI 生成一段可复制的邮件文案；只生成文本，不落库、不改已读、不自动发送。");
+define("POST /api/mail-center/translate", objectSchema([], {
+  messageId: string({ maxLength: 80 }),
+  text: string({ maxLength: 20000 }),
+  engine: oneOf("mt", "api", "cli", "auto"),
+  sourceLang: string({ maxLength: 12 }),
+  targetLang: string({ maxLength: 12 })
+}), "邮件正文直接翻译。engine 选翻译类型：mt=MyMemory 免费机翻（默认）、api=配置的 OpenAI 兼容模型、cli=本机 CLI、auto=API→机翻→CLI 智能降级；显式选择的引擎失败会如实报错不换引擎。返回译文与本次实际使用的翻译引擎标注（engine/engineNote）；只生成文本，不落库、不发送。");
 define("POST /api/mail-center/personalize", objectSchema(["to"], {
   to: string({ minLength: 1, maxLength: 2000 }),
   subject: string({ maxLength: 300 }),
@@ -770,7 +792,7 @@ define("POST /api/import-export/customers/import", objectSchema(["rows"], { rows
 define("POST /api/import-export/customers/export", emptySchema, "导出当前账号可见客户数据。");
 
 const documentItemFields: Record<string, JsonSchema> = { id: string({ maxLength: 64 }), productId: string({ maxLength: 64 }), product: string({ minLength: 1, maxLength: 500 }), model: string({ maxLength: 200 }), sku: string({ maxLength: 80 }), material: string({ maxLength: 200 }), finish: string({ maxLength: 200 }), hsCode: string({ maxLength: 40 }), quantity: number({ minimum: 0 }), unit: string({ maxLength: 40 }), unitPrice: number({ minimum: 0 }), originCountry: string({ maxLength: 80 }), weightKg: number({ minimum: 0 }), packageCount: integer({ minimum: 0 }) };
-const documentFields: Record<string, JsonSchema> = { customerId: string({ maxLength: 64 }), dealId: string({ maxLength: 64 }), revision: integer({ minimum: 1 }), derivedFromDocumentId: string({ maxLength: 64 }), derivedFromType: oneOf("PI", "CI", "PO", "CUSTOMS", "PL", "CONTRACT", "QUOTATION", "COO", "SHIPPING", "MARKS"), type: oneOf("PI", "CI", "PO", "CUSTOMS", "PL", "CONTRACT", "QUOTATION", "COO", "SHIPPING", "MARKS"), title: string({ minLength: 1, maxLength: 255 }), number: string({ minLength: 1, maxLength: 80 }), issueDate: string({ minLength: 1, maxLength: 40 }), buyer: string({ maxLength: 200 }), buyerAddress: string({ maxLength: 4000 }), buyerContact: string({ maxLength: 200 }), seller: string({ minLength: 1, maxLength: 200 }), sellerAddress: string({ maxLength: 4000 }), currency: string({ minLength: 1, maxLength: 12 }), incoterm: string({ minLength: 1, maxLength: 80 }), paymentTerm: string({ maxLength: 255 }), shippingMethod: string({ maxLength: 120 }), portLoading: string({ maxLength: 120 }), portDischarge: string({ maxLength: 120 }), validityDate: string({ maxLength: 40 }), bankInfo: string({ maxLength: 8000 }), notes: string({ maxLength: 8000 }), templateStyle: oneOf("executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b", "custom-c"), status: oneOf("draft", "ready", "pending_approval", "approved", "rejected", "exported"), approvalNote: string({ maxLength: 2000 }), approvedAt: string({ maxLength: 100 }), approvedBy: string({ maxLength: 64 }), audits: array({}), sendRecords: array({}), items: array(objectSchema(["product"], documentItemFields), { minItems: 1, maxItems: 80 }), templateData: objectSchema([], { orderNo: string({ maxLength: 80 }), purchaseRef: string({ maxLength: 80 }), buyerPhone: string({ maxLength: 120 }), buyerEmail: string({ maxLength: 180 }), buyerTaxNo: string({ maxLength: 160 }), consigneeAddress: string({ maxLength: 4000 }), deliveryTime: string({ maxLength: 200 }), depositPercent: number({ minimum: 0, maximum: 100 }), discount: number({ minimum: 0 }), packages: array(objectSchema([], { id: string({ maxLength: 64 }), label: string({ maxLength: 200 }), contents: string({ maxLength: 300 }), model: string({ maxLength: 120 }), netWeight: number({ minimum: 0 }), grossWeight: number({ minimum: 0 }), dimensions: string({ maxLength: 120 }), destination: string({ maxLength: 120 }) }), { maxItems: 60 }), packagingPlanId: string({ maxLength: 80 }), packagingPlanName: string({ maxLength: 200 }) }) };
+const documentFields: Record<string, JsonSchema> = { customerId: string({ maxLength: 64 }), dealId: string({ maxLength: 64 }), revision: integer({ minimum: 1 }), derivedFromDocumentId: string({ maxLength: 64 }), derivedFromType: oneOf("PI", "CI", "PO", "CUSTOMS", "PL", "CONTRACT", "QUOTATION", "COO", "SHIPPING", "MARKS"), type: oneOf("PI", "CI", "PO", "CUSTOMS", "PL", "CONTRACT", "QUOTATION", "COO", "SHIPPING", "MARKS"), title: string({ minLength: 1, maxLength: 255 }), number: string({ minLength: 1, maxLength: 80 }), issueDate: string({ minLength: 1, maxLength: 40 }), buyer: string({ maxLength: 200 }), buyerAddress: string({ maxLength: 4000 }), buyerContact: string({ maxLength: 200 }), seller: string({ minLength: 1, maxLength: 200 }), sellerAddress: string({ maxLength: 4000 }), currency: string({ minLength: 1, maxLength: 12 }), incoterm: string({ minLength: 1, maxLength: 80 }), paymentTerm: string({ maxLength: 255 }), shippingMethod: string({ maxLength: 120 }), portLoading: string({ maxLength: 120 }), portDischarge: string({ maxLength: 120 }), validityDate: string({ maxLength: 40 }), bankInfo: string({ maxLength: 8000 }), notes: string({ maxLength: 8000 }), templateStyle: oneOf("executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b", "custom-c"), status: oneOf("draft", "ready", "pending_approval", "approved", "rejected", "exported", "void"), approvalNote: string({ maxLength: 2000 }), approvedAt: string({ maxLength: 100 }), approvedBy: string({ maxLength: 64 }), audits: array({}), sendRecords: array({}), items: array(objectSchema(["product"], documentItemFields), { minItems: 1, maxItems: 80 }), templateData: objectSchema([], { orderNo: string({ maxLength: 80 }), purchaseRef: string({ maxLength: 80 }), buyerPhone: string({ maxLength: 120 }), buyerEmail: string({ maxLength: 180 }), buyerTaxNo: string({ maxLength: 160 }), consigneeAddress: string({ maxLength: 4000 }), deliveryTime: string({ maxLength: 200 }), depositPercent: number({ minimum: 0, maximum: 100 }), discount: number({ minimum: 0 }), packages: array(objectSchema([], { id: string({ maxLength: 64 }), label: string({ maxLength: 200 }), contents: string({ maxLength: 300 }), model: string({ maxLength: 120 }), netWeight: number({ minimum: 0 }), grossWeight: number({ minimum: 0 }), dimensions: string({ maxLength: 120 }), destination: string({ maxLength: 120 }) }), { maxItems: 60 }), packagingPlanId: string({ maxLength: 80 }), packagingPlanName: string({ maxLength: 200 }) }) };
 const documentAssetPlacementFields: Record<string, JsonSchema> = {
   horizontal: oneOf("template", "left", "center", "right"),
   vertical: oneOf("template", "top", "middle", "bottom"),
@@ -1226,6 +1248,77 @@ define("PATCH /api/kb/training/knowledge-bases/{id}", objectSchema([], {
   visibility: oneOf("owner", "team")
 }), "修改自己的知识库：改名，或切换「私用（owner）/ 公开给团队（team）」。只有创建者可以修改；公开后同团队账号可勾选启用。");
 define("DELETE /api/kb/training/knowledge-bases/{id}", emptySchema, "删除自己创建的知识库：先把它在 WhatsApp 插件里的已发布语料归档下线，再删库；训练批次、候选与原文保留并解除归库，可重新发布到别的库。只有创建者能删，不可撤销，需要明确确认。");
+
+// ---------------------------------------------------------------------------
+// 抖音工作台（社媒 · 抖音）
+// 风险分级：读接口 read；预览/出稿/建任务 write；三个真实外发动作 external，
+// 由 agent-api-policy 的 externalPatterns 同时登记（batch-approve 必须单独一条）。
+// ---------------------------------------------------------------------------
+define("GET /api/douyin/overview", emptySchema, "读取抖音概览：账号、授权剩余、KPI、30 日互动趋势、询盘归因与按钮级权限。只读缓存，不触发平台调用。");
+define("GET /api/douyin/monitor", emptySchema, "读取抖音监控快照：授权状态与剩余秒数、待回评论数、待确认草稿数、CLI 失败率。前端每 60 秒轮询此接口。");
+define("GET /api/douyin/health", emptySchema, "读取抖音 CLI 健康度：二进制路径、版本、7 日失败率。未安装时返回 503 与安装引导，不是 500。");
+define("GET /api/douyin/videos", emptySchema, "读取作品缓存列表（含互动数、归因线索数，播放量仅来自手工导入）。?refresh=1 会先同步一次再返回；refresh 失败仍返回缓存并附带 refreshError。");
+define("GET /api/douyin/videos/{itemId}", emptySchema, "读取单条作品详情 + TOP5 评论 + 归因。");
+define("GET /api/douyin/comments", emptySchema, "读取评论缓存，可按作品或意图标签筛选；分页用 cursor，不用 offset。");
+define("GET /api/douyin/reply/rules", emptySchema, "读取回复规则列表。规则只决定出稿，不代表自动发送。");
+define("GET /api/douyin/reply/drafts", emptySchema, "读取回复草稿队列（默认 pending/approved/failed）。");
+define("GET /api/douyin/jobs/{id}", emptySchema, "读取长任务进度（publish / batch_reply / radar_scan 共用一套进度）。");
+define("GET /api/douyin/radar/search", emptySchema, "透传抖音 V3 视频搜索（关键词 + 排序）。只读平台公开数据，不写入任何内容。");
+
+define("POST /api/douyin/auth/begin", emptySchema, "生成抖音扫码授权二维码。只影响本机登录态，不改动账号数据。");
+define("POST /api/douyin/auth/complete", objectSchema(["sessionId"], { sessionId: string({ minLength: 1, maxLength: 64 }) }), "轮询并完成扫码授权；响应 authStatus=valid 是完成证据。");
+define("POST /api/douyin/auth/logout", emptySchema, "清除本机抖音登录态；不可恢复，必须由用户明确要求。");
+define("PATCH /api/douyin/account", objectSchema([], {
+  landingDomain: string({ maxLength: 255 }),
+  refreshProfile: boolean()
+}), "配置归因落地页域名（只收域名，不收带路径的 URL），可选顺带刷新账号资料。");
+define("POST /api/douyin/videos/sync", emptySchema, "从抖音拉取作品列表入缓存；只读平台、只写本地缓存。");
+define("POST /api/douyin/comments/sync", objectSchema(["videoItemId"], { videoItemId: string({ minLength: 1, maxLength: 120 }) }), "拉取指定作品的评论入缓存。");
+define("POST /api/douyin/reply/rules", objectSchema(["name", "matchValue", "template"], {
+  name: string({ minLength: 1, maxLength: 120 }),
+  matchType: oneOf("keyword", "regex", "ai_intent"),
+  matchValue: string({ minLength: 1, maxLength: 2000 }),
+  template: string({ minLength: 1, maxLength: 2000 }),
+  dailyLimit: integer({ minimum: 1, maximum: 200 })
+}), "新建回复规则。默认 mode=draft，只出草稿不发送。");
+define("PATCH /api/douyin/reply/rules/{id}", objectSchema([], {
+  name: string({ minLength: 1, maxLength: 120 }),
+  enabled: boolean(),
+  matchValue: string({ maxLength: 2000 }),
+  template: string({ maxLength: 2000 }),
+  dailyLimit: integer({ minimum: 1, maximum: 200 })
+}), "修改回复规则。");
+define("DELETE /api/douyin/reply/rules/{id}", emptySchema, "删除回复规则，不影响已发出的回复。");
+define("POST /api/douyin/reply/drafts/generate", objectSchema([], { ruleId: string({ maxLength: 64 }) }), "按规则对未回复评论生成草稿；**不发送任何内容**。");
+define("POST /api/douyin/reply/drafts/{id}/approve", emptySchema, "确认并发送一条回复草稿。这是真外发动作：先 dry-run 再 --yes，失败不消耗当日日限。");
+define("POST /api/douyin/reply/drafts/{id}/reject", objectSchema(["reason"], { reason: string({ minLength: 2, maxLength: 200 }) }), "拒绝草稿并记录原因。");
+define("POST /api/douyin/reply/drafts/batch-approve", objectSchema(["ids"], { ids: array(string({ maxLength: 64 }), { minItems: 1, maxItems: 50 }) }), "批量确认草稿，返回 taskId；逐条在服务端串行执行，单条失败不中断其余条目。");
+define("POST /api/douyin/publish/preflight", objectSchema(["localPath"], { localPath: string({ minLength: 1, maxLength: 1024 }) }), "发布前本地预检（存在性/扩展名/允许目录/重名），不调用 CLI。");
+define("POST /api/douyin/publish/tasks", objectSchema(["localPath", "title"], {
+  localPath: string({ minLength: 1, maxLength: 1024 }),
+  title: string({ minLength: 1, maxLength: 255 }),
+  coverPath: string({ maxLength: 1024 }),
+  coverImageId: string({ maxLength: 120 }),
+  topics: array(string({ maxLength: 40 }), { maxItems: 10 })
+}), "创建发布任务，立即返回 taskId；不立即上传。");
+define("POST /api/douyin/publish/tasks/{id}/approve", emptySchema, "确认执行发布：upload → upload-image（可选）→ publish。这是真外发动作。");
+define("POST /api/douyin/radar/scan", objectSchema(["videoItemIds"], {
+  videoItemIds: array(string({ maxLength: 120 }), { minItems: 1, maxItems: 20 })
+}), "扫描指定作品的公开评论并打分；只读他人评论，不发言。");
+define("POST /api/douyin/radar/to-lead", objectSchema(["commentId"], { commentId: string({ minLength: 1, maxLength: 120 }) }), "把评论转为线索；公司名使用昵称占位「抖音@xxx」，不得编造工商名。需要 lead.create 权限。");
+define("POST /api/douyin/metrics/import", objectSchema(["periodStart", "periodEnd", "rows"], {
+  periodStart: string({ maxLength: 20 }),
+  periodEnd: string({ maxLength: 20 }),
+  rows: array(
+    objectSchema(["itemId"], {
+      itemId: string({ maxLength: 120 }),
+      playCount: integer({ minimum: 0 }),
+      finishRate: number({ minimum: 0, maximum: 1 }),
+      avgDuration: number({ minimum: 0 })
+    }),
+    { minItems: 1, maxItems: 2000 }
+  )
+}), "导入创作者后台导出的播放层指标；只补播放量，不改变互动数。");
 
 function normalizeTemplate(path: string) {
   return path.replace(/:([A-Za-z0-9_]+)/gu, "{$1}");

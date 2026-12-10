@@ -1,0 +1,42 @@
+<dialog id="prospectRadarDialog" aria-labelledby="prospectRadarTaskTitle">
+    <section class="prospect-radar-stage">
+      <header class="prospect-radar-head">
+        <div class="prospect-radar-heading">
+          <span id="prospectRadarTaskMode">搜索实况</span>
+          <h1 id="prospectRadarTaskTitle">自动获客演示</h1>
+          <p id="prospectRadarLiveState">正在读取任务事件</p>
+        </div>
+        <div class="prospect-radar-controls" aria-label="动画控制">
+          <button class="prospect-radar-control" id="prospectRadarReplayButton" type="button">重播</button>
+          <button class="prospect-radar-control" id="prospectRadarPlayButton" type="button" data-playing="false">继续</button>
+          <button class="prospect-radar-control is-close" id="prospectRadarCloseButton" type="button" title="关闭演示" aria-label="关闭演示">×</button>
+        </div>
+      </header>
+
+      <div class="prospect-radar-globe" id="prospectRadarGlobe" aria-label="全球候选搜索动画"></div>
+
+      <article class="prospect-radar-narrative" aria-live="polite" aria-atomic="true">
+        <div class="prospect-radar-frame-meta">
+          <b id="prospectRadarFrameSource">任务调度</b>
+          <time id="prospectRadarFrameTime">--:--:--</time>
+          <span id="prospectRadarFrameCount">0 / 0</span>
+        </div>
+        <h2 id="prospectRadarFrameTitle">正在建立搜索视图</h2>
+        <p id="prospectRadarFrameDetail">候选、验证、证据和关系会按任务记录依次出现。</p>
+        <em class="prospect-radar-frame-result" id="prospectRadarFrameResult">读取中</em>
+      </article>
+
+      <aside class="prospect-radar-metrics" aria-label="实时搜索结果">
+        <div class="prospect-radar-metric"><span>执行来源</span><b id="prospectRadarSourceCount">0</b></div>
+        <div class="prospect-radar-metric"><span>候选企业</span><b id="prospectRadarCandidateCount">0</b></div>
+        <div class="prospect-radar-metric"><span>清洗去除</span><b id="prospectRadarRemovedCount">0</b></div>
+        <div class="prospect-radar-metric"><span>来源证据</span><b id="prospectRadarEvidenceCount">0</b></div>
+        <div class="prospect-radar-metric"><span>研究就绪</span><b id="prospectRadarReadyCount">0</b></div>
+      </aside>
+
+      <footer class="prospect-radar-timeline">
+        <div class="prospect-radar-timeline-track" aria-hidden="true"><i id="prospectRadarTimelineProgress"></i></div>
+        <div class="prospect-radar-timeline-copy"><strong>真实任务事件回放</strong><span>搜索焦点不是企业关系，关系连线仅来自已记录证据</span></div>
+      </footer>
+    </section>
+  </dialog>

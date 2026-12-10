@@ -1,0 +1,261 @@
+        <div class="view" id="file-center">
+          
+          <div class="page-head">
+            <div><h1>文件中心</h1></div>
+            <div class="head-actions">
+              <button class="btn" id="fcRefreshButton">刷新</button>
+              <button class="btn" id="fcVerifyButton">完整性巡检</button>
+              <button class="btn" id="fcStorageButton">存储设置</button>
+            </div>
+          </div>
+          <div class="fc-metrics" id="fcMetrics"></div>
+          <section class="panel fc-panel">
+            <div class="fc-tabs" id="fcTabs">
+              <button type="button" data-fc-tab="active" class="is-active">全部文件</button>
+              <button type="button" data-fc-tab="cloud">云盘与业务关联</button>
+              <button type="button" data-fc-tab="recycled">回收站</button>
+              <button type="button" data-fc-tab="shares">分享链接</button>
+              <button type="button" data-fc-tab="audit">访问审计</button>
+            </div>
+            <div class="fc-tools" id="fcTools">
+              <input type="search" id="fcSearchInput" placeholder="搜索文件名或文件编号" />
+              <select id="fcOwnerSelect"><option value="">全部归属</option></select>
+              <label class="fc-check"><input type="checkbox" id="fcOrphanOnly" /> 只看无关联</label>
+              <label class="fc-check" title="只列出在线预览转换失败的文件"><input type="checkbox" id="fcDeriveFailedOnly" /> 只看转换失败</label>
+              <span class="fc-spacer"></span>
+              <button class="btn primary" type="button" id="fcUploadButton">上传文件</button>
+              <input type="file" id="fcUploadInput" multiple hidden
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rtf,.odt,.ods,.odp,.wps,.wpt,.et,.ett,.dps,.dpt,.jpg,.jpeg,.png,.webp,.heic,.zip,.txt,.csv" />
+              <button class="btn" type="button" id="fcZipButton" disabled>打包下载</button>
+            </div>
+            <div class="fc-bulk" id="fcBulkBar" hidden>
+              <span>已选 <b id="fcBulkCount">0</b> 个</span>
+              <span class="fc-spacer"></span>
+              <button class="btn" type="button" id="fcBulkRestore" hidden>恢复</button>
+              <button class="btn" type="button" id="fcBulkRecycle">移入回收站</button>
+              <button class="btn" type="button" id="fcBulkDelete" hidden>彻底删除</button>
+              <button class="btn" type="button" id="fcBulkClear">清空选择</button>
+            </div>
+            <div id="fcBody"><div class="fc-empty">正在加载…</div></div>
+            <div class="fc-pager" id="fcPager" hidden>
+              <span id="fcPagerText"></span>
+              <span class="fc-spacer"></span>
+              <button class="btn" type="button" id="fcPrevPage" disabled>上一页</button>
+              <button class="btn" type="button" id="fcNextPage" disabled>下一页</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="view" id="documents">
+          <div class="page-head">
+            <div><h1>单据生成平台</h1></div>
+            <div class="head-actions"><button class="btn" id="documentDefaultsViewButton">默认配置</button><button class="btn" id="documentHistoryViewButton">历史单据</button><button class="btn" id="quoteHistoryViewButton">报价历史</button><button class="btn" id="documentImportButton">导入分析</button><button class="btn" id="documentOcrButton">OCR识别</button><button class="btn" id="newDocumentButton">新建单据</button><button class="btn" id="saveDocumentButton">保存配置</button><button class="btn" id="advancedExcelButton">高级 Excel</button><button class="btn" id="exportDocumentWordButton">导出 Word</button><button class="btn primary" id="exportDocumentPdfButton">导出 PDF</button><button class="btn" id="planetViewButton">星球视图</button></div>
+          </div>
+          <div class="planet-view" id="planet-view" hidden>
+            <button class="planet-close-button" id="planetCloseButton" type="button" aria-label="关闭单证星球">← 返回单据</button>
+            <div class="planet-canvas-wrap" id="planet-canvas-wrap"></div>
+            <div class="planet-tooltip" id="planet-tooltip" hidden></div>
+            <aside class="planet-sidepanel" id="planet-sidepanel" hidden></aside>
+            <div class="planet-legend">
+              <span class="planet-legend-title">单证星球</span>
+              <span class="planet-legend-hint">拖拽旋转 · 滚轮缩放 · 悬停看单据 · 点击进入</span>
+            </div>
+          </div>
+          <div class="doc-studio" id="documentStudioWorkspace">
+            <aside class="panel doc-list" id="documentList"></aside>
+            <section class="panel doc-editor">
+              <div class="doc-editor-head">
+                <div><h2>单据配置</h2></div>
+                <div class="segmented" id="documentTypeTabs">
+                  <button data-doc-type="PI" class="active">PI</button>
+                  <button data-doc-type="CI">CI</button>
+                  <button data-doc-type="PO">PO</button>
+                  <button data-doc-type="PL">PL</button>
+                  <button data-doc-type="CONTRACT">合同</button>
+                  <button data-doc-type="QUOTATION">报价单</button>
+                  <button data-doc-type="COO">原产地</button>
+                  <button data-doc-type="SHIPPING">装运通知</button><button data-doc-type="MARKS">唛头</button>
+                  <button data-doc-type="CUSTOMS">报关资料</button>
+                </div>
+              </div>
+              <div class="doc-workflow-bar">
+                <div class="doc-workflow-links">
+                  <label><span>关联客户</span><select id="docCustomerInput"></select></label>
+                  <label><span>关联商机</span><select id="docDealInput"></select></label>
+                  <span class="doc-relation-lock-hint" id="docRelationLockHint" hidden>已审批/已导出 · 客户与商机已锁定</span>
+                  <label><span>数据源</span><select id="docDataSourceInput"><option value="manual">手动输入</option><option value="deal">从商机填充</option><option value="customer">从客户填充</option><option value="product">从产品库填充</option></select></label>
+                  <span class="doc-status-badge" id="docStatusBadge">草稿</span>
+                </div>
+                <div class="doc-workflow-actions">
+                  <button class="btn" id="documentConvertButton">生成其它单据</button>
+                  <button class="btn" id="documentSubmitApprovalButton" data-permission="document.manage">提交审批</button>
+                  <button class="btn" id="documentApproveButton" data-permission="document.manage">审批通过</button>
+                  <button class="btn" id="documentRejectButton" data-permission="document.manage">驳回</button>
+                  <button class="btn" id="documentVoidButton" data-permission="document.manage">作废</button>
+                  <button class="btn" id="documentSendButton" data-permission="communication.send">发送记录</button>
+                  <button class="btn" id="documentNewRevisionButton" data-permission="document.manage">另存新版本</button>
+                </div>
+              </div>
+              <div class="doc-style-bar">
+                <label><span>语言</span><select id="docLanguageInput"><option value="EN">English</option><option value="ES">Español</option><option value="RU">Русский</option><option value="AR">العربية</option><option value="ZH">中文</option></select></label>
+                <label><span>主题</span><select id="docThemeInput"><option value="rose">Rose</option><option value="indigo">Indigo</option><option value="emerald">Emerald</option><option value="slate">Slate</option><option value="amber">Amber</option><option value="executive">Executive</option><option value="classic">Classic</option><option value="compact">Compact</option><option value="longtec">定制A款</option><option value="custom-b">定制B</option><option value="custom-c">定制C</option></select></label>
+                <div id="docThemeSwatches" style="display:flex;gap:6px;"></div>
+              </div>
+              <details class="doc-history-panel">
+                <summary>查看审批、发送与字段修改记录</summary>
+                <div id="documentHistory"></div>
+              </details>
+              <div class="doc-form-grid">
+                <label><span>单据标题</span><input id="docTitleInput"></label>
+                <label><span>单据编号</span><input id="docNumberInput"></label>
+                <label><span>签发日期</span><input id="docIssueDateInput" type="date"></label>
+                <label><span>模板风格</span><select id="docTemplateInput"><option value="rose">Rose 玫红</option><option value="indigo">Indigo 深靛蓝</option><option value="emerald">Emerald 翡翠绿</option><option value="slate">Slate 石板灰</option><option value="amber">Amber 琥珀金</option><option value="executive">Executive 高级汇报风</option><option value="classic">Classic 经典贸易风</option><option value="compact">Compact 紧凑清关风</option><option value="longtec">定制A款</option><option value="custom-b">定制B</option><option value="custom-c">定制C</option></select><small id="docTemplateCoverageHint" hidden>定制C 只覆盖报价单 / 形式发票 / 销售合同 / 商业发票 / 唛头，当前类型先按经典版式显示</small></label>
+                <label><span>买方公司</span><input id="docBuyerInput"></label>
+                <label><span>买方联系人</span><input id="docBuyerContactInput"></label>
+                <label class="wide"><span>买方地址</span><input id="docBuyerAddressInput"></label>
+                <label><span>卖方公司档案</span><select id="docSellerProfileInput"><option value="">使用默认卖方资料</option></select><small id="docSellerMatchHint"></small><small class="doc-seller-logo-hint">定制B 的 Logo 取自该档案上传的 Logo（PI 右上、PO 左上），大小与位置在同一档案里按模板分别记忆</small></label>
+                <label><span>卖方公司</span><input id="docSellerInput"></label>
+                <div class="doc-logo-inline" id="docLogoInline" hidden><span class="doc-logo-inline-slot" id="docLogoInlineSlot"></span><span class="doc-logo-inline-keys"><button type="button" class="document-logo-nudge-key" data-doc-logo-dir="0|-1" title="上移（按住连续移动，Shift 加速）" aria-label="Logo 上移">↑</button><button type="button" class="document-logo-nudge-key" data-doc-logo-dir="0|1" title="下移（按住连续移动，Shift 加速）" aria-label="Logo 下移">↓</button><button type="button" class="document-logo-nudge-key" data-doc-logo-dir="-1|0" title="左移（按住连续移动，Shift 加速）" aria-label="Logo 左移">←</button><button type="button" class="document-logo-nudge-key" data-doc-logo-dir="1|0" title="右移（按住连续移动，Shift 加速）" aria-label="Logo 右移">→</button></span><output class="doc-logo-inline-value" id="docLogoInlineOffset">X 0 · Y 0</output><span class="doc-logo-inline-keys"><button type="button" class="document-logo-nudge-key" data-doc-logo-zoom="-5" title="缩小" aria-label="Logo 缩小">−</button><output class="doc-logo-inline-value is-scale" id="docLogoInlineScale">100%</output><button type="button" class="document-logo-nudge-key" data-doc-logo-zoom="5" title="放大" aria-label="Logo 放大">＋</button></span></div>
+                <label><span>色块文字</span><input id="docBrandMarkTextInput" maxlength="8" placeholder="留空自动取公司简称"><small>单据左上色块内容，最多 8 个字符</small></label>
+                <label><span id="docShippingCostLabel">Shipping Cost</span><input id="docShippingCostInput" type="number" min="0" step="0.01" placeholder="0"><small>填写后自动加入单据明细，留空不生成</small></label>
+                <input id="docStampIdInput" type="hidden"><input id="docSignatureIdInput" type="hidden">
+                <label><span>币种</span><select id="docCurrencyInput"><option>USD</option><option>EUR</option><option>CNY</option><option>GBP</option></select></label>
+                <label class="wide"><span>卖方地址</span><input id="docSellerAddressInput"></label>
+                <label><span>卖方联系人</span><input id="docSellerContactInput"></label>
+                <label><span>卖方电话</span><input id="docSellerPhoneInput"></label>
+                <label><span>卖方邮箱</span><input id="docSellerEmailInput" type="email"></label>
+                <label><span>卖方网址</span><input id="docSellerWebsiteInput"></label>
+                <label class="wide"><span>税号 / 注册号</span><input id="docSellerTaxNoInput"></label>
+                <label><span>贸易条款</span><select id="docIncotermInput"><option>FOB</option><option>EXW</option><option>CIF</option><option selected>DAP</option><option>FCA</option></select></label>
+                <label><span>运输方式</span><select id="docShippingInput"><option>Sea freight</option><option>Air freight</option><option>Express</option><option>Rail freight</option><option>国内快递</option></select></label>
+                <label><span>装运港</span><input id="docPortLoadingInput"></label>
+                <label><span>目的港</span><input id="docPortDischargeInput"></label>
+                <label><span>有效期</span><input id="docValidityInput" type="date"></label>
+                <label class="wide"><span>付款条款</span><input id="docPaymentInput"></label>
+                <label class="wide"><span>银行信息</span><textarea id="docBankInput"></textarea></label>
+                <label class="wide"><span>备注</span><textarea id="docNotesInput"></textarea></label>
+              </div>
+              <details class="doc-custom-c-fields" id="docCustomCFields">
+                <summary>定制C 补充字段<span>订单号 / 买方联系方式 / 定金与折扣 / 包装件</span></summary>
+                <div class="doc-form-grid doc-custom-c-grid">
+                  <label><span>客户订单号</span><input id="docOrderNoInput" placeholder="例如 JW-BR-2026-018"></label>
+                  <label><span>客户采购参考号</span><input id="docPurchaseRefInput" placeholder="例如 PO-BR-2026-081"></label>
+                  <label><span>买方电话</span><input id="docBuyerPhoneInput"></label>
+                  <label><span>买方邮箱</span><input id="docBuyerEmailInput" type="email"></label>
+                  <label><span>买方税号</span><input id="docBuyerTaxNoInput"></label>
+                  <label><span>定金比例 %</span><input id="docDepositPercentInput" type="number" min="0" max="100" step="0.01" placeholder="0"></label>
+                  <label><span>整单折扣</span><input id="docDiscountInput" type="number" min="0" step="0.01" placeholder="0"></label>
+                  <label><span>交期</span><input id="docDeliveryTimeInput" placeholder="例如 定金到账后 45 天"></label>
+                  <label class="wide"><span>收货方地址</span><input id="docConsigneeAddressInput" placeholder="留空沿用买方地址"><small>商用发票上单独显示收货方时填写，其它单据留空即可</small></label>
+                </div>
+                <div class="doc-plan-block" id="docPackagingPlanBlock">
+                  <div class="doc-plan-head">
+                    <div><b>包装方案</b><span id="docPackagingPlanHint">从方案库带入一套包装件；带进来后仍可逐件改</span></div>
+                    <div class="inline-actions">
+                      <button class="btn" id="docPickPackagingPlanButton" type="button">选择包装方案</button>
+                      <button class="btn" id="docClearPackagingPlanButton" type="button" hidden>不使用</button>
+                    </div>
+                  </div>
+                  <div class="doc-plan-summary" id="docPackagingPlanSummary" hidden></div>
+                </div>
+                <div class="doc-package-head">
+                  <div><b>包装件</b><span>运输唛头按这里的排号逐箱出一张唛头；件数、净重、毛重、外尺寸都从这里取</span></div>
+                  <div class="inline-actions"><button class="btn" id="addDocumentPackageButton" type="button">新增包装件</button><button class="btn" id="fillPackagesFromItemsButton" type="button">按明细箱数生成</button></div>
+                </div>
+                <div class="doc-packages" id="documentPackagesEditor"></div>
+              </details>
+              <div class="doc-items-head">
+                <div><h3>商品明细</h3></div>
+                <div class="inline-actions"><button class="btn" id="selectDocumentProductsButton">选择产品</button><button class="btn" id="addDocumentItemButton">手工增加</button></div>
+              </div>
+              <div class="doc-items" id="documentItemsEditor"></div>
+            </section>
+            <section class="panel doc-preview-shell">
+              <div class="doc-preview-toolbar"><span id="docPreviewMeta">实时预览</span><button class="btn" id="refreshDocumentPreviewButton">刷新预览</button></div>
+              <div class="doc-paper" id="documentPreview"></div>
+            </section>
+          </div>
+          <section class="document-defaults-workspace" id="documentDefaultsWorkspace" hidden>
+            <header class="document-defaults-head">
+              <div><span>TEAM DOCUMENT PROFILE</span><h2>单据默认配置</h2><p>只补充来源缺失项；客户、商机和导入识别出的内容始终优先。</p></div>
+              <div class="head-actions"><button class="btn" id="documentDefaultsBackButton">返回单据</button><button class="btn primary" id="documentDefaultsSaveButton" data-permission="system.settings.manage">保存团队配置</button></div>
+            </header>
+            <div class="document-defaults-priority"><b>自动带入顺序</b><span>来源数据</span><i></i><span>团队默认配置</span><i></i><span>系统基础默认值</span><small>配置变更不会覆盖历史单据</small></div>
+            <div class="document-defaults-layout">
+              <main class="document-defaults-form">
+                <section><div class="document-defaults-section-head"><div><b>卖方公司档案</b><span>维护多个签约主体，并按客户国家、币种和单据类型自动匹配</span></div><button class="btn" id="documentSellerProfilesManage" data-permission="system.settings.manage">管理卖方公司</button></div><div class="document-seller-profile-list" id="documentSellerProfilesList"></div></section>
+                <section><div class="document-defaults-section-head"><div><b>兜底卖方资料</b><span>没有任何卖方公司规则命中时使用</span></div></div><div class="document-defaults-grid">
+                  <label class="wide"><span>公司抬头名称</span><input id="documentDefaultSeller"></label><label><span>默认色块文字</span><input id="documentDefaultBrandMarkText" maxlength="8" placeholder="留空自动取公司简称"><small>用于新建单据左上色块</small></label><label class="wide"><span>公司地址</span><input id="documentDefaultSellerAddress"></label>
+                  <label><span>联系人</span><input id="documentDefaultSellerContact"></label><label><span>电话</span><input id="documentDefaultSellerPhone"></label><label><span>邮箱</span><input id="documentDefaultSellerEmail" type="email"></label><label><span>网址</span><input id="documentDefaultSellerWebsite"></label>
+                  <label class="wide"><span>税号 / 注册号</span><input id="documentDefaultSellerTaxNo"></label><label class="wide"><span>银行信息</span><textarea id="documentDefaultBankInfo" rows="4"></textarea></label>
+                </div></section>
+                <section><div class="document-defaults-section-head"><div><b>贸易与结算</b><span>客户或导入资料未提供时使用</span></div></div><div class="document-defaults-grid compact">
+                  <label><span>币种</span><select id="documentDefaultCurrency"><option>USD</option><option>EUR</option><option>CNY</option><option>GBP</option></select></label><label><span>贸易条款</span><select id="documentDefaultIncoterm"><option>FOB</option><option>EXW</option><option>CIF</option><option selected>DAP</option><option>FCA</option></select></label>
+                  <label><span>运输方式</span><select id="documentDefaultShippingMethod"><option>Sea freight</option><option>Air freight</option><option>Express</option><option>Rail freight</option><option>国内快递</option></select></label><label><span>装运港</span><input id="documentDefaultPortLoading"></label>
+                  <label class="wide"><span>付款条款</span><input id="documentDefaultPaymentTerm"></label><label><span>默认有效天数</span><input id="documentDefaultValidityDays" type="number" min="0" max="365"></label>
+                  <label><span>语言</span><select id="documentDefaultLanguage"><option value="EN">English</option><option value="ES">Español</option><option value="RU">Русский</option><option value="AR">العربية</option><option value="ZH">中文</option></select></label><label><span>页面主题</span><select id="documentDefaultTemplateStyle"><option value="rose">Rose</option><option value="indigo">Indigo</option><option value="emerald">Emerald</option><option value="slate">Slate</option><option value="amber">Amber</option><option value="executive">Executive</option><option value="classic">Classic</option><option value="compact">Compact</option><option value="longtec">定制A款</option><option value="custom-b">定制B</option><option value="custom-c">定制C</option></select></label>
+                  <label class="full"><span>默认备注</span><textarea id="documentDefaultNotes" rows="3"></textarea></label>
+                </div></section>
+              </main>
+              <aside class="document-defaults-side">
+                <section><div class="document-defaults-section-head"><div><b>输出资产</b><span>选择默认使用的品牌资料</span></div><button class="btn" id="documentDefaultsManageAssets" data-permission="system.settings.manage">管理资产</button></div><div class="document-default-assets-selects">
+                  <label><span>默认卖方公司</span><select id="documentDefaultLetterhead"></select></label><label><span>默认印章</span><select id="documentDefaultStamp"></select></label><label><span>默认签名</span><select id="documentDefaultSignature"></select></label>
+                  <label class="document-default-toggle"><input id="documentDefaultProductImages" type="checkbox"><span><b>默认带产品示例图</b><small>只读取产品库已上传图片</small></span></label>
+                </div></section>
+                <section class="document-default-preview"><div class="document-defaults-section-head"><div><b>带入预览</b><span>展示下一份新建单据的固定资料</span></div></div><div id="documentDefaultsPreview"></div></section>
+              </aside>
+            </div>
+          </section>
+          <section class="document-history-workspace" id="documentHistoryWorkspace" hidden>
+            <div class="document-history-head">
+              <div><h2>历史单据</h2><p>按单据、客户、商机和时间快速查找，工作台仍只保留最近 9 份。</p></div>
+              <button class="btn" id="documentHistoryBackButton">返回工作台</button>
+            </div>
+            <div class="panel document-history-filters">
+              <label class="document-history-search"><span>关键词</span><input id="documentHistoryKeyword" placeholder="编号、标题、买方、客户或商机"></label>
+              <label><span>类型</span><select id="documentHistoryType"><option value="">全部类型</option><option value="QUOTATION">报价单</option><option value="PI">PI</option><option value="CI">CI</option><option value="PO">采购订单</option><option value="PL">装箱单</option><option value="CONTRACT">合同</option><option value="COO">原产地证</option><option value="SHIPPING">装运通知</option><option value="MARKS">运输唛头</option><option value="CUSTOMS">报关资料</option></select></label>
+              <label><span>状态</span><select id="documentHistoryStatus"><option value="">全部状态</option><option value="draft">草稿</option><option value="ready">已配置</option><option value="pending_approval">待审批</option><option value="approved">已审批</option><option value="rejected">已驳回</option><option value="exported">已导出</option></select></label>
+              <label><span>客户</span><select id="documentHistoryCustomer"><option value="">全部客户</option></select></label>
+              <label><span>商机</span><select id="documentHistoryDeal"><option value="">全部商机</option></select></label>
+              <label><span>开始日期</span><input id="documentHistoryFrom" type="date"></label>
+              <label><span>结束日期</span><input id="documentHistoryTo" type="date"></label>
+              <button class="btn primary" id="documentHistorySearchButton">查询</button>
+              <button class="btn" id="documentHistoryResetButton">重置</button>
+            </div>
+            <div class="panel document-history-results">
+              <div class="document-history-summary"><span id="documentHistorySummary">正在加载</span></div>
+              <div class="table-wrap"><table><thead><tr><th>单据</th><th>客户 / 商机</th><th>类型</th><th>金额</th><th>状态</th><th>签发日期</th><th>更新时间</th><th></th></tr></thead><tbody id="documentHistoryRows"><tr><td colspan="8" class="empty-cell">正在加载历史单据</td></tr></tbody></table></div>
+              <div class="document-history-pagination"><button class="btn" id="documentHistoryPrevButton">上一页</button><span id="documentHistoryPageText">第 1 页</span><button class="btn" id="documentHistoryNextButton">下一页</button></div>
+            </div>
+          </section>
+          <section class="quote-history-workspace" id="quoteHistoryWorkspace" hidden>
+            <div class="document-history-head">
+              <div><h2>报价历史</h2><p>按单据查看每次报价变化，或切换到单款产品分析，快速判断不同国家的历史报价区间。</p></div>
+              <div class="quote-history-mode-switch" role="tablist" aria-label="报价历史模式"><button class="btn active" id="quoteHistoryRecordsModeButton" type="button" role="tab" aria-selected="true">报价明细</button><button class="btn" id="quoteHistoryProductModeButton" type="button" role="tab" aria-selected="false">单款产品分析</button><button class="btn" id="quoteHistoryBackButton">返回工作台</button></div>
+            </div>
+            <div class="panel document-history-filters quote-history-filters">
+              <label class="document-history-search"><span>关键词</span><input id="quoteHistoryKeyword" placeholder="客户、订单、单据号或操作人"></label>
+              <label><span>客户</span><input id="quoteHistoryCustomer" list="quoteHistoryCustomerOptions" autocomplete="off" placeholder="输入客户名称"><datalist id="quoteHistoryCustomerOptions"></datalist></label>
+              <label><span>商机 / 订单</span><input id="quoteHistoryDeal" list="quoteHistoryDealOptions" autocomplete="off" placeholder="输入商机或订单"><datalist id="quoteHistoryDealOptions"></datalist></label>
+              <label><span>国家</span><input id="quoteHistoryCountry" list="quoteHistoryCountryOptions" autocomplete="off" placeholder="输入国家"><datalist id="quoteHistoryCountryOptions"></datalist></label>
+              <label><span id="quoteHistoryProductLabel">产品 / 型号</span><input id="quoteHistoryProduct" placeholder="产品或型号"></label>
+              <label><span>单据类型</span><select id="quoteHistoryDocumentType"><option value="">全部类型</option><option value="QUOTATION">报价单</option><option value="PI">PI</option></select></label>
+              <label><span>币种</span><select id="quoteHistoryCurrency"><option value="">全部币种</option><option>USD</option><option>EUR</option><option>CNY</option><option>GBP</option></select></label>
+              <label><span>开始日期</span><input id="quoteHistoryFrom" type="date"></label>
+              <label><span>结束日期</span><input id="quoteHistoryTo" type="date"></label>
+              <button class="btn primary" id="quoteHistorySearchButton">查询</button>
+              <button class="btn" id="quoteHistoryResetButton">重置</button>
+            </div>
+            <div class="panel document-history-results" id="quoteHistoryRecordsPanel">
+              <div class="document-history-summary quote-history-summary" id="quoteHistorySummary">正在加载报价历史</div>
+              <div class="table-wrap"><table><thead><tr><th>报价时间</th><th>客户 / 商机</th><th>来源单据</th><th>产品</th><th>报价总额</th><th>操作人</th><th>变化摘要</th><th></th></tr></thead><tbody id="quoteHistoryRows"><tr><td colspan="8" class="empty-cell">正在加载报价历史</td></tr></tbody></table></div>
+              <div class="document-history-pagination"><button class="btn" id="quoteHistoryPrevButton">上一页</button><span id="quoteHistoryPageText">第 1 页</span><button class="btn" id="quoteHistoryNextButton">下一页</button></div>
+            </div>
+            <div class="panel document-history-results quote-product-analysis-panel" id="quoteHistoryProductPanel" hidden>
+              <div class="document-history-summary quote-history-summary" id="quoteHistoryProductSummary">正在分析单款产品报价</div>
+              <div class="quote-history-product-overview" id="quoteHistoryProductOverview"><div class="quote-analysis-overall"><span>当前筛选结果 · 整体报价范围</span><strong>正在计算</strong></div><div class="quote-analysis-countries"><span>不同国家报价范围</span><strong>正在计算</strong></div></div>
+              <div class="table-wrap"><table><thead><tr><th>产品 / 型号</th><th>国家</th><th>币种</th><th>报价次数</th><th>最低单价</th><th>最高单价</th><th>平均单价</th><th>最近报价</th><th></th></tr></thead><tbody id="quoteHistoryProductRows"><tr><td colspan="9" class="empty-cell">请输入产品名或型号，再查询单款产品的历史报价范围</td></tr></tbody></table></div>
+            </div>
+          </section>
+        </div>
+

@@ -23,6 +23,7 @@ import { getLocalRunnerService } from "../integrations/integration-runtime.js";
 import { getStore } from "../store.js";
 import { acceptCustomerIntelligence, rejectCustomerIntelligence } from "../customer-intelligence.js";
 import { CustomerOwnershipError, isPublicCustomer } from "../customer-public-pool.js";
+import { getAlibabaBuyerLinkMap, getAlibabaStatus, recordAlibabaSyncResult, saveAlibabaAccount } from "../alibaba-sync.js";
 import {
   asyncRoute,
   currentMinuteText,
@@ -135,7 +136,7 @@ function customerIntakeCliProfileLine() {
 
 function customerIntakePrompt(
   files: Array<{ name: string; readPath: string; converted?: boolean }>,
-  options: { speedProfile?: boolean; adapter?: "workbuddy" | "codex" | "muse" } = {}
+  options: { speedProfile?: boolean; adapter?: "workbuddy" | "codex" | "muse" | "antigravity" } = {}
 ) {
   const list = files
     .map((file) => `- ${file.readPath}（原始文件名：${file.name}${file.converted ? "，已由 CRM 从 Office 文档转为纯文本" : ""}）`)
@@ -1417,5 +1418,189 @@ export function registerCustomersRoutes(app: Express) {
     store.importExportJobs.unshift(job);
     await store.persist();
     res.json({ customers, job });
+  }));
+
+  // ---------------------------------------------------------------------------
+  // 客户一键背调（整合 CRM 档案 + 多渠道背调核验入口 + 信用初筛）
+  // ---------------------------------------------------------------------------
+  app.post("/api/customers/:id/background-check", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const customer = store.customers.find((c) => c.id === req.params.id);
+    if (!customer || !canSeeOwner(req.user!, customer.ownerId, customer.teamId)) {
+      res.status(404).json({ message: "客户不存在或无权访问" });
+      return;
+    }
+    const relatedDeals = store.deals.filter((d) => d.customerId === customer.id && canSeeOwner(req.user!, d.ownerId, d.teamId));
+    const relatedActivities = store.customerActivities.filter((a) => a.customerId === customer.id);
+    const domain = (customer.email || "").includes("@")
+      ? (customer.email || "").split("@")[1]?.toLowerCase() || ""
+      : "";
+    const freeEmailDomains = new Set(["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "qq.com", "163.com"]);
+    const hasCorpEmail = Boolean(domain && !freeEmailDomains.has(domain));
+    const qCompany = encodeURIComponent(customer.company);
+    const qCompanyCountry = encodeURIComponent(`${customer.company} ${customer.country || ""}`.trim());
+
+    const channels = [
+      { key: "google", label: "Google 企业核验", url: `https://www.google.com/search?q=${qCompanyCountry}` },
+      { key: "linkedin", label: "LinkedIn 公司与采购人", url: `https://www.linkedin.com/search/results/all/?keywords=${qCompany}` },
+      { key: "customs", label: "海关进出口提单检索", url: `https://www.importyeti.com/search?q=${qCompany}` },
+      { key: "website", label: "官网/域名核查", url: hasCorpEmail ? `https://${domain}` : `https://www.google.com/search?q=${qCompany}+official+website` }
+    ];
+
+    let trustScore = 55;
+    const signals: string[] = [];
+    if (hasCorpEmail) { trustScore += 18; signals.push(`企业域名邮箱（${domain}），主体真实度较高`); }
+    else if (customer.email) { signals.push("使用公共免费邮箱，建议进一步核验营业执照与官网"); }
+    if (customer.country) { trustScore += 7; signals.push(`已明确国家/地区：${customer.country}`); }
+    if (relatedDeals.some((d) => d.stage === "成交")) { trustScore += 15; signals.push("已有历史成交记录，合作履约可信"); }
+    if (relatedActivities.length >= 3) { trustScore += 5; signals.push(`已有 ${relatedActivities.length} 条持续跟进记录`); }
+    trustScore = Math.min(98, trustScore);
+
+    const riskLevel = trustScore >= 80 ? "低风险" : trustScore >= 60 ? "中风险" : "需重点核实";
+    const report = {
+      customerId: customer.id,
+      company: customer.company,
+      country: customer.country || "未知",
+      domain,
+      hasCorpEmail,
+      trustScore,
+      riskLevel,
+      signals,
+      channels,
+      dealCount: relatedDeals.length,
+      activityCount: relatedActivities.length,
+      checkedAt: new Date().toISOString()
+    };
+
+    store.customerActivities.unshift({
+      id: `ca_bg_${Date.now()}`,
+      customerId: customer.id,
+      type: "note",
+      content: `[一键背调] 信用初筛 ${trustScore} 分（${riskLevel}）· ${signals.join("；")}`,
+      operatorId: req.user!.id,
+      nextReminder: customer.nextReminder || "",
+      createdAt: currentMinuteText()
+    });
+    await store.persist();
+    res.json({ report });
+  }));
+
+  // ---------------------------------------------------------------------------
+  // 阿里巴巴国际站客户管理接入与询盘同步
+  // ---------------------------------------------------------------------------
+  app.get("/api/alibaba/status", requireAuth, asyncRoute(async (req, res) => {
+    res.json(await getAlibabaStatus(req.user!.teamId));
+  }));
+
+  app.put("/api/alibaba/account", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      storeName: z.string().trim().max(160).default(""),
+      memberId: z.string().trim().max(120).default(""),
+      appSecret: z.string().trim().max(512).optional().default(""),
+      status: z.enum(["connected", "disconnected"]).optional()
+    }).parse(req.body || {});
+    const status = await saveAlibabaAccount({
+      teamId: req.user!.teamId,
+      storeName: body.storeName,
+      memberId: body.memberId,
+      appSecret: body.appSecret || undefined,
+      status: body.status,
+      operatorName: req.user!.name
+    });
+    res.json(status);
+  }));
+
+  app.post("/api/alibaba/sync", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      inquiries: z.array(z.object({
+        alibabaBuyerId: z.string().trim().min(1).max(120),
+        company: z.string().trim().min(1).max(200),
+        contact: z.string().trim().max(120).optional().default(""),
+        country: z.string().trim().max(80).optional().default(""),
+        email: z.string().trim().max(180).optional().default(""),
+        phone: z.string().trim().max(80).optional().default(""),
+        productInterest: z.string().trim().max(240).optional().default(""),
+        message: z.string().trim().max(2000).optional().default(""),
+        estimatedAmount: z.coerce.number().min(0).optional().default(0)
+      })).min(1).max(200)
+    }).parse(req.body || {});
+
+    const store = getStore();
+    const existingLinks = await getAlibabaBuyerLinkMap(req.user!.teamId);
+    const newLinks: Record<string, string> = {};
+    let createdCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const row of body.inquiries) {
+      const linkedCustomerId = existingLinks[row.alibabaBuyerId];
+      const byLink = linkedCustomerId ? store.customers.find((c) => c.id === linkedCustomerId) : undefined;
+      const byEmail = !byLink && row.email
+        ? store.customers.find((c) => c.teamId === req.user!.teamId && (c.email || "").toLowerCase() === row.email.toLowerCase())
+        : undefined;
+      const matched = byLink || byEmail;
+
+      if (matched) {
+        newLinks[row.alibabaBuyerId] = matched.id;
+        store.customerActivities.unshift({
+          id: `ca_ali_${randomUUID().slice(0, 8)}`,
+          customerId: matched.id,
+          type: "note",
+          content: `[阿里国际站同步] 买家 ID: ${row.alibabaBuyerId}${row.productInterest ? ` · 询盘产品：${row.productInterest}` : ""}${row.message ? ` · ${row.message}` : ""}`,
+          operatorId: req.user!.id,
+          nextReminder: matched.nextReminder || "24小时内回复阿里询盘",
+          createdAt: currentMinuteText()
+        });
+        updatedCount += 1;
+      } else {
+        const customerId = `c_ali_${randomUUID().slice(0, 8)}`;
+        const newCustomer: Customer = {
+          id: customerId,
+          company: row.company,
+          contact: row.contact || row.company,
+          email: row.email || "",
+          phone: row.phone || "",
+          country: row.country || "海外",
+          grade: row.estimatedAmount >= 50000 ? "A" : "B",
+          stage: "询盘",
+          health: 75,
+          source: "Alibaba",
+          amount: row.estimatedAmount || 0,
+          nextReminder: "24小时内回复阿里询盘",
+          wecomBound: false,
+          billingName: row.company,
+          billingAddress: "",
+          documentContact: row.contact || row.company,
+          defaultPortDischarge: "",
+          defaultIncoterm: "FOB",
+          defaultPaymentTerm: "",
+          ownerId: req.user!.id,
+          teamId: req.user!.teamId
+        };
+        store.customers.unshift(newCustomer);
+        store.customerActivities.unshift({
+          id: `ca_ali_${randomUUID().slice(0, 8)}`,
+          customerId,
+          type: "note",
+          content: `[阿里国际站新询盘] 买家 ID: ${row.alibabaBuyerId}${row.productInterest ? ` · 产品：${row.productInterest}` : ""}${row.message ? ` · ${row.message}` : ""}`,
+          operatorId: req.user!.id,
+          nextReminder: "24小时内回复阿里询盘",
+          createdAt: currentMinuteText()
+        });
+        newLinks[row.alibabaBuyerId] = customerId;
+        createdCount += 1;
+      }
+    }
+
+    await store.persist();
+    const syncResult = await recordAlibabaSyncResult({
+      teamId: req.user!.teamId,
+      buyerLinks: newLinks,
+      createdCount,
+      updatedCount,
+      skippedCount,
+      operatorName: req.user!.name
+    });
+    res.json({ created: createdCount, updated: updatedCount, skipped: skippedCount, ...syncResult });
   }));
 }

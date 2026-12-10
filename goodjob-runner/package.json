@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/cli.js start",
-    "test": "NODE_ENV=test tsx src/runner-test.ts"
+    "test": "NODE_ENV=test tsx src/runner-test.ts && NODE_ENV=test tsx src/antigravity-adapter-test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

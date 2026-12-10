@@ -13,8 +13,9 @@ import path from "node:path";
 import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
 import { assertAiBaseUrlAllowed } from "../ai-http-security.js";
+import { isLoopbackHostname } from "../provider-network-security.js";
 import { buildTrackingUpdate, getTrackingProvider, isSyncable } from "../tracking-provider.js";
-import { callAiModel, callAiModelWithWebSearch } from "../ai-model-runtime.js";
+import { callAiModel, callAiModelResilient, callAiModelWithWebSearch } from "../ai-model-runtime.js";
 import { aiWebSearchPolicy } from "../ai-web-search-policy.js";
 import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Product, type SessionUser, type Shipment, type ShipmentItem, type TeamSystemSettings } from "../types.js";
 import { getStore } from "../store.js";
@@ -261,10 +262,10 @@ function publicAiConfig(config: AiModelConfig) {
 async function testAiConfig(config: AiModelConfig) {
   let ordinaryMessage = "";
   try {
-    const content = await callAiModel(config, "只返回 JSON：{\"ok\":true}", 1200);
-    const ok = /ok|true/i.test(content);
+    const answer = await callAiModelResilient(config, "只返回 JSON：{\"ok\":true}", 1200);
+    const ok = /ok|true/i.test(answer.content);
     ordinaryMessage = ok
-      ? `${providerLabel(config.provider)} 普通 AI 调用通过`
+      ? `${providerLabel(config.provider)} 普通 AI 调用通过${answer.fallbackUsed ? `（${config.model} 当前额度/地区受限，实际由 ${answer.model} 接管）` : ""}`
       : "模型已响应，但返回内容不符合测试格式";
     if (!ok) {
       return {
@@ -628,7 +629,7 @@ export function registerToolsRoutes(app: Express) {
     try {
       baseUrl = assertAiBaseUrlAllowed(body.baseUrl);
     } catch {
-      res.status(400).json({ message: "AI Base URL 必须是公网 HTTPS 标准端口地址，且不能包含账号、查询参数或片段" });
+      res.status(400).json({ message: "AI Base URL 必须是公网 HTTPS 标准端口地址，或本机回环地址（http://127.0.0.1:端口/v1），且不能包含账号、查询参数或片段" });
       return;
     }
     const store = getStore();
@@ -1206,7 +1207,110 @@ export function registerToolsRoutes(app: Express) {
     config.webSearchTestMessage = result.webSearchMessage;
     config.webSearchCitationCount = result.webSearchCitationCount;
     config.updatedAt = new Date().toISOString();
+    const servedModel = /实际由\s+(\S+)\s*接管/u.exec(result.message)?.[1] || (result.ok ? config.model : "");
+    getStore().logs.unshift({
+      id: `log_ai_call_${req.user!.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      level: result.ok ? "success" : "warning",
+      category: "system",
+      action: "ai_model_call",
+      message: result.ok
+        ? `${servedModel || config.model} 连通性测试通过`
+        : `${config.model} 连通性测试失败：${result.message}`.slice(0, 240),
+      actorId: req.user!.id,
+      actorName: req.user!.name,
+      meta: {
+        source: "connectivity-test",
+        requestedModel: config.model,
+        servedModel,
+        fallbackUsed: Boolean(servedModel && servedModel !== config.model)
+      },
+      createdAt: testedAt,
+      ownerId: req.user!.id,
+      teamId: req.user!.teamId
+    });
     await getStore().persist();
     res.json({ ok: result.ok, message: result.message, config: publicAiConfig(config), configs: getAiConfigs(req.user!).map(publicAiConfig) });
+  }));
+
+  /**
+   * 集成中心「本机模型网关」：探测回环地址上的 OpenAI 兼容服务（Magpie / Ollama / LM Studio 等）。
+   * 只允许 127.0.0.0/8、::1、localhost，避免被当成内网探测代理。
+   */
+  app.get("/api/tools/local-ai-gateway", requireAuth, asyncRoute(async (req, res) => {
+    const requested = typeof req.query.baseUrl === "string" ? req.query.baseUrl.trim() : "";
+    const configs = getAiConfigs(req.user!);
+    const loopbackConfig = configs.find((item) => {
+      try {
+        const candidate = new URL(item.baseUrl);
+        return candidate.protocol === "http:" && isLoopbackHostname(candidate.hostname);
+      } catch {
+        return false;
+      }
+    });
+    const baseUrl = (requested || loopbackConfig?.baseUrl || "http://127.0.0.1:3425/v1").replace(/\/+$/, "");
+    let target: URL;
+    try {
+      target = new URL(baseUrl);
+    } catch {
+      res.status(400).json({ message: "本机网关地址格式不正确" });
+      return;
+    }
+    if (!isLoopbackHostname(target.hostname)) {
+      res.status(400).json({ message: "只支持探测本机回环地址（127.0.0.1 / localhost）" });
+      return;
+    }
+    const startedAt = Date.now();
+    let reachable = false;
+    let models: Array<{ id: string; ownedBy?: string; displayName?: string }> = [];
+    let errorMessage = "";
+    try {
+      const response = await fetch(`${baseUrl}/models`, {
+        method: "GET",
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (response.ok) {
+        reachable = true;
+        const payload = await response.json() as { data?: Array<{ id?: string; owned_by?: string; display_name?: string }> };
+        models = (payload.data || [])
+          .filter((item): item is { id: string; owned_by?: string; display_name?: string } => typeof item.id === "string")
+          .map((item) => ({ id: item.id, ownedBy: item.owned_by, displayName: item.display_name }));
+      } else {
+        errorMessage = `网关返回 HTTP ${response.status}`;
+      }
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : "无法连接本机网关";
+    }
+    const bound = configs.find((item) => item.baseUrl === baseUrl) || null;
+    // 最近一次真实模型调用（背调或连通性测试都算），让「代码到底连没连上 Antigravity」有据可查
+    const lastLog = getStore().logs.find((item) =>
+      item.action === "ai_model_call"
+      && item.ownerId === req.user!.id
+      && (!item.teamId || item.teamId === req.user!.teamId)
+    );
+    const lastMeta = (lastLog?.meta || {}) as Record<string, unknown>;
+    res.json({
+      baseUrl,
+      reachable,
+      latencyMs: Date.now() - startedAt,
+      models,
+      modelsCount: models.length,
+      errorMessage,
+      boundConfig: bound
+        ? { id: bound.id, name: bound.name, model: bound.model, enabled: bound.enabled, lastTestStatus: bound.lastTestStatus }
+        : null,
+      lastCall: lastLog
+        ? {
+            level: lastLog.level,
+            message: lastLog.message,
+            at: lastLog.createdAt,
+            requestedModel: String(lastMeta.requestedModel || ""),
+            servedModel: String(lastMeta.servedModel || ""),
+            fallbackUsed: Boolean(lastMeta.fallbackUsed),
+            source: String(lastMeta.source || "")
+          }
+        : null,
+      checkedAt: new Date().toISOString()
+    });
   }));
 }

@@ -1,0 +1,51 @@
+
+      <!-- 知识库训练 · 试问验证弹窗：与插件真实检索同源（试问不计数）。
+           放在视图之外 —— .view 的显隐与溢出不该影响 fixed 弹窗的定位与层级；
+           样式复用全局 .modal-backdrop/.modal 语言（含 modalIn 进场动画）。 -->
+      <div class="modal-backdrop" id="kbProbeModal" role="dialog" aria-modal="true">
+        <div class="modal kb-probe-modal">
+          <div class="modal-head">
+            <div class="modal-heading">
+              <div class="modal-heading-mark"></div>
+              <div>
+                <h2>问一句试试</h2>
+                <p>与插件真实检索同源 · 试问不计数，随便试</p>
+              </div>
+            </div>
+            <button class="modal-close" id="kbProbeModalClose" type="button" aria-label="关闭">&times;</button>
+          </div>
+          <div class="modal-body kb-probe-body">
+            <div class="kb-probe-form">
+              <input id="kbProbeInput" placeholder="输入一句客户问法，例如：What is your MOQ?">
+              <button class="btn primary" id="kbProbeButton" type="button">试问</button>
+            </div>
+            <div class="kb-probe-result" id="kbProbeResult"><div class="kb-empty">输入一句客户问法，看插件实际会引用哪几条、会不会撞护栏</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 知识库训练 · 知识库详情弹窗：这个库里到底有哪些语料（可逐条撤回）。
+           没有它，「已发布 12 条」只是卡面上的一个数字 —— 想核对只能去插件后台翻。 -->
+      <div class="modal-backdrop" id="kbEntriesModal" role="dialog" aria-modal="true">
+        <div class="modal kb-entries-modal">
+          <div class="modal-head">
+            <div class="modal-heading">
+              <div class="modal-heading-mark"></div>
+              <div>
+                <h2 id="kbEntriesTitle">知识库</h2>
+                <p id="kbEntriesSummary">正在读取…</p>
+              </div>
+            </div>
+            <button class="modal-close" id="kbEntriesClose" type="button" aria-label="关闭">&times;</button>
+          </div>
+          <div class="modal-body kb-entries-body">
+            <label class="kb-entries-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="kbEntriesSearch" type="search" placeholder="搜索问法或答案…" autocomplete="off">
+            </label>
+            <div class="kb-entries-list" id="kbEntriesList"><div class="kb-empty">正在读取…</div></div>
+          </div>
+        </div>
+      </div>
+
+

@@ -1,0 +1,178 @@
+	                <div class="view" id="tools">
+          <div class="tool-launch">
+            <header class="tool-launch-hero">
+              <div class="tool-launch-hero-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a5 5 0 0 1-6.6 6.6L7.1 20a2 2 0 0 1-2.8-2.8l7.1-7.1a5 5 0 0 1 6.6-6.6z"/></svg>
+              </div>
+              <div class="tool-launch-hero-text">
+                <h1>工具中心</h1>
+                <p>常用小工具，一点即达</p>
+              </div>
+            </header>
+
+            <div class="tool-cards" id="toolCards">
+              <button class="tool-card" type="button" data-tool-view="business-card" style="--tc:#1f6f6b">
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h10M7 14h6"/></svg></span>
+                <span class="tool-card-body">
+                  <span class="tool-card-title">名片识别</span>
+                  <span class="tool-card-desc">上传名片，自动提取客户、联系人与公司信息</span>
+                </span>
+                <span class="tool-card-badge">启用</span>
+                <span class="tool-card-go" aria-hidden="true">&#8594;</span>
+              </button>
+
+              <button class="tool-card" type="button" data-tool-view="ai-research" style="--tc:#7c5cff">
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
+                <span class="tool-card-body">
+                  <span class="tool-card-title">公司背调</span>
+                  <span class="tool-card-desc">AI 核查企业资质、风险与业务画像</span>
+                </span>
+                <span class="tool-card-badge">启用</span>
+                <span class="tool-card-go" aria-hidden="true">&#8594;</span>
+              </button>
+
+              <button class="tool-card" type="button" data-tool-view="container-load" style="--tc:#cf8a1c">
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></span>
+                <span class="tool-card-body">
+                  <span class="tool-card-title">装箱计算</span>
+                  <span class="tool-card-desc">配重校验、异型空隙与多 SKU 装载方案</span>
+                </span>
+                <span class="tool-card-badge">启用</span>
+                <span class="tool-card-go" aria-hidden="true">&#8594;</span>
+              </button>
+
+              <button class="tool-card" type="button" data-tool-view="website-verify" style="--tc:#1f8f6b">
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+                <span class="tool-card-body">
+                  <span class="tool-card-title">官网核验</span>
+                  <span class="tool-card-desc">登记客户官网，人工核验后转为线索候选</span>
+                </span>
+                <span class="tool-card-badge">启用</span>
+                <span class="tool-card-go" aria-hidden="true">&#8594;</span>
+              </button>
+
+              <button class="tool-card" type="button" data-tool-view="imports" style="--tc:#3578b8">
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
+                <span class="tool-card-body">
+                  <span class="tool-card-title">导入导出</span>
+                  <span class="tool-card-desc">批量导入客户资料，导出当前业务数据</span>
+                </span>
+                <span class="tool-card-badge">启用</span>
+                <span class="tool-card-go" aria-hidden="true">&#8594;</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="view" id="business-card">
+          <div class="page-head">
+            <div><h1>名片识别</h1><span class="view-sub">单张校对或按文件夹批量识别，非中文职位与地区自动翻译</span></div>
+            <div class="head-actions"><button class="btn" data-tool-back>返回工具</button><button class="btn" id="ocrConfigButton">工具配置</button><button class="btn" id="ocrBatchFolderTopButton">批量识别</button><button class="btn primary" id="ocrSyncTopButton">同步到线索</button></div>
+          </div>
+
+          <div class="dense-grid">
+            <div class="dense-card"><span>当前任务</span><b id="ocrCurrentTaskValue">--</b><small>数据库状态</small></div>
+            <div class="dense-card"><span>已识别字段</span><b id="ocrRecognizedFieldsValue">--</b><small>当前名片</small></div>
+            <div class="dense-card"><span>识别置信度</span><b id="ocrConfidenceValue">--</b><small>接口返回</small></div>
+            <div class="dense-card"><span>同步状态</span><b id="ocrSyncStateValue">--</b><small>线索中心</small></div>
+          </div>
+
+          <section class="panel section ocr-batch-section">
+            <div class="section-head">
+              <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h4"/></svg></span><div class="ocr-batch-head-copy"><h2>批量识别与翻译</h2><p>选择名片文件夹，系统按队列识别；公司名与联系人保留原文，职位和地区翻译为中文。</p></div></div>
+              <div class="head-actions"><button class="btn" id="ocrBatchRetryButton" type="button" disabled>重试失败项</button><button class="btn" id="ocrBatchSyncButton" type="button" disabled>同步已识别</button><button class="btn" id="ocrBatchClearButton" type="button" disabled>清空批次</button><button class="btn primary" id="ocrBatchFolderButton" type="button">选择名片文件夹</button></div>
+            </div>
+            <input id="ocrBatchFolderInput" type="file" accept="image/png,image/jpeg,image/webp" webkitdirectory directory multiple hidden>
+            <div class="ocr-batch-summary">
+              <div><span>本批名片</span><b id="ocrBatchTotal">0</b></div>
+              <div><span>已完成</span><b id="ocrBatchCompleted">0</b></div>
+              <div><span>识别失败</span><b id="ocrBatchFailed">0</b></div>
+              <div><span>已同步线索</span><b id="ocrBatchSynced">0</b></div>
+            </div>
+            <div class="ocr-batch-progress" aria-label="批量识别进度"><i id="ocrBatchProgressBar"></i></div>
+            <div class="ocr-batch-scroll"><div class="ocr-batch-table" id="ocrBatchList"><div class="ocr-batch-empty">选择一个包含名片图片的文件夹开始批量处理</div></div></div>
+          </section>
+
+          <section class="panel section">
+            <div class="section-head">
+              <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/><path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/><rect x="7" y="8" width="10" height="8" rx="1"/></svg></span><div><h2>名片 OCR 识别</h2></div></div>
+              <div class="head-actions"><button class="btn" id="ocrLoadButton">加载名片</button><button class="btn" id="ocrRecognizeButton">重新识别</button><button class="btn primary" id="ocrSyncButton">确认同步</button></div>
+            </div>
+
+            <div class="ocr-workbench">
+              <div class="upload-card">
+                <input id="ocrFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                <div class="ocr-upload-meta">
+                  <span class="badge" id="ocrUploadBadge">等待加载名片</span>
+                  <button class="btn tiny" id="ocrRemoveButton" type="button" hidden>移除</button>
+                </div>
+                <div class="business-card ocr-card-preview" id="ocrPreviewCard">
+                  <div class="ocr-card-empty">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a2 2 0 0 1 2-2h2M16 3h2a2 2 0 0 1 2 2v2M20 17v2a2 2 0 0 1-2 2h-2M8 21H6a2 2 0 0 1-2-2v-2"/><rect x="7" y="8" width="10" height="8" rx="1"/></svg>
+                    <h2>尚未加载名片</h2>
+                    <p>支持 PNG、JPG、WebP，单张不超过 2 MB</p>
+                  </div>
+                </div>
+                <p class="ocr-recognition-hint" id="ocrRecognitionHint">图片将由当前账号配置的视觉模型识别</p>
+                <div class="sync-preview">
+                  <div class="sync-row"><span>识别状态</span><b>等待名片</b><span class="badge">--</span></div>
+                  <div class="sync-row"><span>重复检查</span><b>同步前检查</b><span class="badge">待确认</span></div>
+                  <div class="sync-row"><span>目标模块</span><b>线索中心</b><span class="badge">当前团队</span></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="ocr-fields"><div class="empty-state"><b>识别字段加载中</b></div></div>
+
+                <div class="matrix-grid" style="grid-template-columns: 1fr 1fr; margin-top:10px">
+                  <section class="panel section" style="box-shadow:none">
+                    <div class="section-head"><div class="section-title"><div><h2>同步字段</h2></div></div></div>
+                    <table class="mini-table"><tbody><tr><td>客户名称</td><td>公司名</td><td><span class="badge">待识别</span></td></tr><tr><td>主联系人</td><td>联系人+职位</td><td><span class="badge">待识别</span></td></tr><tr><td>联系方式</td><td>邮箱/电话/WhatsApp/微信</td><td><span class="badge">待识别</span></td></tr><tr><td>国家地区</td><td>国家/城市</td><td><span class="badge">待识别</span></td></tr></tbody></table>
+                  </section>
+                  <section class="panel section" style="box-shadow:none">
+                    <div class="section-head"><div class="section-title"><div><h2>同步结果预览</h2></div></div></div>
+                    <table class="mini-table"><tbody><tr><td>线索来源</td><td>名片 OCR</td></tr><tr><td>分配团队</td><td>当前账号团队</td></tr><tr><td>初始阶段</td><td>新线索</td></tr><tr><td>下次动作</td><td>同步后维护</td></tr></tbody></table>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="view" id="website-verify">
+          <div class="page-head">
+            <div><h1>官网核验</h1><span class="view-sub">登记客户官网，授权数据核验后转为线索候选</span></div>
+            <div class="head-actions"><button class="btn" data-tool-back>返回工具</button></div>
+          </div>
+
+          <section class="panel section">
+            <div class="section-head">
+              <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><div><h2>官网链接登记 &#8594; 人工核验</h2></div></div>
+              <div class="head-actions"><button class="btn" id="websiteReferenceRegisterButton">登记链接</button><button class="btn primary" id="websiteReferenceSyncButton">保存并打开候选</button></div>
+            </div>
+            <div class="inline-alert">
+              <b>安全边界</b>
+              <span>这里只保存链接文本。AI 网页解析已关闭，校验仅使用授权 API、企业登记数据、搜索 API 返回字段和业务员人工确认。</span>
+            </div>
+            <div class="website-input-grid">
+              <div class="upload-card website-url-box" style="min-height:auto">
+                <span class="badge">每行一个官网</span>
+                <textarea id="websiteUrlInput" placeholder="每行输入一个客户官网地址"></textarea>
+                <div class="sync-preview">
+                  <div class="sync-row" id="websiteScrapeStatus"><span>登记状态</span><b>待开始</b><span class="badge">可批量</span></div>
+                  <div class="sync-row"><span>候选字段</span><b>公司名 / 业务 / 国家 / 官网 / 联系人 / 联系方式 / 说明</b><span class="badge green">人工维护</span></div>
+                </div>
+              </div>
+              <div class="website-table-wrap">
+                <table class="website-table">
+                  <thead><tr><th>选</th><th>公司名</th><th>业务</th><th>国家</th><th>官网</th><th>联系人</th><th>联系方式</th><th>说明</th><th>状态</th></tr></thead>
+                  <tbody id="websiteOpportunityRows"><tr><td colspan="9" class="empty-cell">暂无待核验企业</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="sync-preview">
+              <div class="sync-row"><span>当前线索候选</span><b id="websiteOpportunityCount">0 条</b><span class="badge">本账号可见</span></div>
+            </div>
+          </section>
+        </div>
+

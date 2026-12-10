@@ -1,0 +1,105 @@
+        <div class="view" id="exchange">
+          <div class="page-head">
+            <div><h1>对接中心</h1><span>登记外部系统对接方，推送/接收业务报文；每次收发的完整请求与响应都留痕，可追溯可排障</span></div>
+            <div class="head-actions">
+              <button class="btn" id="exchangeRefreshButton" type="button">刷新</button>
+              <button class="btn primary" id="exchangeCreateButton" type="button">新建对接</button>
+            </div>
+          </div>
+
+          <div class="dense-grid">
+            <div class="dense-card"><span>对接方</span><b id="exchangeEndpointCount">0</b><small>外部系统</small></div>
+            <div class="dense-card"><span>今日报文</span><b id="exchangeTodayCount">0</b><small>收 + 发</small></div>
+            <div class="dense-card"><span>失败报文</span><b id="exchangeFailedCount">0</b><small style="color:var(--rose)">需排查</small></div>
+            <div class="dense-card"><span>最近活动</span><b id="exchangeLastActive">—</b><small id="exchangeLastActiveSource">暂无收发</small></div>
+          </div>
+
+          <section class="panel section" style="margin-bottom:18px">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 7l3-3M4 7l3 3"/><path d="M20 17H9M20 17l-3-3M20 17l-3 3"/></svg></span><div><h2>对接方</h2><small>每个对接方是一个外部系统的收发配置；接收地址由系统生成，对方按地址推报文进来</small></div></div></div>
+            <div class="exchange-endpoint-grid" id="exchangeEndpointList"></div>
+          </section>
+
+          <section class="panel section">
+            <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span><div><h2>报文日志</h2><small>每一次收发的完整报文（请求/响应含头与体），点「详情」查看并复制</small></div></div>
+              <div class="exchange-log-filters">
+                <select id="exchangeEndpointFilter"><option value="">全部对接方</option></select>
+                <select id="exchangeDirectionFilter"><option value="">全部方向</option><option value="outbound">发出</option><option value="inbound">接收</option></select>
+                <button class="btn" id="exchangeFailedToggle" type="button">只看失败</button>
+              </div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>时间</th><th>方向</th><th>对接方</th><th>主题</th><th>来源 IP</th><th>状态</th><th>HTTP</th><th>耗时</th><th>操作</th></tr></thead>
+                <tbody id="exchangeMessagesBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          
+        </div>
+
+        <div class="view" id="lead-ads">
+          <div class="la-head">
+            <div class="la-head-text">
+              <span class="la-eyebrow">Facebook Lead Ads</span>
+              <h1>表单线索
+                <span class="la-status" id="leadAdsStatusPill"><i></i><span id="leadAdsStatusText">读取中</span></span>
+              </h1>
+              <p class="la-sub">广告表单经 Make / Zapier 推入 CRM，推送即建线索；同一份表单重复推送不会重复创建。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn" id="leadAdsRefreshButton" type="button">刷新</button>
+              <button class="btn primary" id="leadAdsOpenLeadsButton" type="button">查看线索池</button>
+            </div>
+          </div>
+
+          <div class="panel la-meter" id="leadAdsSummary"></div>
+
+          <section class="panel section la-card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></span>
+                <div><h2>接入配置</h2><small>把地址和令牌填进中转服务的 HTTP 动作，表单提交后自动落成线索</small></div>
+              </div>
+              <span class="la-note">改动即时生效</span>
+            </div>
+            <div id="leadAdsConfig"></div>
+          </section>
+
+          <section class="panel section la-card">
+            <div class="section-head">
+              <div class="section-title">
+                <span class="icon"><svg viewBox="0 0 24 24"><path d="M3 5h18"/><path d="M3 12h18"/><path d="M3 19h18"/><circle cx="7" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg></span>
+                <div><h2>已接收的表单线索 <span class="la-count" id="leadAdsCount">0 条</span></h2><small>按接收时间倒序，最多 200 条；完整管理仍在线索池里做</small></div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>接收时间</th><th>公司</th><th>联系人</th><th>邮箱</th><th>国家</th><th>广告系列</th><th>阶段</th></tr></thead>
+                <tbody id="leadAdsRows"></tbody>
+              </table>
+            </div>
+          </section>
+
+          
+        </div>
+
+        <div class="view" id="sales-distillation">
+          <div class="page-head sales-distillation-head">
+            <div><h1>销售能力训练</h1></div>
+            <div class="head-actions"><button class="btn" id="salesDistillationRefreshButton" type="button">刷新</button><button class="btn primary" id="salesDistillationButton" type="button">开始训练</button></div>
+          </div>
+          <section class="sales-distillation-toolbar">
+            <div class="sales-distillation-select"><label for="salesDistillationSource">训练对象</label><select id="salesDistillationSource"><option>正在读取业务员...</option></select></div>
+            <div class="sales-distillation-select"><label for="salesDistillationPeriod">样本周期</label><select id="salesDistillationPeriod"><option value="30">近 30 天</option><option value="90" selected>近 90 天</option><option value="180">近 180 天</option><option value="365">近一年</option></select></div>
+            <div class="sales-distillation-toolbar-note"><span class="sales-live-dot"></span><div><b>训练工作器已就绪</b><small>任务在后台分阶段运行</small></div></div>
+          </section>
+          <section class="sales-training-workspace">
+            <aside class="sales-training-queue"><header><b>训练任务</b><span id="salesTrainingQueueCount">0</span></header><div id="salesTrainingQueue"><div class="sales-training-empty">暂无训练任务</div></div></aside>
+            <main class="sales-training-main" id="salesTrainingDetail"><div class="sales-training-welcome"><span>AI</span><div><h2>暂无训练任务</h2></div></div></main>
+            <aside class="sales-training-quality" id="salesTrainingQuality"><div class="sales-training-quality-empty">暂无训练质量</div></aside>
+          </section>
+          <div class="sales-training-published-head"><div><h2>已发布能力</h2></div></div>
+          <section id="salesDistillationCards" class="sales-distillation-cards"><div class="sales-distillation-empty"><div class="sales-distillation-empty-icon">◎</div><h3>暂无已发布能力</h3></div></section>
+          
+        </div>
+

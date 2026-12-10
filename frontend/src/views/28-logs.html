@@ -1,0 +1,52 @@
+      <section class="view" id="logs">
+        <header class="lg-head">
+          <div class="lg-head-main">
+            <span class="eyebrow">System · 系统日志</span>
+            <h1>系统日志</h1>
+            <p class="lg-sub">记录账号登录与核心业务操作（产品 / 发货）的审计轨迹，便于追溯与排障。</p>
+          </div>
+          <div class="lg-stats" id="logStats">
+            <div class="lg-stat"><b id="logCount">0</b><span>总记录</span></div>
+            <div class="lg-stat"><b id="logToday">0</b><span>今日</span></div>
+            <div class="lg-stat warn"><b id="logWarn">0</b><span>警告</span></div>
+            <div class="lg-stat err"><b id="logErr">0</b><span>错误</span></div>
+          </div>
+        </header>
+
+        <div class="lg-toolbar">
+          <div class="lg-filters">
+            <div class="lg-chips" id="logLevelChips" role="tablist" aria-label="按等级筛选">
+              <button class="lg-chip is-active" data-level="">全部</button>
+              <button class="lg-chip lg-chip-info" data-level="info">信息</button>
+              <button class="lg-chip lg-chip-success" data-level="success">成功</button>
+              <button class="lg-chip lg-chip-warning" data-level="warning">警告</button>
+              <button class="lg-chip lg-chip-error" data-level="error">错误</button>
+            </div>
+            <div class="lg-chips" id="logCategoryChips" role="tablist" aria-label="按分类筛选">
+              <button class="lg-chip is-active" data-category="">全部</button>
+              <button class="lg-chip" data-category="auth">认证</button>
+              <button class="lg-chip" data-category="product">产品</button>
+              <button class="lg-chip" data-category="shipment">发货</button>
+              <button class="lg-chip" data-category="system">系统</button>
+            </div>
+          </div>
+          <div class="lg-actions">
+            <input type="search" id="logSearch" class="lg-search" placeholder="搜索消息 / 操作人 / 动作…">
+            <button class="btn" id="logRefresh" type="button">刷新</button>
+            <button class="btn" id="logExport" type="button">导出</button>
+          </div>
+        </div>
+
+        <div class="lg-board" id="logBoard"></div>
+        <div class="lg-empty" id="logEmpty" hidden>
+          <div class="lg-empty-icon">◍</div>
+          <h3>暂无日志记录</h3>
+          <p>登录系统或新增 / 修改 / 删除产品与发货单时，操作将自动记录到这里。</p>
+        </div>
+
+        <aside class="lg-drawer" id="logDrawer" aria-hidden="true">
+          <div class="lg-drawer-inner" id="logDrawerInner"></div>
+        </aside>
+        <div class="lg-scrim" id="logScrim" hidden></div>
+      </section>
+

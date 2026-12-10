@@ -6,21 +6,59 @@ import {
   isLeadSourceExecutable,
   resolveLeadSearchSources
 } from "./lead-source-selection.js";
+import { documentImageSrc, productImageSrc } from "./modules/product-image.js";
+import { readIndexHtml } from "./build/html-assemble.js";
 
 // 后端 server.ts 已拆分为 server.ts（入口）+ server-core.ts（共享内核）+ routes/*.ts（各业务路由）；
 // 前后端对齐检查读取全部后端 HTTP 源码。后端目录不存在时抛错，由各调用点的 try/catch 跳过。
 function readBackendServerSources() {
   const backendSrc = new URL("../../backend/src/", import.meta.url);
-  const routeFiles = readdirSync(new URL("routes/", backendSrc)).filter((name) => name.endsWith(".ts")).sort();
-  return ["server.ts", "server-core.ts", ...routeFiles.map((name) => `routes/${name}`)]
+  // routes/ 下还有按业务再分一层的子目录（如 routes/mail/inbox.ts），递归取全，避免路由断言漏检。
+  const routeFiles = readdirSync(new URL("routes/", backendSrc), { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".ts"))
+    .sort();
+  // server-core/ 是 server-core.ts 的进一步拆分（app.ts 里挂着 app.use 级中间件与部分路由）。
+  const coreFiles = readdirSync(new URL("server-core/", backendSrc), { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".ts"))
+    .sort()
+    .map((name) => `server-core/${name}`);
+  return ["server.ts", "server-core.ts", ...coreFiles, ...routeFiles.map((name) => `routes/${name}`)]
     .map((file) => readFileSync(new URL(file, backendSrc), "utf8"))
     .join("\n");
 }
-const prototype = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+// 读取 backend/src 下某个目录的全部 .ts（含子目录），供已按业务拆成目录的断言使用。
+function readBackendSourceTree(relativeDir: string) {
+  const dir = new URL(`../../backend/src/${relativeDir}`, import.meta.url);
+  return readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".ts"))
+    .sort()
+    .map((name) => readFileSync(new URL(name, dir), "utf8"))
+    .join("\n");
+}
+// 样式与页面骨架已从 index.html 外置（styles/*.css 由 index.css 的 @import 维系顺序）。
+// 这里的断言读的是「整份原型源码」，所以要把外置的样式按原顺序拼回来，规则正则才照样命中。
+function readPrototypeStyles() {
+  const styleDir = new URL("./styles/", import.meta.url);
+  const entry = readFileSync(new URL("index.css", styleDir), "utf8");
+  return [...entry.matchAll(/@import\s+"\.\/([^"]+\.css)";/g)]
+    .map((match) => readFileSync(new URL(match[1], styleDir), "utf8"))
+    .join("\n");
+}
+const prototype = [readIndexHtml(new URL("../index.html", import.meta.url).pathname), readPrototypeStyles()].join("\n");
 // prototype-api.ts 已拆分为入口 + modules/*.ts（函数逐字迁移），源码级断言读取入口与全部模块。
+const moduleDir = new URL("./modules/", import.meta.url);
+// 模块可以是单文件，也可以是按职责拆开的目录（如 trade-documents/），两段都要读，顺序保持"直接文件在前"。
 const apiLayer = [
   "./prototype-api.ts",
-  ...readdirSync(new URL("./modules/", import.meta.url)).filter((name) => name.endsWith(".ts")).sort().map((name) => `./modules/${name}`)
+  ...readdirSync(moduleDir).filter((name) => name.endsWith(".ts")).sort().map((name) => `./modules/${name}`),
+  ...readdirSync(moduleDir, { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".ts") && name.includes("/"))
+    .sort()
+    .map((name) => `./modules/${name}`)
 ].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 const prospectRadar = readFileSync(new URL("./prospect-radar.ts", import.meta.url), "utf8");
 const integrationCenter = readFileSync(new URL("./integrations/integration-center.ts", import.meta.url), "utf8");
@@ -414,8 +452,8 @@ assert.match(apiLayer, /workspaceView: "gj_workspace_view"/, "工作区必须记
 assert.match(apiLayer, /sessionStorage\.setItem\(workspaceViewStorageKey\(\), view\)/, "导航切换必须按当前账号记住活动模块");
 assert.match(apiLayer, /restoreSession\(\)[\s\S]*activateNavView\(state\.iamCapabilities\?\.source === "platform" \? "platform-operations" : rememberedWorkspaceView\(user\)\)/, "会话恢复后必须按身份回到刷新前的模块");
 assert.match(apiLayer, /selectedDailyReportId = message\.relatedId;[\s\S]*activateNavView\("daily-reports"\)/);
-assert.match(apiLayer, /if \(view === "ai-agent"\) \{[\s\S]*renderAgent\(state\.agentRun\);[\s\S]*void loadAgentRuns\(\);[\s\S]*\}/, "进入 Agent 页面必须刷新蒸馏打法与后台任务状态");
-assert.match(apiLayer, /void loadAgentKnowledge\(false\)/, "进入 Agent 页面必须加载系统知识状态");
+assert.match(apiLayer, /if \(view === "ai-agent"\) \{[\s\S]*withAgent\(\(m\) => \{[\s\S]*m\.renderAgent\(state\.agentRun\);[\s\S]*void m\.loadAgentRuns\(\);[\s\S]*\}/, "进入 Agent 页面必须刷新蒸馏打法与后台任务状态");
+assert.match(apiLayer, /void m\.loadAgentKnowledge\(false\)/, "进入 Agent 页面必须加载系统知识状态");
 assert.match(prototype, /\.agent-chat-bubble,[\s\S]*\.agent-chat-answer > p[\s\S]*user-select: text;/, "Agent 对话正文必须允许选择复制");
 assert.match(apiLayer, /copyableText \|\| window\.getSelection\(\)\?\.toString\(\)\.trim\(\)/, "选择 Agent 对话文字时不得触发整轮重新渲染");
 assert.match(apiLayer, /agentPendingProgress\.push\(progress\)/, "Agent 规划流必须保留同阶段的细粒度动作，不能互相覆盖");
@@ -1186,9 +1224,11 @@ assert.ok(
   "邮件列表请求没有带 folder 参数（切文件夹不会换数据）"
 );
 // 旅程必须合并多源，少一路就会「只有发信、看不到回复」
+// 前端来源标签写在 modules/email-return-flow.ts 的 MC_SOURCE_LABEL（对象键无引号），后端在 mail-center/journey.ts。
 ["outbound_log", "mail_center", "touchpoint", "customer_activity"].forEach((source) => {
   assert.ok(
-    apiLayer.includes(`"${source}"`) || readFileSync(new URL("../../backend/src/mail-center.ts", import.meta.url), "utf8").includes(`"${source}"`),
+    new RegExp(`["']${source}["']|\\b${source}\\s*:`).test(apiLayer) ||
+      readFileSync(new URL("../../backend/src/mail-center/journey.ts", import.meta.url), "utf8").includes(`"${source}"`),
     `交互旅程缺少 ${source} 来源`
   );
 });
@@ -1801,9 +1841,12 @@ assert.ok(
 // ③ 8 种单据（PI/CI/报关/装箱单/合同/报价/原产地证/装运通知）共用同一条导出链路，
 //    所以压缩不能只保证报价单：整份源码只允许一个 addImage 出口，且必须带压缩级别常量。
 {
-  const start = apiLayer.indexOf("async function downloadDocumentPdf(");
-  const end = apiLayer.indexOf("function parseNumberCell(", start);
-  const body = start > -1 && end > start ? apiLayer.slice(start, end) : "";
+  // downloadDocumentPdf 现在住在 trade-documents/preview.ts，直接从该文件切片，
+  // 不再依赖 apiLayer 的拼接顺序（拆目录后 parseNumberCell 已不在同一文件）。
+  const pdfSource = readFileSync(new URL("./modules/trade-documents/preview.ts", import.meta.url), "utf8");
+  const start = pdfSource.indexOf("async function downloadDocumentPdf(");
+  const end = pdfSource.indexOf("function parseNumberCell(", start);
+  const body = start > -1 ? pdfSource.slice(start, end > start ? end : pdfSource.length) : "";
   // 注释行里也会出现被禁的写法（解释"老坑"时引用了旧代码），断言只对去注释后的真实代码生效
   const code = body.replace(/^\s*\/\/.*$/gm, "");
   assert.ok(body.length > 0, "找不到 downloadDocumentPdf 的代码，PDF 导出逻辑被挪走了，请同步本断言");
@@ -1932,8 +1975,9 @@ assert.ok(
     apiLayer.includes('"/api/suppliers/bulk-delete"'),
     "删除供应商务必走确认后的批量删除接口（单条与多条同一条链路）"
   );
+  // 供应商视图改为分包懒加载后，离开时若该包未加载过就无需理会（抽屉不可能开着）
   assert.ok(
-    /if \(view !== "suppliers"\) closeSupplierDrawer\(\)/.test(apiLayer),
+    /if \(view !== "suppliers"[^\n]*withSuppliers\(\(m\) => m\.closeSupplierDrawer\(\)\)/.test(apiLayer),
     "离开供应商页必须收起详情抽屉，否则回到该页会自己弹开"
   );
   assert.ok(
@@ -2075,7 +2119,9 @@ assert.match(apiLayer, /function autoFlowSenderForIndex\(index: number, sentOkBe
 assert.match(apiLayer, /function autoFlowAssertSenderReady\(\)[\s\S]{0,600}已不在发件邮箱池里/u, "选定的邮箱被删除/停用时必须明确拦下，不能悄悄回落主邮箱");
 assert.match(apiLayer, /function autoFlowStart\(\) \{[\s\S]{0,400}autoFlowSyncCommandFromDom\(state\);/u, "启动/继续前必须以输入框为准回写目标，否则重置后会出现「输入框有字却报先用一句话描述」");
 assert.match(apiLayer, /function autoFlowRenderCommand\(\)[\s\S]{0,500}if \(state\.command\) input\.value = state\.command;/u, "状态为空时不得清空输入框：界面有字、状态为空是最难查的错位");
-assert.match(apiLayer, /artifacts\.lfindTaskId = undefined;[\s\S]{0,200}throw new Error\(`没有候选入池/u, "终态失败的 Lfind 任务必须清掉任务号，否则重试永远卡在同一个坏任务上");
+// 2026-11-27 修正：查重提示（duplicateHint）插到文案前面后，原断言要求 `new Error(` 后紧跟「没有候选入池」已过期。
+// 语义不变：抛错前必须先清任务号与候选，且仍要给出「没有候选入池」这句可执行的原因。
+assert.match(apiLayer, /artifacts\.lfindTaskId = undefined;[\s\S]{0,400}throw new Error\([^;]{0,200}没有候选入池/u, "终态失败的 Lfind 任务必须清掉任务号，否则重试永远卡在同一个坏任务上");
 // ---- 自动流不能被前置产出卡死（2026-11-19）----
 // 现场：第 3 步标着「已完成」但 0 封草稿，第 4 步报「没有草稿可发送」，点「重试第 4 步」永远同一句，
 // 用户既没法继续也没法回上一步。修法：缺前置产出时回退到真正没产出的那一步。
@@ -2338,7 +2384,15 @@ assert.match(
   const profileSource = readFileSync(new URL("./modules/profile.ts", import.meta.url), "utf8");
   const authSource = readFileSync(new URL("../../backend/src/auth.ts", import.meta.url), "utf8");
   const mailboxSource = readFileSync(new URL("../../backend/src/sender-mailbox.ts", import.meta.url), "utf8");
-  const serverCoreSource = readFileSync(new URL("../../backend/src/server-core.ts", import.meta.url), "utf8");
+  // server-core.ts 已按业务拆到 server-core/*.ts，这里要把整目录读进来，只读 barrel 会漏掉实现
+  const serverCoreSource = [
+    readFileSync(new URL("../../backend/src/server-core.ts", import.meta.url), "utf8"),
+    ...readdirSync(new URL("../../backend/src/server-core/", import.meta.url), { recursive: true })
+      .map(String)
+      .filter((name) => name.endsWith(".ts"))
+      .sort()
+      .map((name) => readFileSync(new URL(`../../backend/src/server-core/${name}`, import.meta.url), "utf8"))
+  ].join("\n");
 
   // ① 打开/点击：像素与点击跳转在后端早已落地，前端不展示 = 用户仍然「不知道客户看没看」
   assert.ok(
@@ -2419,7 +2473,12 @@ assert.match(
   const repoSource = readFileSync(new URL("../../backend/src/packaging-plan-repository.ts", import.meta.url), "utf8");
   const routeSource = readFileSync(new URL("../../backend/src/routes/packaging-plans.ts", import.meta.url), "utf8");
   const dealsRouteSource = readFileSync(new URL("../../backend/src/routes/deals.ts", import.meta.url), "utf8");
-  const tradeDocSource = readFileSync(new URL("./modules/trade-documents.ts", import.meta.url), "utf8");
+  // trade-documents 已按职责拆成目录（editor/preview/assets/...），断言要在整目录上做，
+  // 否则把函数搬进子文件就会让守卫静默失效。
+  const tradeDocSource = readdirSync(new URL("./modules/trade-documents/", import.meta.url))
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => readFileSync(new URL(`./modules/trade-documents/${name}`, import.meta.url), "utf8"))
+    .join("\n");
   const dealsSource = readFileSync(new URL("./modules/deals.ts", import.meta.url), "utf8");
 
   // 「等方案库加载完再补渲染」必须带一次性闸门：缓存命中时 Promise 立即 resolve，
@@ -2484,7 +2543,7 @@ assert.match(
     "打开单据时必须回填方案，否则左侧明细永远是空"
   );
   assert.ok(
-    readFileSync(new URL("../../backend/src/routes/trade-documents.ts", import.meta.url), "utf8")
+    readBackendSourceTree("routes/trade-documents/")
       .includes("packagingPlanId: z.string().trim().max(80).optional().default(\"\")"),
     "后端 templateData schema 必须收下 packagingPlanId，否则 zod 会剥掉该字段导致方案关联静默丢失"
   );
@@ -2504,7 +2563,11 @@ assert.match(
 // 锁的是最容易写错的四处：挂错模块、推送改归属、共享池按团队过滤、列没落库。
 {
   const workspaceRoutes = readFileSync(new URL("../../backend/src/routes/workspace.ts", import.meta.url), "utf8");
-  const mysqlStore = readFileSync(new URL("../../backend/src/mysql-store.ts", import.meta.url), "utf8");
+  // mysql-store.ts 已拆到 mysql-store/*（含 schema/ 子目录），只读 barrel 会漏掉建表与持久化实现
+  const mysqlStore = [
+    readFileSync(new URL("../../backend/src/mysql-store.ts", import.meta.url), "utf8"),
+    readBackendSourceTree("mysql-store/")
+  ].join("\n");
   const iamSource = readFileSync(new URL("../../backend/src/iam/iam-foundation.ts", import.meta.url), "utf8");
   const workspaceModule = readFileSync(new URL("./modules/workspace.ts", import.meta.url), "utf8");
 
@@ -2544,6 +2607,164 @@ assert.match(
   assert.ok(workspaceModule.includes("/adopt`"), "前端收录要打 adopt 端点");
   assert.ok(prototype.includes('data-peer-scope="shared"'), "同行页要有共享池页签入口");
   assert.ok(prototype.includes('id="peerPushAllButton"'), "同行页要有整池推送按钮");
+}
+
+// 产品图地址只允许一处解析：产品维护 / 商机 / 单据必须引用同一路径，不能各写一套白名单。
+{
+  const imagePath = "/uploads/document-product-europe-1fd2168a-1779-407c-aacf-fcfb8ed012f6.jpg";
+  assert.equal(productImageSrc(imagePath), imagePath, "站内产品图必须原样返回，不能改写路径");
+  assert.equal(productImageSrc(`  ${imagePath}  `), imagePath, "只做 trim，不加后缀参数、不换目录");
+  assert.equal(productImageSrc("/assets/logo.png"), "/assets/logo.png", "其它站内相对路径也应放行");
+  assert.equal(productImageSrc("https://cdn.example.com/p.jpg"), "https://cdn.example.com/p.jpg", "外链原样引用");
+  assert.ok(productImageSrc("data:image/png;base64,AAA").startsWith("data:image/png"), "data:image 预览可用");
+  assert.equal(productImageSrc("javascript:alert(1)"), "", "非图片协议必须拒绝");
+  assert.equal(productImageSrc("   "), "", "空值当没图");
+
+  // 单据/导出更严：栅格化要求同源，外链与 data: 不放行；站内 uploads 仍是同一条路径
+  assert.equal(documentImageSrc("https://cdn.example.com/p.jpg"), "", "单据导出不放行跨域外链");
+  assert.equal(documentImageSrc(imagePath), imagePath, "单据用的仍是同一条 /uploads 路径");
+  assert.equal(documentImageSrc("/assets/logo.png"), "", "单据只认 /uploads 下的 png/jpeg");
+
+  // 源码级兜底：任何模块再自写一套图片白名单，这里就会红
+  for (const file of ["products.ts", "deals.ts"]) {
+    const moduleSource = readFileSync(new URL(`./modules/${file}`, import.meta.url), "utf8");
+    assert.ok(moduleSource.includes('from "./product-image"'), `${file} 的图片地址必须从 product-image 取`);
+    assert.ok(!moduleSource.includes('startsWith("data:image/")'), `${file} 不能再自己写图片白名单`);
+  }
+}
+
+// ── 页面骨架 / 样式的拆分守卫 ────────────────────────────────────────────────
+// index.html 现在是「骨架 + 装配清单」的壳：片段在 src/shell、src/views、src/modals、
+// src/dialogs、src/bootstrap，样式在 src/styles。
+// 这组断言防止五件事回潮：又往 index.html 里塞 <style>、片段加了却没被引用（或引用了不存在的）、
+// 视图被重复定义、弹窗混进 views、单个片段又长回几千行。
+{
+  const indexHtmlUrl = new URL("../index.html", import.meta.url);
+  const raw = readFileSync(indexHtmlUrl, "utf8");
+  // 注释里可以提到 <style>（说明文字），但真实的 style 标签一个都不许留
+  const withoutComments = raw.replace(/<!--[\s\S]*?-->/g, "");
+  assert.ok(!/<style[\s>]/i.test(withoutComments), "index.html 不应再有内联 <style>，样式一律放 src/styles/");
+
+  // 1) 装配清单与磁盘文件双向一致
+  const includes = [...raw.matchAll(/<!--\s*@include\s+(.+?)\s*-->/g)].map((m) => m[1].trim());
+  assert.ok(includes.length >= 30, "index.html 必须由 src/{shell,views,modals,dialogs,bootstrap} 的片段拼装");
+  assert.equal(new Set(includes).size, includes.length, "装配清单里不能重复引用同一个片段");
+
+  const fragmentDirs = ["shell", "views", "modals", "dialogs", "bootstrap"];
+  const onDisk: string[] = [];
+  for (const dir of fragmentDirs) {
+    for (const name of readdirSync(new URL(`./${dir}/`, import.meta.url))) {
+      if (name.endsWith(".html")) onDisk.push(`src/${dir}/${name}`);
+    }
+  }
+  assert.deepEqual(
+    [...includes].sort(),
+    [...onDisk].sort(),
+    "片段目录里的文件必须全部被 index.html 引用，且不能引用不存在的文件"
+  );
+  for (const rel of includes) {
+    assert.ok(rel.startsWith("src/"), `片段路径必须相对 frontend 根：${rel}`);
+  }
+
+  // 2) 视图 id 全局唯一，且数量一个不少（视图靠 id 寻址，重名会让 activateNavView 打错页）
+  // 2026-12：独立的 whatsapp-official 视图已合并进 whatsapp 主视图（对应模块与样式同步删除），
+  // 因此基准从 80 降到 79；其后新增 30-bots（Bot 军团）视图，基准回到 80。
+  // 后续再增删视图，请同步改这里的常量。
+  const assembled = readIndexHtml(indexHtmlUrl.pathname);
+  assert.ok(!/<!--\s*@include/.test(assembled), "装配产物里不能残留未展开的 @include");
+  const viewIds = [...assembled.matchAll(/<(?:div|section)\s+class="view[^"]*"[^>]*id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(viewIds).size, viewIds.length, `视图 id 不能重复：${viewIds.filter((id, i) => viewIds.indexOf(id) !== i).join(",")}`);
+  assert.equal(viewIds.length, 80, `视图数量应为 80，实际 ${viewIds.length}`);
+
+  // 3) 职责边界：弹窗只许住 modals/，视图文件里不许出现 modal-backdrop
+  for (const rel of includes) {
+    const body = readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+    if (rel.includes("/views/")) {
+      assert.ok(!/class="modal-backdrop"/.test(body), `${rel} 里出现了弹窗，弹窗必须放 src/modals/`);
+    }
+    if (rel.includes("/modals/")) {
+      assert.ok(/class="modal-backdrop"/.test(body), `${rel} 是弹窗片段，应当包含 modal-backdrop`);
+    }
+  }
+
+  // 4) 单个片段不许再长回几千行（5000 行上限的落地检查，阈值留足余量）
+  for (const rel of includes) {
+    const lines = readFileSync(new URL(`../${rel}`, import.meta.url), "utf8").split("\n").length;
+    assert.ok(lines <= 600, `${rel} 有 ${lines} 行，单个片段上限 600 行，请按视图再拆`);
+  }
+
+  const styleEntry = readFileSync(new URL("./styles/index.css", import.meta.url), "utf8");
+  const order = [...styleEntry.matchAll(/@import\s+"\.\/(\d+)-([^"]+)\.css";/g)].map((m) => Number(m[1]));
+  assert.ok(order.length >= 50, "index.css 应导入全部样式片段");
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "样式片段必须按编号升序导入（@import 顺序 = 级联优先级）");
+  assert.equal(new Set(order).size, order.length, "样式片段编号不能重复");
+}
+
+// ── 社媒 · 抖音守卫 ──────────────────────────────────────────────────────────
+// 这个模块有三处"漏了就白屏 / 泄漏定时器 / 点了没反应"的地方，靠断言钉住：
+{
+  const socialView = readFileSync(new URL("./views/29-social.html", import.meta.url), "utf8");
+  assert.match(
+    socialView,
+    /id="social-douyin"[\s\S]*class="social-section-nav"[\s\S]*id="socialDouyinPage"/u,
+    "抖音视图必须包含二级导航容器与页面容器（缺任一，renderSocialDouyinPage 会静默 return）"
+  );
+
+  // 轮询只允许一条全局线程：这是本仓库的硬规则（每个视图最多一个定时器）
+  const douyinMonitor = readFileSync(new URL("./modules/social-douyin/monitor.ts", import.meta.url), "utf8");
+  assert.equal(
+    (douyinMonitor.match(/setInterval\(/gu) || []).length,
+    1,
+    "抖音轮询只允许一条全局线程（用户硬规则）：monitor.ts 里 setInterval 必须恰好一处"
+  );
+
+  const douyinPage = readFileSync(new URL("./modules/social-douyin/page.ts", import.meta.url), "utf8");
+  const sectionKeys = [...douyinPage.matchAll(/\{ key: "([a-z]+)"/gu)].map((m) => m[1]);
+  assert.equal(sectionKeys.length, 8, `社媒二级导航应有 8 个页签，实际 ${sectionKeys.length}`);
+  assert.equal(new Set(sectionKeys).size, sectionKeys.length, `社媒页签 key 不能重复：${sectionKeys.join(",")}`);
+
+  const sidebar = readFileSync(new URL("./shell/20-sidebar.html", import.meta.url), "utf8");
+  assert.ok(sidebar.includes('data-view="social-douyin"'), "侧栏必须有「社媒 / 抖音」入口，否则视图无法到达");
+
+  const authSrc = readFileSync(new URL("./modules/auth.ts", import.meta.url), "utf8");
+  assert.ok(
+    authSrc.includes('"social-douyin": "social.douyin.read"'),
+    "viewPermissionRequirements 必须登记 social-douyin，否则权限表判定不一致"
+  );
+}
+
+// ── 模块拆目录守卫 ──────────────────────────────────────────────────────────
+// 已经目录化的模块登记在这里。每个模块锁三件事：
+// 入口只做 re-export（不然实现会慢慢回流到入口）、对外导出面不缩水、单文件不再长回去。
+{
+  const modules = [
+    { dir: "./modules/trade-documents/", exports: 66, max: 1600 },
+    { dir: "./modules/models/", exports: 214, max: 1600 },
+    { dir: "./modules/mail-center/", exports: 4, max: 1600 },
+    { dir: "./modules/prospecting/", exports: 93, max: 1600 },
+    { dir: "./modules/lead-finder/", exports: 40, max: 1600 }
+  ];
+  for (const mod of modules) {
+    const dir = new URL(mod.dir, import.meta.url);
+    const files = readdirSync(dir).filter((name) => name.endsWith(".ts")).sort();
+    assert.ok(files.includes("index.ts"), `${mod.dir} 必须有 index.ts 作为模块入口`);
+
+    const indexSrc = readFileSync(new URL("index.ts", dir), "utf8");
+    const indexCode = indexSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.ok(
+      !/\b(?:function|const|let|class)\s/.test(indexCode),
+      `${mod.dir}index.ts 只做 re-export，不放任何实现`
+    );
+
+    const exported = [...indexSrc.matchAll(/^\s{2}([A-Za-z0-9_$]+),?$/gm)].map((m) => m[1]);
+    assert.equal(exported.length, mod.exports, `${mod.dir} 对外导出必须仍是 ${mod.exports} 个，改动需同步本断言`);
+    assert.equal(new Set(exported).size, exported.length, `${mod.dir} 导出名不能重复`);
+
+    for (const name of files) {
+      const lines = readFileSync(new URL(name, dir), "utf8").split("\n").length;
+      assert.ok(lines <= mod.max, `${mod.dir}${name} 有 ${lines} 行，上限 ${mod.max} 行，请按职责再拆`);
+    }
+  }
 }
 
 console.log(JSON.stringify({ ok: true, checked: required.length }, null, 2));

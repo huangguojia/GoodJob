@@ -1,0 +1,626 @@
+/* 58-kb-training · 原 index.html <style> 块 30 · 顺序由 styles/index.css 维系 */
+
+            /* ==============================================================
+               知识库训练工作台（v2 视觉刷新）。
+               设计令牌全部复用全局：--brand 系（跟主题换肤走）、--line/--surface/
+               --muted/--ink、--shadow-*、--ease-out/expo —— 这里不另立一套；
+               动效只做「缓出 + 小位移」，reduced-motion 由全局 reduce 兜底。
+               ============================================================== */
+            /* ⚠️ 变量放 #kb-training，**布局态必须写在 #kb-training.active 上**。
+               全局靠 `.view { display:none }` 隐藏非活动视图（权重 0,1,0），
+               若这里直接写 `#kb-training { display:flex }`（权重 1,0,0），
+               会把隐藏规则压掉 —— 这个视图就会在每个页面都渲染出来。 */
+            #kb-training.active {
+              display: flex;
+              flex-direction: column;
+              gap: 14px;
+            }
+
+            /* ---- 进场：轻量错峰浮现，每次切进视图重放（灵动的主来源） ---- */
+            @keyframes kbRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+            #kb-training.active > .kb-searchbar { animation: kbRise .45s var(--ease-expo) both; }
+            #kb-training.active > .kb-kb-panel { animation: kbRise .45s var(--ease-expo) .06s both; }
+            #kb-training.active .kb-layout > .kb-panel:nth-child(1) { animation: kbRise .45s var(--ease-expo) .12s both; }
+            #kb-training.active .kb-layout > .kb-panel:nth-child(2) { animation: kbRise .45s var(--ease-expo) .18s both; }
+
+            /* ---- 头部：品牌竖条 + 标题（与弹窗 .modal-heading-mark 同一语言） ---- */
+            #kb-training .kb-head {
+              display: flex;
+              align-items: center;
+              gap: 14px;
+              padding-bottom: 12px;
+              border-bottom: 1px solid var(--line-soft);
+            }
+            #kb-training .kb-head-mark { flex: 0 0 auto; width: 4px; align-self: stretch; border-radius: 999px; background: var(--brand); }
+            #kb-training .kb-head-text { flex: 1; min-width: 0; }
+            #kb-training .kb-head h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); }
+            #kb-training .kb-head-text span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+            #kb-training .kb-head .head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+            #kb-training .kb-head .btn:active { transform: translateY(.5px); }
+
+            /* ---- 顶部搜索：过滤下方已训练知识库卡片（替代旧的指标卡区） ---- */
+            #kb-training .kb-searchbar {
+              display: flex;
+              align-items: center;
+              gap: 12px;
+            }
+            #kb-training .kb-search {
+              flex: 1;
+              max-width: 480px;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: 0 12px;
+              border: 1px solid var(--line);
+              border-radius: 10px;
+              background: var(--surface);
+              box-shadow: var(--shadow-xs);
+              transition: border-color .18s var(--ease-out), box-shadow .18s var(--ease-out);
+            }
+            #kb-training .kb-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #kb-training .kb-search svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 2; }
+            #kb-training .kb-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; padding-left: 0; }
+            #kb-training .kb-searchbar > span {
+              flex: none;
+              font-size: 11px;
+              color: var(--muted);
+              font-variant-numeric: tabular-nums;
+            }
+
+            /* ---- 已训练知识库：卡片网格。语言同「工具中心」tool-card
+               （图标 + 标题 + 徽标 + hover 抬升），但复用本视图的 --brand 系令牌，
+               不引入第二种强调色。卡片上的勾选框就是启用开关（勾选即生效）。 ---- */
+            #kb-training .kb-cards {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+              gap: 12px;
+            }
+            #kb-training .kb-cards > .kb-empty { grid-column: 1 / -1; }
+            #kb-training .kb-card {
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+              padding: 14px;
+              border: 1px solid var(--line);
+              border-radius: 12px;
+              background: var(--surface);
+              box-shadow: var(--shadow-xs);
+              min-width: 0;
+              transition: transform .2s var(--ease-out), box-shadow .2s var(--ease-out), border-color .2s var(--ease-out), opacity .2s var(--ease-out);
+            }
+            #kb-training .kb-card:hover {
+              transform: translateY(-2px);
+              border-color: color-mix(in srgb, var(--brand) 32%, var(--line));
+              box-shadow: var(--shadow-soft);
+            }
+            #kb-training .kb-card.is-off { opacity: .72; background: var(--surface-2); }
+            #kb-training .kb-card.is-renaming { flex-direction: row; align-items: center; }
+            #kb-training .kb-card-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+            #kb-training .kb-card-icon {
+              flex: none;
+              width: 38px;
+              height: 38px;
+              border-radius: 10px;
+              display: grid;
+              place-items: center;
+              color: var(--brand-strong);
+              background: var(--brand-tint);
+            }
+            #kb-training .kb-card-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+            #kb-training .kb-card-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+            #kb-training .kb-card-title {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              flex-wrap: wrap;
+              font-size: 13px;
+              font-weight: 650;
+              color: var(--ink);
+              min-width: 0;
+            }
+            #kb-training .kb-card-title .kb-kb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+            #kb-training .kb-card-desc { font-size: 11px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+            /* 底部操作条：开关居左、管理动作居右 —— 不与标题抢横向空间（挤一起会竖着摞） */
+            #kb-training .kb-card-foot {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 8px;
+              padding-top: 9px;
+              border-top: 1px solid var(--line-soft);
+            }
+            #kb-training .kb-card-switch {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              font-size: 11px;
+              color: var(--muted);
+              cursor: pointer;
+              min-width: 0;
+            }
+            #kb-training .kb-card-switch input { width: 15px; height: 15px; accent-color: var(--brand); cursor: pointer; }
+            #kb-training .kb-card-switch:has(input:checked) { color: var(--brand-strong); }
+            #kb-training .kb-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+            #kb-training .kb-card-actions button { border: 0; background: none; padding: 2px 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+            #kb-training .kb-card-actions button:hover:not(:disabled) { color: var(--brand); }
+            /* 删除是这一排里唯一不可撤销的动作：hover 用红色，别和其他按钮一样变品牌紫。 */
+            #kb-training .kb-card-actions button.is-danger:hover:not(:disabled) { color: var(--rose); }
+            #kb-training .kb-card-actions button:disabled { color: var(--muted); cursor: default; }
+            #kb-training .kb-card-rename { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+            #kb-training .kb-card-rename input { flex: 1; min-width: 0; }
+
+            /* ---- 布局：两列（选资料+批次 | 确认候选）；试问验证收进弹窗 ---- */
+            #kb-training .kb-layout {
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+              gap: 14px;
+              align-items: start;
+            }
+            @media (max-width: 1180px) { #kb-training .kb-layout { grid-template-columns: minmax(0, 1fr); } }
+
+            #kb-training .kb-panel {
+              display: flex;
+              flex-direction: column;
+              gap: 12px;
+              padding: 16px;
+              border: 1px solid var(--line);
+              border-radius: 14px;
+              background: var(--surface);
+              box-shadow: var(--shadow-xs);
+              min-width: 0;
+            }
+            #kb-training .kb-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+            #kb-training .kb-panel-head b { font-size: 13px; font-weight: 650; color: var(--ink); }
+            #kb-training .kb-panel-head span { font-size: 11px; font-weight: 400; color: var(--muted); text-align: right; }
+            #kb-training .kb-field { display: flex; flex-direction: column; gap: 6px; }
+            #kb-training .kb-field > span { font-size: 11px; font-weight: 500; letter-spacing: .02em; color: var(--muted); }
+            #kb-training .kb-field > span em { font-style: normal; font-weight: 400; letter-spacing: 0; opacity: .85; margin-left: 4px; }
+            /* 屏 1/2 的区块头：全局 .section-head/.section-title 语言（与搜客清单同源），
+               这里只收紧行距 —— kb-panel 自带 gap 12px，别再吃一份 margin-bottom。 */
+            #kb-training .kb-screen-head { margin-bottom: 0; }
+            #kb-training .kb-screen-head .view-sub { margin-top: 2px; font-size: 12px; }
+            #kb-training .kb-screen-head > span { font-size: 11px; color: var(--muted); flex: none; }
+            /* ---- 上传区：点击批量选择 + 拖拽，整个框就是入口（不再藏一个小按钮） ---- */
+            #kb-training .kb-dropzone {
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              gap: 4px;
+              padding: 22px 16px 18px;
+              border: 1.5px dashed color-mix(in srgb, var(--brand) 38%, var(--line));
+              border-radius: 12px;
+              background: color-mix(in srgb, var(--brand-tint) 45%, var(--surface));
+              cursor: pointer;
+              text-align: center;
+              transition: border-color .18s var(--ease-out), background-color .18s var(--ease-out), transform .18s var(--ease-out);
+            }
+            #kb-training .kb-dropzone:hover,
+            #kb-training .kb-dropzone.is-drag { border-color: var(--brand); background: var(--brand-tint); }
+            #kb-training .kb-dropzone.is-drag { transform: scale(1.01); }
+            #kb-training .kb-dropzone:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+            #kb-training .kb-dropzone-icon {
+              width: 34px; height: 34px; border-radius: 10px; margin-bottom: 2px;
+              display: grid; place-items: center;
+              color: var(--brand-strong); background: var(--surface);
+              box-shadow: var(--shadow-xs);
+            }
+            #kb-training .kb-dropzone-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+            #kb-training .kb-dropzone b { font-size: 13px; font-weight: 650; color: var(--ink); }
+            #kb-training .kb-dropzone > span { font-size: 11px; color: var(--muted); }
+            /* 元信息四格：标题/描述/关联资料/归属库，两列排布（窄屏收一列） */
+            #kb-training .kb-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+            @media (max-width: 960px) { #kb-training .kb-form-grid { grid-template-columns: minmax(0, 1fr); } }
+            #kb-training .kb-source-actions { display: flex; align-items: center; gap: 12px; }
+            #kb-training .kb-source-actions .kb-hint { flex: 1; min-width: 0; }
+            #kb-training .kb-source-actions .btn { flex: none; }
+            #kb-training .kb-hint { margin: 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+            #kb-training .kb-hint.is-warn { color: var(--amber); }
+            #kb-training .kb-run-list, #kb-training .kb-candidate-list { display: flex; flex-direction: column; gap: 10px; }
+
+            /* 行级卡片：hover 抬升 1px + 柔和投影（灵动的第二来源；位移克制不花哨） */
+            #kb-training .kb-run-card, #kb-training .kb-candidate, #kb-training .kb-kb-row {
+              transition: border-color .18s var(--ease-out), background-color .18s var(--ease-out), transform .18s var(--ease-out), box-shadow .18s var(--ease-out);
+            }
+            #kb-training .kb-run-card:hover, #kb-training .kb-candidate:hover, #kb-training .kb-kb-row:hover {
+              transform: translateY(-1px);
+              box-shadow: var(--shadow-soft);
+            }
+            #kb-training .kb-run-card {
+              border: 1px solid var(--line);
+              border-radius: 12px;
+              padding: 12px 14px;
+              background: var(--surface-2);
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+              cursor: pointer;
+            }
+            #kb-training .kb-run-card:hover { border-color: var(--line); background: var(--surface); }
+            #kb-training .kb-run-card.is-active { border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #kb-training .kb-run-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            #kb-training .kb-run-time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+            #kb-training .kb-run-stats { font-size: 11px; color: var(--text); line-height: 1.6; }
+            #kb-training .kb-run-advice { color: var(--amber); }
+            #kb-training .kb-run-error { font-size: 11px; color: var(--amber); line-height: 1.6; }
+            /* 标签在视图与试问弹窗两处都用：双前缀 */
+            #kb-training .kb-tag, #kbProbeModal .kb-tag {
+              display: inline-flex;
+              align-items: center;
+              height: 20px;
+              padding: 0 8px;
+              border-radius: 6px;
+              font-size: 11px;
+              font-weight: 500;
+              background: var(--surface-3);
+              color: var(--text);
+              white-space: nowrap;
+            }
+            #kb-training .kb-tag.is-ok, #kbProbeModal .kb-tag.is-ok { background: var(--green-tint); color: var(--green); }
+            #kb-training .kb-tag.is-run, #kb-training .kb-tag.is-brand, #kbProbeModal .kb-tag.is-run, #kbProbeModal .kb-tag.is-brand { background: var(--brand-tint); color: var(--brand-strong); }
+            #kb-training .kb-tag.is-warn, #kbProbeModal .kb-tag.is-warn { background: var(--amber-tint); color: var(--amber); }
+            #kb-training .kb-tag.is-bad, #kbProbeModal .kb-tag.is-bad { background: var(--rose-tint); color: var(--rose); }
+            /* 知识库名可以很长：放宽截断而不是把卡片顶宽（`nowrap` 会把整行推出容器）。 */
+            #kb-training .kb-tag.is-kb { max-width: 190px; display: inline-block; line-height: 20px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+            #kb-training .kb-candidate-toolbar {
+              display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+              padding: 10px 12px;
+              border: 1px solid var(--line);
+              border-radius: 10px;
+              background: var(--surface-2);
+            }
+            #kb-training .kb-candidate-toolbar select { max-width: 132px; }
+            #kb-training .kb-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+            #kb-training .kb-keyboard-hint { margin-left: auto; font-size: 11px; color: var(--muted); }
+            #kb-training .kb-candidate {
+              display: grid;
+              grid-template-columns: 22px minmax(0, 1fr);
+              gap: 10px;
+              padding: 12px 14px;
+              border: 1px solid var(--line);
+              border-radius: 12px;
+              background: var(--surface);
+            }
+            #kb-training .kb-candidate.is-selected { border-color: var(--brand-2); background: color-mix(in srgb, var(--brand-tint) 36%, var(--surface)); }
+            #kb-training .kb-candidate.is-focused { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #kb-training .kb-candidate.is-published { background: var(--green-tint); }
+            #kb-training .kb-candidate-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+            #kb-training .kb-candidate-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            #kb-training .kb-candidate-q { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.5; word-break: break-word; }
+            #kb-training .kb-candidate-a { font-size: 12.5px; line-height: 1.65; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+            #kb-training .kb-candidate-meta { font-size: 11px; line-height: 1.6; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+            #kb-training .kb-candidate-meta a { color: var(--brand-strong); text-decoration: none; }
+            #kb-training .kb-candidate-meta a:hover { text-decoration: underline; }
+            #kb-training .kb-conf { font-variant-numeric: tabular-nums; }
+            #kb-training .kb-candidate-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+            #kb-training .kb-candidate-actions > span:first-child { font-size: 11px; color: var(--muted); }
+            #kb-training .kb-candidate-actions .btn.primary { margin-left: auto; }
+
+            /* ---- 屏 1 · 多份资料的暂存清单 ---- */
+            #kb-training .kb-staged { display: flex; flex-direction: column; gap: 6px; }
+            /* 自定义类上写了 display:flex 就必须补 [hidden] —— 否则 JS 里 .hidden=true 不起作用 */
+            #kb-training .kb-staged[hidden] { display: none; }
+            #kb-training .kb-staged-item {
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              row-gap: 4px;
+              gap: 8px;
+              padding: 6px 10px;
+              border: 1px solid var(--line);
+              border-radius: 8px;
+              background: var(--surface-2);
+              font-size: 11px;
+              color: var(--text);
+              min-width: 0;
+            }
+            #kb-training .kb-staged-item b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #kb-training .kb-staged-item span { margin-left: auto; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+            #kb-training .kb-staged-item button { flex: none; border: 0; background: none; padding: 0 2px; font-size: 11px; color: var(--amber); cursor: pointer; }
+            /* 暂存行的「来源描述」：挤不下一行时独占第二行，不把文件名挤没 */
+            #kb-training .kb-staged-item input[data-kb-staged-note] { flex: 1 1 220px; min-width: 160px; }
+
+            /* ---- 屏 2 · 候选行内编辑 ---- */
+            #kb-training .kb-edit { display: flex; flex-direction: column; gap: 6px; }
+            #kb-training .kb-edit label { display: flex; flex-direction: column; gap: 4px; }
+            #kb-training .kb-edit label > span { font-size: 11px; font-weight: 500; letter-spacing: .02em; color: var(--muted); }
+            #kb-training .kb-edit textarea { min-height: 72px; resize: vertical; }
+            #kb-training .kb-candidate.is-editing .kb-candidate-q,
+            #kb-training .kb-candidate.is-editing .kb-candidate-a { display: none; }
+            #kb-training .kb-candidate.is-editing { border-color: var(--brand); }
+            #kb-training .kb-truncated { font-size: 11px; line-height: 1.6; color: var(--amber); }
+
+            /* ---- 知识库（训练成果的资产形态）：公开/私用 + 账号级启用清单 ----
+               勾选即启用，所以每一行自己就是一个开关；「我创建的」与「别人分享的」用标签区分，
+               不另起两块 —— 两块列表会让「我到底启用了哪几个」需要跨区数一遍。 */
+            #kb-training .kb-kb-panel { gap: 12px; }
+            #kb-training .kb-kb-name {
+              font-size: 13px; font-weight: 600; color: var(--ink);
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            }
+            /* 标签沿用本视图既有的 `.kb-tag` 色板（实心浅底、无描边）：
+               自造一套描边药丸会让这块看起来像另一个页面的东西。 */
+            #kb-training .kb-kb-tag { padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--surface-3); color: var(--text); }
+            #kb-training .kb-kb-tag.is-mine { background: var(--brand-tint); color: var(--brand-strong); }
+            #kb-training .kb-kb-tag.is-public { background: var(--green-tint); color: var(--green); }
+            #kb-training .kb-kb-notice { font-size: 11px; line-height: 1.6; color: var(--amber); }
+            #kb-training .kb-kb-notice[hidden] { display: none; }
+            #kb-training .kb-kb-notice.is-ok { color: var(--green); }
+
+            /* ---- 试问验证弹窗（HTML 放在全局弹窗区、视图之外：
+               .view 的显隐/溢出不该影响 fixed 弹窗的定位与层级；
+               样式复用全局 .modal-backdrop/.modal/modalIn 语言，这里只补内容区。） ---- */
+            #kbProbeModal .modal { width: min(680px, 100%); }
+            #kbProbeModal .modal-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow-y: auto; }
+            #kbProbeModal .kb-probe-form { display: flex; gap: 8px; }
+            #kbProbeModal .kb-probe-form input { flex: 1; min-width: 0; }
+            #kbProbeModal .kb-probe-result { display: flex; flex-direction: column; gap: 10px; }
+            #kbProbeModal .kb-probe-hit {
+              border: 1px solid var(--line);
+              border-radius: 10px;
+              padding: 10px 12px;
+              background: var(--surface-2);
+              font-size: 12px;
+              line-height: 1.65;
+              color: var(--text);
+            }
+            #kbProbeModal .kb-probe-hit b { font-weight: 600; color: var(--ink); }
+            #kbProbeModal .kb-verdict {
+              padding: 10px 12px;
+              border: 1px solid var(--line);
+              border-left: 3px solid var(--brand);
+              border-radius: 8px;
+              background: var(--surface-2);
+              font-size: 12px;
+              line-height: 1.65;
+              color: var(--text);
+            }
+            #kbProbeModal .kb-forbidden {
+              padding: 10px 12px;
+              border: 1px solid #f0d5d0;
+              border-radius: 10px;
+              background: #fdf5f4;
+              font-size: 12px;
+              line-height: 1.65;
+              color: #8c2f22;
+            }
+            #kbProbeModal .kb-forbidden b { font-weight: 650; }
+            #kbProbeModal .kb-warn-line { font-size: 11px; line-height: 1.6; color: var(--amber); }
+            #kbProbeModal .kb-probe-group { display: flex; flex-direction: column; gap: 8px; }
+            #kbProbeModal .kb-probe-group > header {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              font-size: 11px;
+              font-weight: 500;
+              letter-spacing: .02em;
+              color: var(--muted);
+            }
+            #kbProbeModal .kb-probe-group > header::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
+            #kbProbeModal .kb-cites { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+            #kbProbeModal .kb-cite { font-size: 11px; line-height: 1.6; color: var(--text); }
+            #kbProbeModal .kb-cite em { font-style: normal; color: var(--muted); }
+            /* 空态在视图与弹窗两处都用：双前缀 */
+            #kb-training .kb-empty, #kbProbeModal .kb-empty { padding: 22px; text-align: center; font-size: 12px; color: var(--muted); }
+
+            /* ---- 流水线：选资料 → 提炼 → 确认 → 发布 → 生效 ------------------
+               这一屏最常出现的困惑是「我现在该干什么」：三块面板各说各的，
+               新手要自己拼出顺序。步骤条把「走到哪 / 下一步是什么」压成一行。 */
+            #kb-training .kb-pipeline { min-width: 0; }
+            #kb-training .kb-pipeline ol {
+              display: grid;
+              grid-template-columns: repeat(5, minmax(0, 1fr));
+              gap: 10px;
+              margin: 0;
+              padding: 0;
+              list-style: none;
+            }
+            @media (max-width: 1080px) { #kb-training .kb-pipeline ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+            @media (max-width: 720px) { #kb-training .kb-pipeline ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+            #kb-training .kb-step {
+              position: relative;
+              display: grid;
+              grid-template-columns: 26px minmax(0, 1fr);
+              grid-template-rows: auto auto;
+              align-items: center;
+              gap: 1px 9px;
+              padding: 9px 12px;
+              border: 1px solid var(--line);
+              border-radius: 11px;
+              background: var(--surface-2);
+              min-width: 0;
+              transition: border-color .2s var(--ease-out), background-color .2s var(--ease-out), box-shadow .2s var(--ease-out);
+            }
+            #kb-training .kb-step b {
+              grid-row: 1 / span 2;
+              display: grid;
+              place-items: center;
+              width: 26px;
+              height: 26px;
+              border-radius: 8px;
+              background: var(--surface-3);
+              color: var(--muted);
+              font-size: 10.5px;
+              font-weight: 700;
+              letter-spacing: .02em;
+              font-variant-numeric: tabular-nums;
+              transition: background-color .2s var(--ease-out), color .2s var(--ease-out);
+            }
+            #kb-training .kb-step span { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+            #kb-training .kb-step em {
+              font-style: normal;
+              font-size: 11px;
+              line-height: 1.4;
+              color: var(--muted);
+              font-variant-numeric: tabular-nums;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+            }
+            /* 已完成：数字块转绿（不用整块绿底 —— 五块都绿会像五个告警） */
+            #kb-training .kb-step.is-done b { background: var(--green-tint); color: var(--green); }
+            /* 当前步：品牌描边 + 极浅底，全屏只有一块 */
+            #kb-training .kb-step.is-active {
+              border-color: var(--brand-2);
+              background: color-mix(in srgb, var(--brand-tint) 62%, var(--surface));
+              box-shadow: 0 0 0 3px var(--brand-ring);
+            }
+            #kb-training .kb-step.is-active b { background: var(--brand); color: #fff; }
+            #kb-training .kb-step.is-active em { color: var(--brand-strong); }
+
+            /* ---- 批次进度：运行中唯一能证明「还在往前走」的东西 --------------- */
+            #kb-training .kb-run-progress { display: flex; flex-direction: column; gap: 5px; }
+            #kb-training .kb-run-bar {
+              height: 5px;
+              border-radius: 999px;
+              background: var(--surface-3);
+              overflow: hidden;
+            }
+            #kb-training .kb-run-bar i {
+              display: block;
+              height: 100%;
+              border-radius: inherit;
+              background: linear-gradient(90deg, var(--brand), var(--brand-2));
+              transition: width .6s var(--ease-out);
+              position: relative;
+            }
+            /* 微光只在「运行中」出现：给静态进度条加循环动画等于伪造活动状态 */
+            #kb-training .kb-run-bar i::after {
+              content: "";
+              position: absolute;
+              inset: 0;
+              background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent);
+              animation: kbBarShimmer 1.5s linear infinite;
+            }
+            @keyframes kbBarShimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+            /* 第一批还在飞（一次 CLI 调用常 30~90 秒）：进度条钉在 2% 看起来就是卡死。
+               这一段用不定长扫光 —— 它表达的是「在动，但还估不出剩多久」；
+               第一批产出后立刻切回真实百分比。两种语义不能混用，所以只在这一个状态下出现。 */
+            #kb-training .kb-run-progress.is-pending .kb-run-bar i {
+              width: 38%;
+              transition: none;
+              animation: kbBarIndeterminate 1.6s cubic-bezier(.45, 0, .55, 1) infinite;
+            }
+            #kb-training .kb-run-progress.is-pending .kb-run-bar i::after { animation: none; }
+            /* 位移区间刻意留在「两端都还有一截露在外面」：完全滑出容器的那几帧会看起来像停了。 */
+            @keyframes kbBarIndeterminate {
+              from { transform: translateX(-40%); }
+              to { transform: translateX(210%); }
+            }
+            #kb-training .kb-run-progress span,
+            #kb-training .kb-run-done { font-size: 11px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+            #kb-training .kb-run-done { display: flex; justify-content: space-between; gap: 12px; }
+            #kb-training .kb-run-actions { display: flex; justify-content: flex-end; }
+            #kb-training .kb-run-action {
+              border: 0;
+              background: none;
+              padding: 2px 0;
+              font-size: 11px;
+              color: var(--muted);
+              cursor: pointer;
+              text-decoration: underline;
+              text-underline-offset: 2px;
+            }
+            #kb-training .kb-run-action:hover:not(:disabled) { color: var(--brand); }
+            #kb-training .kb-run-action:disabled { opacity: .55; cursor: default; text-decoration: none; }
+
+            /* 「确认高置信」：工具栏里的快捷动作，视觉上弱于主按钮、强于纯文字 */
+            #kb-training .kb-quick {
+              border: 1px solid var(--line);
+              border-radius: 7px;
+              background: var(--surface);
+              padding: 3px 9px;
+              font-size: 11px;
+              color: var(--brand-strong);
+              cursor: pointer;
+              transition: border-color .18s var(--ease-out), background-color .18s var(--ease-out);
+            }
+            #kb-training .kb-quick:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-tint); }
+            #kb-training .kb-quick:disabled { opacity: .55; cursor: default; }
+            #kb-training .kb-kb-legacy {
+              grid-column: 1 / -1;
+              padding: 8px 10px;
+              border: 1px dashed var(--line);
+              border-radius: 10px;
+              background: var(--surface-2);
+              font-size: 11px;
+              line-height: 1.6;
+              color: var(--muted);
+            }
+            #kb-training .kb-tag.is-idle { background: var(--surface-3); color: var(--muted); }
+
+            /* ---- 知识库详情弹窗（在视图之外，必须用 ID 作用域） ---- */
+            #kbEntriesModal .modal { width: min(780px, 100%); }
+            #kbEntriesModal .modal-heading p { font-size: 11px; color: var(--muted); }
+            #kbEntriesModal .modal-body {
+              display: flex;
+              flex-direction: column;
+              gap: 12px;
+              padding: 14px 16px;
+              max-height: 64vh;
+              overflow-y: auto;
+            }
+            #kbEntriesModal .kb-entries-search {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: 0 12px;
+              border: 1px solid var(--line);
+              border-radius: 10px;
+              background: var(--surface);
+            }
+            #kbEntriesModal .kb-entries-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #kbEntriesModal .kb-entries-search svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 2; }
+            #kbEntriesModal .kb-entries-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; }
+            #kbEntriesModal .kb-entries-list { display: flex; flex-direction: column; gap: 10px; }
+            #kbEntriesModal .kb-entry {
+              display: flex;
+              flex-direction: column;
+              gap: 7px;
+              padding: 12px 14px;
+              border: 1px solid var(--line);
+              border-radius: 12px;
+              background: var(--surface);
+              transition: border-color .18s var(--ease-out), box-shadow .18s var(--ease-out);
+            }
+            #kbEntriesModal .kb-entry:hover { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); box-shadow: var(--shadow-soft); }
+            #kbEntriesModal .kb-entry-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            #kbEntriesModal .kb-entry-source { margin-left: auto; font-size: 11px; color: var(--muted); }
+            #kbEntriesModal .kb-entry-q { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.5; word-break: break-word; }
+            #kbEntriesModal .kb-entry-a { font-size: 12.5px; line-height: 1.65; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+            #kbEntriesModal .kb-entry-foot {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 10px;
+              padding-top: 6px;
+              border-top: 1px solid var(--line-soft);
+              font-size: 11px;
+              color: var(--muted);
+            }
+            #kbEntriesModal .kb-entry-revoke { border: 0; background: none; padding: 0; font-size: 11px; color: var(--amber); cursor: pointer; }
+            #kbEntriesModal .kb-entry-revoke:hover { text-decoration: underline; }
+            #kbEntriesModal .kb-tag {
+              display: inline-flex;
+              align-items: center;
+              height: 20px;
+              padding: 0 8px;
+              border-radius: 6px;
+              font-size: 11px;
+              font-weight: 500;
+              background: var(--surface-3);
+              color: var(--text);
+              white-space: nowrap;
+            }
+            #kbEntriesModal .kb-tag.is-ok { background: var(--green-tint); color: var(--green); }
+            #kbEntriesModal .kb-tag.is-brand { background: var(--brand-tint); color: var(--brand-strong); }
+            #kbEntriesModal .kb-tag.is-bad { background: var(--rose-tint); color: var(--rose); }
+            #kbEntriesModal .kb-empty { padding: 22px; text-align: center; font-size: 12px; color: var(--muted); }
+            #kbEntriesModal .kb-conf { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+            @media (prefers-reduced-motion: reduce) {
+              #kb-training .kb-run-bar i::after { animation: none; }
+              #kb-training .kb-run-bar i { transition: none; }
+              /* 不定长扫光也不动：静态的 38% 色块配文字说明，比动画更符合「减少动态」的诉求 */
+              #kb-training .kb-run-progress.is-pending .kb-run-bar i { animation: none; }
+            }
+          

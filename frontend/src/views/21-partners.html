@@ -1,0 +1,172 @@
+        <div class="view" id="peers">
+          <div class="page-head">
+            <div><h1>同行管理</h1><span>维护同行业公司关系网络：互补=可联合报价/共用产能，竞争=同赛道要盯防，互相推荐=转介绍伙伴</span></div>
+            <div class="customer-head-actions">
+              <div class="customer-pool-scope-switch" role="group" aria-label="同行池范围">
+                <button class="active" id="peerPoolMineTab" type="button" data-peer-scope="mine">我的同行 <b id="peerPoolMineCount">0</b></button>
+                <button id="peerPoolSharedTab" type="button" data-peer-scope="shared">共享池 <b id="peerPoolSharedCount">0</b></button>
+              </div>
+              <button class="btn" id="peerImportButton" type="button">批量导入</button>
+              <button class="btn primary" id="peerCreateButton" type="button">新增同行</button>
+            </div>
+          </div>
+
+          <div class="content-grid customer-content-grid">
+            <div class="customer-workspace">
+              <div class="customer-filter-row peer-filter-row">
+                <input id="peerSearchInput" type="search" placeholder="搜索公司、国家、行业介绍或联系方式" aria-label="搜索同行" />
+                <select id="peerRelationFilter" aria-label="按关系筛选"><option value="all">全部关系</option><option value="互补">互补</option><option value="竞争">竞争</option><option value="互相推荐">互相推荐</option><option value="未标注">未标注关系</option></select>
+                <select id="peerSortSelect" aria-label="同行排序方式"><option value="newest">最新添加在前</option><option value="oldest">最早添加在前</option><option value="company">按公司名排序</option></select>
+                <button class="btn" id="peerFilterReset" type="button">重置</button>
+              </div>
+
+              <div class="peer-share-toolbar">
+                <span class="filter" id="peerSelectionSummary" hidden></span>
+                <button class="btn" id="peerPushSelectedButton" type="button" hidden>推送选中</button>
+                <button class="btn" id="peerPushAllButton" type="button">整池推到共享池</button>
+              </div>
+
+              <div class="dense-grid peer-summary">
+                <div class="dense-card"><span id="peerTotalLabel">同行总数</span><b id="peerTotalCount">0</b><small>关系网络</small></div>
+                <div class="dense-card"><span>互补</span><b id="peerComplementCount">0</b><small class="peer-summary-complement">能力互补</small></div>
+                <div class="dense-card"><span>竞争</span><b id="peerRivalCount">0</b><small class="peer-summary-rival">同业竞争</small></div>
+                <div class="dense-card"><span>互相推荐</span><b id="peerReferralCount">0</b><small class="peer-summary-referral">转介绍伙伴</small></div>
+              </div>
+
+              <div class="panel section customer-list-workspace" id="peerListWorkspace">
+                <div class="table-wrap customer-desktop-table">
+                  <table>
+                    <thead><tr><th class="customer-pool-select-col" id="peerSelectHead"><input type="checkbox" id="peerSelectAll" aria-label="全选当前筛选"></th><th>公司 / 联系人</th><th>关系</th><th>行业介绍</th><th>联系方式</th><th>来源</th><th>添加时间</th><th>操作</th></tr></thead>
+                    <tbody id="peersTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="customer-mobile-list" id="peerMobileList"></div>
+                <div class="customer-pagination">
+                  <span id="peerPageSummary">共 0 条</span>
+                  <div class="customer-pagination-actions">
+                    <label>每页
+                      <select id="peerPageSize" aria-label="同行每页数量">
+                        <option value="10">10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                      </select>
+                    </label>
+                    <button class="btn" id="peerPrevPage" type="button">上一页</button>
+                    <span id="peerPageNumber">1 / 1</span>
+                    <button class="btn" id="peerNextPage" type="button">下一页</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="customer-drawer-backdrop" id="peerDrawerBackdrop"></div>
+          <aside class="panel drawer" id="peerDrawer" aria-label="同行详情"></aside>
+
+          
+        </div>
+
+        <div class="view" id="suppliers">
+          <div class="page-head">
+            <div><h1 id="supplierPageTitle">全部供应商</h1></div>
+            <div class="customer-head-actions">
+              <button class="btn" id="supplierExportButton" type="button">导出</button>
+              <button class="btn primary" id="supplierCreateButton" type="button" data-permission="supplier.create">新增供应商</button>
+            </div>
+          </div>
+
+          <div class="content-grid customer-content-grid">
+            <div class="customer-workspace">
+              <div class="customer-filter-row customer-view-filter">
+                <input id="supplierSearchInput" type="search" placeholder="搜索供应商、品类、国家、联系人或备注" aria-label="搜索供应商" />
+                <select id="supplierStatusFilter" aria-label="按合作状态筛选"><option value="all">全部状态</option><option value="active">合作中</option><option value="evaluating">考察中</option><option value="paused">已停用</option></select>
+                <button class="btn" id="supplierFilterReset" type="button">重置</button>
+              </div>
+
+              <div class="panel section customer-list-workspace" id="supplierListWorkspace">
+                <div class="toolbar" id="supplierBulkToolbar"></div>
+                <div class="table-wrap customer-desktop-table">
+                  <table>
+                    <thead><tr><th style="width:34px">选</th><th>供应商名称</th><th>供应品类</th><th>供应等级</th><th>联系方式</th><th>交期 / 付款条款</th><th>最近更新</th><th>操作</th></tr></thead>
+                    <tbody id="suppliersTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="customer-mobile-list" id="supplierMobileList"></div>
+                <div class="customer-pagination">
+                  <span id="supplierPageSummary">共 0 条</span>
+                  <div class="customer-pagination-actions">
+                    <label>每页
+                      <select id="supplierPageSize" aria-label="供应商每页数量">
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                      </select>
+                    </label>
+                    <button class="btn" id="supplierPrevPage" type="button">上一页</button>
+                    <span id="supplierPageNumber">1 / 1</span>
+                    <button class="btn" id="supplierNextPage" type="button">下一页</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="customer-drawer-backdrop" id="supplierDrawerBackdrop"></div>
+          <aside class="panel drawer" id="supplierDrawer" aria-label="供应商详情"></aside>
+
+          
+        </div>
+
+        <div class="view" id="packaging-plans">
+          <div class="page-head">
+            <div>
+              <h1>包装方案</h1>
+              <p class="page-head-sub">把常用的一套装箱方式存下来：件数、净重毛重、外尺寸一次维护，报价、发票、唛头与商机都能直接引用。</p>
+            </div>
+            <div class="customer-head-actions">
+              <button class="btn primary" id="packagingPlanCreateButton" type="button" data-permission="packaging.create">新增包装方案</button>
+            </div>
+          </div>
+
+          <div class="content-grid customer-content-grid">
+            <div class="customer-workspace">
+              <div class="customer-filter-row customer-view-filter">
+                <input id="packagingPlanSearchInput" type="search" placeholder="搜索方案名、编码、物料或说明" aria-label="搜索包装方案" />
+                <select id="packagingPlanScopeFilter" aria-label="按方案类型筛选">
+                  <option value="all">全部类型</option>
+                  <option value="general">通用方案</option>
+                  <option value="product">物料方案</option>
+                </select>
+                <button class="btn" id="packagingPlanFilterReset" type="button">重置</button>
+              </div>
+
+              <div class="panel section customer-list-workspace" id="packagingPlanListWorkspace">
+                <div class="toolbar" id="packagingPlanBulkToolbar"></div>
+                <div class="table-wrap customer-desktop-table">
+                  <table>
+                    <thead><tr><th style="width:34px">选</th><th>方案名称</th><th>类型 / 关联物料</th><th>包装件</th><th>重量 / 体积</th><th>最近更新</th><th>操作</th></tr></thead>
+                    <tbody id="packagingPlansTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="customer-pagination">
+                  <span id="packagingPlanPageSummary">共 0 个方案</span>
+                  <div class="customer-pagination-actions">
+                    <label>每页
+                      <select id="packagingPlanPageSize" aria-label="包装方案每页数量">
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                      </select>
+                    </label>
+                    <button class="btn" id="packagingPlanPrevPage" type="button">上一页</button>
+                    <span id="packagingPlanPageNumber">1 / 1</span>
+                    <button class="btn" id="packagingPlanNextPage" type="button">下一页</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          
+        </div>
+

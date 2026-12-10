@@ -1,0 +1,71 @@
+/* 67-lead-followup-status · 线索「跟进状态」列 + 抽屉跟进胶囊 · 顺序由 styles/index.css 维系 */
+
+    /* ===== 线索列表「跟进状态」列 =====
+       诉求：跟进过谁、跟进到哪一步，要在列表上一眼看见。
+       口径：已跟进的唯一依据是触达型活动（电话/微信/WhatsApp/邮件…），
+             新建线索、阶段变更不算，避免刚同步进来的线索被误标已跟进。
+       表达：已跟进 = 实心绿点 + 相对时间 + 渠道/次数；未跟进 = 空心灰点 + 尚未触达。 */
+
+    /* 列宽已迁到 68-lead-world-clock.css 统一收口（表格多了「当地时刻」一列，
+       两份 nth-child 同时存在必然打架，只留一份）。 */
+
+    #leads .lead-followup-cell { display: grid; gap: 3px; min-width: 0; }
+    #leads .lead-followup-cell b {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    /* 圆点：未跟进是空心环（"还没点亮"），已跟进是实心绿点带一圈浅色光晕 */
+    #leads .lead-followup-cell b::before {
+      content: "";
+      flex: 0 0 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted) 42%, transparent);
+    }
+    #leads .lead-followup-cell span {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #leads .lead-followup-cell.is-done b { color: var(--green); }
+    #leads .lead-followup-cell.is-done b::before { background: var(--green); box-shadow: 0 0 0 3px var(--green-tint); }
+    #leads .lead-followup-cell.is-done span { color: color-mix(in srgb, var(--ink) 62%, var(--muted)); }
+
+    /* ===== 抽屉头部跟进胶囊（跟在标题下的「国家 · 联系人」行尾） ===== */
+    #leads .lead-followup-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      margin-left: 8px;
+      padding: 0 9px;
+      vertical-align: middle;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    #leads .lead-followup-pill i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor; opacity: .4; }
+    #leads .lead-followup-pill.is-done {
+      border-color: color-mix(in srgb, var(--green) 26%, var(--line));
+      background: var(--green-tint);
+      color: var(--green);
+    }
+    #leads .lead-followup-pill.is-done i { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 13%, transparent); }
+
+    /* 移动端卡片里「已跟进 · 今天 10:16」这枚 meta 用绿色区分 */
+    #leads .lead-mobile-meta i.is-followed { color: var(--green); font-weight: 600; }

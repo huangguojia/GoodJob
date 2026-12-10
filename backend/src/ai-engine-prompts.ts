@@ -117,8 +117,8 @@ export function engineSkillDirectiveForCodex(skillName: string) {
  *     换成 Codex 只读沙箱的等价说明（命令不能联网，用联网搜索 / goodjob_browser）。
  * WorkBuddy 原样返回，行为不变。
  */
-export function adaptEngineCliPromptForAdapter(prompt: string, adapter: "workbuddy" | "codex" | "muse") {
-  // Muse Code 也没有 WorkBuddy 的 Skill / WebFetch 工具名，按 Codex 同一套改写
+export function adaptEngineCliPromptForAdapter(prompt: string, adapter: "workbuddy" | "codex" | "muse" | "antigravity") {
+  // Muse / Antigravity 都没有 WorkBuddy 的 Skill / WebFetch 工具名，按 Codex 同一套改写
   if (adapter === "workbuddy") return prompt;
   const adapted = prompt
     .replace(
@@ -138,6 +138,14 @@ export function adaptEngineCliPromptForAdapter(prompt: string, adapter: "workbud
       "You do NOT need to have opened the page yourself for that — the search evidence IS your verification."
     );
   if (adapter === "codex") return adapted;
+  // Antigravity：只读任务里 agy 会自动拒绝一切需要授权的工具（写文件、执行命令），
+  // 读文件与内置联网搜索仍然可用 —— 所以话术要落在「不要试图写/执行」，而不是「命令不能联网」。
+  if (adapter === "antigravity") {
+    return adapted.replace(
+      "This session runs in a read-only sandbox: shell commands cannot reach the network, so do NOT try curl, wget or other commands to fetch pages.",
+      "This session is READ-ONLY: file writes and shell commands that need approval are auto-denied by the CLI. Do NOT attempt to create or edit files, and do not rely on shell commands. Use your built-in web search and file reading tools instead."
+    );
+  }
   // Muse：沙箱对只读任务开放出网（--sandbox-network unrestricted），不能照抄 Codex 的「命令不能联网」
   return adapted.replace(
     "This session runs in a read-only sandbox: shell commands cannot reach the network, so do NOT try curl, wget or other commands to fetch pages.",

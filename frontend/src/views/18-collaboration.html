@@ -1,0 +1,145 @@
+        <div class="view" id="wecom">
+          <div class="page-head">
+            <div><h1>企业微信</h1></div>
+            <button class="btn primary">立即同步</button>
+          </div>
+          <div class="wecom-card">
+            <div class="panel section">
+              <div class="kpis" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom:0">
+                <div class="kpi" style="--accent: var(--aqua)"><label>已绑定客户</label><strong>--</strong><p>数据加载中</p></div>
+                <div class="kpi" style="--accent: var(--brand)"><label>今日提醒</label><strong>--</strong><p>数据加载中</p></div>
+                <div class="kpi" style="--accent: var(--green)"><label>会话摘要</label><strong>--</strong><p>数据加载中</p></div>
+                <div class="kpi" style="--accent: var(--amber)"><label>异常授权</label><strong>--</strong><p>数据加载中</p></div>
+              </div>
+            </div>
+            <div class="phone">
+              <div class="phone-screen">
+                <span class="badge green">企微提醒预览</span>
+                <div class="chat"><div class="bubble">会话摘要加载中</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="view" id="approval-center">
+          <div class="approval-page">
+            <header class="approval-head"><div><h1>审批中心</h1><p>集中处理待我审批、我发起和已完成事项</p></div><div class="approval-head-actions"><button class="btn" type="button" id="approvalRefreshButton">刷新</button><button class="btn primary" type="button" id="approvalCreateInstanceButton">发起审批</button></div></header>
+            <section class="approval-metrics" id="approvalMetrics"><div class="approval-metric"><span>待我审批</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>进行中</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>本月通过</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>已驳回</span><strong>--</strong><small>正在读取</small></div></section>
+            <nav class="approval-tabs" id="approvalCenterTabs"><button class="active" type="button" data-approval-center-tab="pending">待我审批</button><button type="button" data-approval-center-tab="mine">我发起的</button><button type="button" data-approval-center-tab="completed">已处理</button></nav>
+            <section class="approval-workspace"><div class="approval-list-pane"><div class="approval-list-toolbar"><b id="approvalListTitle">待我审批</b><span id="approvalListCount">0 项</span></div><div class="approval-list" id="approvalCenterList"><div class="approval-loading">正在读取审批任务</div></div></div><div class="approval-detail" id="approvalCenterDetail"><div class="approval-detail-empty">从左侧选择一项查看审批内容</div></div></section>
+          </div>
+        </div>
+
+        <div class="view" id="approval-workflows">
+          <div class="approval-page" id="approvalWorkflowLibrary">
+            <header class="approval-head"><div><h1>审批设置</h1><p>流程版本发布后，运行中的审批固定使用发布时配置</p></div><div class="approval-head-actions"><button class="btn" type="button" id="approvalWorkflowRefreshButton">刷新</button><button class="btn primary" type="button" id="approvalWorkflowCreateButton" data-permission="approval.workflow.manage">新建流程</button></div></header>
+            <section class="approval-metrics" id="approvalWorkflowMetrics"><div class="approval-metric"><span>流程总数</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>已发布</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>草稿</span><strong>--</strong><small>正在读取</small></div><div class="approval-metric"><span>审批节点</span><strong>--</strong><small>正在读取</small></div></section>
+            <div class="approval-library-toolbar"><div><button class="active" type="button">全部流程</button><button type="button">使用中</button><button type="button">待发布</button></div><span>按优先级自动匹配同一业务类型的流程</span></div>
+            <section class="approval-workflow-table" id="approvalWorkflowList"><div class="approval-loading">正在读取审批流程</div></section>
+          </div>
+          <section class="approval-designer" id="approvalWorkflowDesigner" hidden>
+            <header class="approval-designer-head">
+              <div class="approval-designer-title"><button class="approval-icon-button" type="button" id="approvalDesignerBack" title="返回流程库" aria-label="返回流程库">←</button><div><span>审批流设计器</span><h1 id="approvalDesignerTitle">未命名流程</h1></div><em id="approvalDesignerSaveState">已保存</em></div>
+              <div class="approval-designer-actions"><button class="btn" type="button" id="approvalDesignerSettings">流程设置</button><button class="btn" type="button" id="approvalDesignerValidate">检查流程</button><button class="btn" type="button" id="approvalDesignerSave">保存草稿</button><button class="btn primary" type="button" id="approvalDesignerPublish">发布</button></div>
+            </header>
+            <div class="approval-designer-layout">
+              <aside class="approval-node-palette">
+                <div class="approval-panel-label"><b>节点库</b><span>拖入画布</span></div>
+                <button draggable="true" type="button" data-approval-palette="approval"><i class="approval-node-symbol approval">✓</i><span><b>审批人</b><small>单人、会签或或签</small></span></button>
+                <button draggable="true" type="button" data-approval-palette="condition"><i class="approval-node-symbol condition">◇</i><span><b>条件分支</b><small>按金额或业务字段路由</small></span></button>
+                <div class="approval-palette-note"><b>连接节点</b><span>点击节点右侧连接点，再点击目标节点左侧连接点。</span></div>
+              </aside>
+              <main class="approval-canvas-shell">
+                <div class="approval-canvas-toolbar"><span id="approvalCanvasHint">选择节点后可在右侧配置</span><div><button class="approval-icon-button" type="button" id="approvalDesignerDelete" title="删除选中项" aria-label="删除选中项">⌫</button><button class="approval-icon-button" type="button" id="approvalDesignerFit" title="回到流程全景" aria-label="回到流程全景">⊙</button></div></div>
+                <div class="approval-canvas" id="approvalCanvas"><svg class="approval-edge-layer" id="approvalEdgeLayer" aria-hidden="true"></svg><div class="approval-node-layer" id="approvalNodeLayer"></div></div>
+              </main>
+              <aside class="approval-inspector" id="approvalInspector"><div class="approval-inspector-empty"><i>↖</i><b>选择一个节点</b><span>节点的审批人、条件和通知规则会显示在这里。</span></div></aside>
+            </div>
+            <div class="approval-validation-drawer" id="approvalValidationDrawer" hidden><div><b>流程检查</b><button type="button" id="approvalValidationClose" aria-label="关闭">×</button></div><div id="approvalValidationContent"></div></div>
+          </section>
+        </div>
+
+        <div class="view" id="daily-reports">
+          <div class="page-head collab-page-head">
+            <div><h1>团队日报</h1></div>
+            <div class="head-actions">
+              <button class="btn" id="dailyReportRefreshButton" type="button">刷新</button>
+              <button class="btn primary" id="newDailyReportButton" type="button">填写日报</button>
+            </div>
+          </div>
+
+          <section class="dy-auto" id="dailyAuto">
+            <div class="dy-auto-head">
+              <div class="dy-auto-title">
+                <span class="dy-auto-eyebrow">Auto Daily Report · 系统自动生成</span>
+                <h2>今日经营日报</h2>
+                <p class="dy-auto-sub">基于系统操作日志与业务数据自动汇总，免去手工填写。</p>
+              </div>
+              <div class="head-actions dy-auto-actions">
+                <label class="dy-date">日期<input id="dailyAutoDate" type="date"></label>
+                <button class="btn" id="dailyAutoCopy" type="button">复制 Markdown</button>
+                <button class="btn" id="dailyAutoGenButton" type="button">重新生成</button>
+                <button class="btn primary" id="dailyAutoFill" type="button">生成并填入日报</button>
+              </div>
+            </div>
+            <div class="dy-auto-stats" id="dailyAutoStats"></div>
+            <div class="dy-auto-body">
+              <div class="dy-auto-main" id="dailyAutoPreview"></div>
+              <aside class="dy-auto-side">
+                <div class="dy-auto-card">
+                  <h4>异常与关注</h4>
+                  <div id="dailyAutoAttention" class="dy-attention"></div>
+                </div>
+                <div class="dy-auto-card">
+                  <h4>动作分布</h4>
+                  <div id="dailyAutoBreakdown" class="dy-breakdown"></div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <div class="collab-kpis" id="dailyReportKpis">
+            <div><span>可见日报</span><b>0</b><small>当前筛选</small></div>
+            <div><span>本周提交</span><b>0</b><small>按日报日期</small></div>
+            <div><span>提交成员</span><b>0</b><small>当前可见范围</small></div>
+            <div><span>协作评论</span><b>0</b><small>管理反馈留痕</small></div>
+          </div>
+
+          <div class="daily-report-layout">
+            <aside class="collab-rail">
+              <div class="collab-filter">
+                <div class="collab-filter-row">
+                  <label>开始日期<input id="dailyReportFromInput" type="date"></label>
+                  <label>结束日期<input id="dailyReportToInput" type="date"></label>
+                </div>
+                <label id="dailyReportOwnerFilterWrap">成员<select id="dailyReportOwnerFilter"><option value="">全部成员</option></select></label>
+                <button class="btn" id="dailyReportFilterButton" type="button">应用筛选</button>
+              </div>
+              <div class="collab-list-head"><b>日报记录</b><span id="dailyReportListCount">0 份</span></div>
+              <div class="daily-report-list" id="dailyReportList"></div>
+            </aside>
+
+            <section class="collab-reading" id="dailyReportDetail">
+              <div class="collab-empty"><b>正在读取日报</b></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="view" id="inbox">
+          <div class="page-head collab-page-head">
+            <div><h1>消息通知</h1></div>
+            <div class="head-actions">
+              <button class="btn icon-only" id="inboxRefreshButton" type="button" title="刷新消息" aria-label="刷新消息"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4L3 10"/><path d="M3 4v6h6"/><path d="M4 13a8 8 0 0 0 14.9 4L21 14"/><path d="M21 20v-6h-6"/></svg></button>
+              <button class="btn" id="inboxMarkAllReadButton" type="button">全部已读</button>
+            </div>
+          </div>
+
+          <section class="notification-center-shell">
+            <div class="notification-center-head">
+              <b>全部通知</b>
+              <span>未读 <strong id="inboxUnreadCount">0</strong> 条</span>
+            </div>
+            <div class="notification-message-list" id="inboxMessageList"></div>
+          </section>
+        </div>
+

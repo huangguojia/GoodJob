@@ -1,13 +1,13 @@
 // 入口：加载期代码按原顺序在此执行；函数与类型按业务拆分在 ./modules/*.ts。
-import "xlsx"; // 保持依赖加载顺序与拆分前一致
-import "echarts"; // 保持依赖加载顺序与拆分前一致
+// xlsx / echarts 原来是这里的副作用导入（为保持拆分前的依赖加载顺序），
+// 但它俩合计 1.5MB、只在导出 Excel 和工作台漏斗图用到，已改成按需加载：
+// 见 modules/xlsx-loader.ts 与 modules/dashboard.ts 的 echartsModule。
 import isoCountries from "i18n-iso-countries";
 import enCountries from "i18n-iso-countries/langs/en.json";
 import zhCountries from "i18n-iso-countries/langs/zh.json";
 import { resolveLeadSearchSources } from "./lead-source-selection";
 import { resolveLeadAiSearchDraft } from "./lead-ai-search";
 import { type MysqlDumpBatch, parseMysqlDump, readMysqlDumpFile, sha256File } from "./mysql-dump-import";
-import "./integrations/integration-center"; // 保持依赖加载顺序与拆分前一致
 import {
   type AgentStep, type AiEngineJobView, type BackgroundResearch, type BackgroundResearchEntity, type Customer,
   DASHBOARD_LIVE_REFRESH_MS, type DashboardPeriod, type Deal, type DocumentAssetsResponse, EXCHANGE_RATE_REFRESH_MS,
@@ -37,12 +37,13 @@ import {
   superWebProviders, superWebSearchMode, syncLeadFinderStartState, syncSelectedProspects, toggleSuperAiDiscovery,
   toggleSuperMapSearch, toggleSuperWebSearch, updateProspectBatch, websiteContactDisplay, websiteDomain
 } from "./modules/prospecting";
-import { installIntegrationCenterInteractions, integrationCenterController, prefillLoginCredentials, workspaceTabKey } from "./modules/events";
+import { ensureIntegrationCenter, prefillLoginCredentials, workspaceTabKey } from "./modules/events";
+import { initTrialBadge, refreshTrialBadge } from "./modules/trial-badge";
 import {
   type DatabaseMaintenanceEvent, type DatabaseMaintenanceJob, type MysqlImportSelection, databaseJobStatusLabel,
   databaseJobTypeLabel, deleteBankQuestion, exportQuestionBank, formatFileSize, importQuestionBank,
   mysqlImportHeaders, newQuestionDraft, openExamCategoryModal, openExamCreateModal, openQuestionBankPage,
-  renderQuestionBankRows, saveQuestion, setMysqlImportProgress
+  renderQuestionBankRows, saveQuestion, setMysqlImportProgress, syncQuestionTypeFields
 } from "./modules/exams";
 import {
   type AppState, type LeadAiParsed, activeTodos, appliedAgentUiSteps, badge, cookieValue, escapeHtml,
@@ -67,13 +68,7 @@ import {
   loadAiEngineSettings, renderTeamSystemSettings, saveAiEngineSettings, stopCliWaitTicker
 } from "./modules/ai-engine-settings";
 import { initWecomPush, loadWecomPushSettings } from "./modules/notify-wecom";
-import { openWhatsAppCustomerPicker, refreshWhatsAppWorkspace, renderWhatsAppThreads, syncWhatsAppRefresh } from "./modules/whatsapp";
-import {
-  agentUiAction, approveAllExternalAgentSteps, closeAgentSkillDetail, controlAgentMission, createAgentPlan,
-  ensureUiLayer, inspectAgentTuning, loadAgentGovernance, loadAgentKnowledge, loadAgentMemories, loadAgentRuns,
-  loadAgentSkills, loadAgentTriggers, openAgentGovernance, openAgentKnowledgeCenter, openAgentMemoryManager,
-  openAgentTriggerManager, openSkillResourceModal, renderAgent, renderAgentSkillList
-} from "./modules/agent";
+import { initGoldenGainWhatsAppWorkbench, openWhatsAppCustomerPicker, refreshWhatsAppWorkspace, renderWhatsAppThreads, syncWhatsAppRefresh } from "./modules/whatsapp";
 import {
   type MaintenanceMatrixRow, type MaintenancePresetKey, createSalesDistillationFromUi, loadSalesDistillationWorkspace,
   maintenanceMatrixPresets, readMaintenanceMatrixInputs
@@ -85,20 +80,17 @@ import {
   saveAiConfig, testAiConfig, toggleAiConfigEnabled
 } from "./modules/tools";
 import { bindMaintenanceCenterEvents, loadMaintenanceCenter } from "./modules/maintenance-center";
-import {
-  bindOutreachBatchesEvents, bindOutreachJourneyToolbar, bindOutreachPlanCreateButton,
-  createLeadOutreachBatchFromSelection, createOutreachBatchFromSelection, loadOutreachBatches,
-  loadOutreachJourneyOverview, loadOutreachPlans, outreachJourneyOverview, renderOutreachCustomerJourneyPage,
-  renderOutreachJourneyPage
-} from "./modules/outreach";
 import { bindExchangeEvents, loadExchangeData } from "./modules/exchange";
 import { bindLeadAdsEvents, loadLeadAdsData } from "./modules/lead-ads";
+import { bindLeadSyncEvents } from "./modules/lead-sync";
+import { bindLeadTouchEvents } from "./modules/lead-touch";
 import { bindSalesSkillCenterEvents, loadSalesSkillCenter } from "./modules/sales-skill-center";
-import { type ConfirmActionOptions, type ModalOptions, api, setButtonPending, toast } from "./modules/ui";
+import { type ConfirmActionOptions, type ModalOptions, api, ensureUiLayer, setButtonPending, toast } from "./modules/ui";
 import {
   canAccessWorkspaceView, hasIamCapability, initLocalOneClickLogin, initOfficialWhatsAppEntry, restoreViewAfterExternalJump, isAccessControlView, isPlatformOperator,
   isSystemAdministrator, loginWithPassword, updateProfileSmtpHints, viewPermissionRequirements
 } from "./modules/auth";
+import { handleBetaLoginFailure, initBetaProgram, resetBetaLoginTab } from "./modules/beta-program";
 import {
   changeProfilePassword, checkProfileEmailDomain, clearProfileEmailBinding, clearProfileImapPassword,
   loadEmailTrackingConfig, loadSenderMailboxes, openSenderMailboxModal, renderProfile, saveEmailTrackingConfig,
@@ -118,10 +110,6 @@ import {
   toggleCompetitorThreat, visibleMemos, writeMemoDraft
 } from "./modules/workspace";
 import {
-  closeSupplierDrawer, exportSuppliers, filteredSuppliers, loadSuppliers, openSupplierModal, renderSuppliers,
-  resetSupplierFilters, sortedSuppliers
-} from "./modules/suppliers";
-import {
   ensurePackagingPlansLoaded, loadPackagingPlans, openPackagingPlanModal, renderPackagingPlans,
   resetPackagingPlanFilters
 } from "./modules/packaging-plans";
@@ -130,12 +118,13 @@ import {
   advancedDocumentCategoryLabels, applyDataSource, applyDocumentCustomerDefaults, applyMatchedSellerToEditor,
   approveActiveDocument, bindDocumentLogoInline, collectDocumentDraft, createDocumentRevision, currentDocumentType,
   defaultTradeDocument, documentTypeLabel, downloadAdvancedExcel, downloadCustomerTemplate, exportCustomers,
-  exportTradeDocumentPdf, formatDocumentMoney, importCustomersFromFile, loadDocumentHistory, loadQuoteHistory,
+  exportTradeDocumentPdf, exportTradeDocumentWord, formatDocumentMoney, importCustomersFromFile, loadDocumentHistory, loadQuoteHistory,
   openDocumentAssetManager, openDocumentConversion, openNewDocument, openProductPicker, openTradeDocumentImport,
-  openTradeDocumentOcr, rejectActiveDocument, renderDocThemeSwatches, renderDocumentPreview, renderTradeDocuments,
+  openTradeDocumentOcr, rejectActiveDocument, renderDocThemeSwatches, renderDocumentPreview, renderTradeDocuments, voidActiveDocument,
   resetDocumentHistoryFilters, resetQuoteHistoryFilters, saveDocumentDefaults, sendActiveDocument, setDocumentType,
   fillDocumentPackagesFromItems, setDocumentWorkspaceMode, setQuoteHistoryMode, submitDocumentApproval, syncCustomCFieldsVisibility,
-  syncShippingCostLabel, updateActiveDocument, pickDocumentPackagingPlan, clearDocumentPackagingPlan
+  syncShippingCostLabel, updateActiveDocument, pickDocumentPackagingPlan, clearDocumentPackagingPlan,
+  restoreLockedDocumentRelation
 } from "./modules/trade-documents";
 import { syncWecomMessages } from "./modules/wecom";
 import { openKnowledgeModal, refreshKnowledgeAssets, renderKnowledge } from "./modules/knowledge";
@@ -149,18 +138,14 @@ import {
   bulkDeleteProducts, closeProductModal, currentProductVisibleIds, deleteProduct, editingProductId,
   openProductCategoryManager, openProductDrawer, openProductModal, renderProducts, saveProduct
 } from "./modules/products";
-import {
-  addShipmentItemRow, bulkDeleteShipments, currentShipmentVisibleIds, deleteShipment, openShipmentDrawer,
-  renderShipments, saveShipment, searchDeals, shipmentDestinationDefaults, syncAllShipments, syncGlobalRouteDocuments,
-  syncShipmentNow
-} from "./modules/shipments";
-import { renderGlobalMap, renderKpiBoard, renderRelationGraph, stopGmTimeline } from "./modules/insights";
+
 import { loadLogs, openLogDrawer } from "./modules/logs";
 import {
   type CliAcquirePayload, canSelectLeadFinderItem, createLeadFinderTodos, exportLeadFinderRows, leadFinderValues,
   leadSourceBlockedMessage, loadCliAcquireHistory, openCliAcquireModal, openLeadSourceCenter,
   registerWebsiteReferences, renderLeadFinder, upsertCliAcquireStore
 } from "./modules/lead-sources";
+import { cliEnginePayloadField, mountCliEngineSelects } from "./modules/cli-engine-picker";
 import {
   createQuickTodo, exportPlanCsv, openPlanTaskModal, openTodoModal, openWebsiteQualification, pushPlanTasksToTodos,
   savePlanMemo
@@ -178,18 +163,44 @@ import {
 } from "./modules/navigation";
 import { disposeContainerLoad, renderContainerLoad } from "./modules/container-load";
 import { renderEmailReturnFlow } from "./modules/email-return-flow";
-import { MAIL_SECTION_ITEMS, loadMailCenter, mcComposeDraftSaveNow, renderMailSectionNav } from "./modules/mail-center";
+import { isMailSectionView, loadMailCenter } from "./modules/view-chunks";
+import { isSocialSectionView, loadSocialDouyin } from "./modules/view-chunks";
 import { loadOrders, openOrderDetail, ordWireList } from "./modules/orders";
+
 import { bindFileCenterEvents, loadFileCenter } from "./modules/file-center";
-import { renderAutoFlow, renderAutoFlowHistory, startAutoFlowScheduler, stopAutoFlowFeed, stopAutoFlowMonitor } from "./modules/auto-flow";
+import {
+  isChunkLoaded, loadAgent, loadAutoFlow, loadShipments, prefetchViewChunks, withAgent, withInsights, withOutreach,
+  withShipments, withSuppliers
+} from "./modules/view-chunks";
 
 
 isoCountries.registerLocale(enCountries);
 isoCountries.registerLocale(zhCountries);
-export const countryFlagAssets = Object.fromEntries(Object.entries(import.meta.glob(
-  "../../node_modules/flag-icons/flags/4x3/*.svg",
-  { eager: true, query: "?url", import: "default" }
-) as Record<string, string>).map(([file, url]) => [file.split("/").pop()?.replace(/\.svg$/u, "") || "", url]));
+// 国旗映射：原来用 import.meta.glob(eager) 把 271 面国旗的带 hash URL 表全量打进主包（203 KB），
+// 全站只有客户详情一处按国家码取一张图。SVG 已放到 public/flags/，这里只保留码表，运行时拼路径，
+// 主包不再背这张表；返回值仍是字符串，调用方无需改动。
+const FLAG_CODES = [
+  "ad", "ae", "af", "ag", "ai", "al", "am", "ao", "aq", "ar", "arab", "as", "asean", "at", "au", "aw",
+  "ax", "az", "ba", "bb", "bd", "be", "bf", "bg", "bh", "bi", "bj", "bl", "bm", "bn", "bo", "bq",
+  "br", "bs", "bt", "bv", "bw", "by", "bz", "ca", "cc", "cd", "cefta", "cf", "cg", "ch", "ci", "ck",
+  "cl", "cm", "cn", "co", "cp", "cr", "cu", "cv", "cw", "cx", "cy", "cz", "de", "dg", "dj", "dk",
+  "dm", "do", "dz", "eac", "ec", "ee", "eg", "eh", "er", "es", "es-ct", "es-ga", "es-pv", "et", "eu", "fi",
+  "fj", "fk", "fm", "fo", "fr", "ga", "gb", "gb-eng", "gb-nir", "gb-sct", "gb-wls", "gd", "ge", "gf", "gg", "gh",
+  "gi", "gl", "gm", "gn", "gp", "gq", "gr", "gs", "gt", "gu", "gw", "gy", "hk", "hm", "hn", "hr",
+  "ht", "hu", "ic", "id", "ie", "il", "im", "in", "io", "iq", "ir", "is", "it", "je", "jm", "jo",
+  "jp", "ke", "kg", "kh", "ki", "km", "kn", "kp", "kr", "kw", "ky", "kz", "la", "lb", "lc", "li",
+  "lk", "lr", "ls", "lt", "lu", "lv", "ly", "ma", "mc", "md", "me", "mf", "mg", "mh", "mk", "ml",
+  "mm", "mn", "mo", "mp", "mq", "mr", "ms", "mt", "mu", "mv", "mw", "mx", "my", "mz", "na", "nc",
+  "ne", "nf", "ng", "ni", "nl", "no", "np", "nr", "nu", "nz", "om", "pa", "pc", "pe", "pf", "pg",
+  "ph", "pk", "pl", "pm", "pn", "pr", "ps", "pt", "pw", "py", "qa", "re", "ro", "rs", "ru", "rw",
+  "sa", "sb", "sc", "sd", "se", "sg", "sh", "sh-ac", "sh-hl", "sh-ta", "si", "sj", "sk", "sl", "sm", "sn",
+  "so", "sr", "ss", "st", "sv", "sx", "sy", "sz", "tc", "td", "tf", "tg", "th", "tj", "tk", "tl",
+  "tm", "tn", "to", "tr", "tt", "tv", "tw", "tz", "ua", "ug", "um", "un", "us", "uy", "uz", "va",
+  "vc", "ve", "vg", "vi", "vn", "vu", "wf", "ws", "xk", "xx", "ye", "yt", "za", "zm", "zw"
+];
+export const countryFlagAssets: Record<string, string> = Object.fromEntries(
+  FLAG_CODES.map((code) => [code, `/flags/${code}.svg`])
+);
 let advancedExcelEditReturnTemplateId = "";
 
 export const state: AppState = {
@@ -211,9 +222,12 @@ export const state: AppState = {
   leadSourceFilter: "all",
   leadFollowFilter: "all",
   leadReplyFilter: "all",
+  leadTouchFilter: "all",
   selectedLeadIds: [],
   leadSearch: "",
   leadPage: 1,
+  /** 线索列表每页条数（用户可在分页条上切换，默认取 LEAD_PAGE_SIZE） */
+  leadPageSize: 10,
   whatsappThreads: [],
   whatsappMessages: [],
   whatsappBinding: null,
@@ -455,6 +469,34 @@ export let backgroundResearchStage = 0;
 let backgroundResearchStageTimer = 0;
 /** 走本机 CLI 时的进度提示（后端作业号 + 机器名），非 CLI 时为空 */
 export let backgroundResearchProgressNote = "";
+/**
+ * 背调弹窗的渲染宿主。非空时 renderBackgroundResearch() 画在弹窗里，
+ * 为空时画在「AI背调」整页（#aiResearchPage）。这样同一套报告模板两处复用，
+ * 从线索/客户点背调不再整页跳走。
+ */
+export let backgroundResearchInlineHost: HTMLElement | null = null;
+/**
+ * 正在跑背调的实体（`type:id`）。
+ *
+ * 背调是异步长任务（尤其走本机 CLI 时要等几分钟），列表里如果只显示「未背调」，
+ * 用户会以为点了没反应，于是重复点、重复派单。这里记录在跑的实体，列表据此显示
+ * 「进行中」转圈图标，跑完自动回填分数。
+ */
+export const backgroundResearchInFlight = new Set<string>();
+
+/** 进展状态变化时通知列表重绘（列表订阅 gj:research-state-change） */
+export function markResearchInFlight(entityType: BackgroundResearchEntity, entityId: string, inFlight: boolean) {
+  const key = `${entityType}:${entityId}`;
+  if (!entityId) return;
+  if (inFlight) backgroundResearchInFlight.add(key);
+  else backgroundResearchInFlight.delete(key);
+  // detail 带上 inFlight：列表只在「跑完」时去服务端回读一次分数，开跑时不必打接口
+  window.dispatchEvent(new CustomEvent("gj:research-state-change", { detail: { entityType, entityId, inFlight } }));
+}
+
+export function isResearchInFlight(entityType: BackgroundResearchEntity, entityId: string) {
+  return backgroundResearchInFlight.has(`${entityType}:${entityId}`);
+}
 export let teamSystemSettings: TeamSystemSettings = { teamId: "", requireDocumentExcelApproval: false, updatedBy: "", updatedAt: "" };
 export let tradeDocumentOcrProvider: TradeDocumentOcrProviderConfig = { provider: "none", enabled: false, hasApiKey: false, hasSecretKey: false, model: "", baseUrl: "" };
 export let teamSystemSettingsCanManage = false;
@@ -484,18 +526,19 @@ function startNewAgentConversation() {
   state.agentRun = null;
   state.agentRuns = [];
   appliedAgentUiSteps.clear();
-  renderAgent(null);
+  withAgent((m) => m.renderAgent(null));
   renderAgentConversations();
   qs<HTMLTextAreaElement>("#agentGoalInput")?.focus();
 }
 
-export function applyAgentUiAction(step: AgentStep) {
+export async function applyAgentUiAction(step: AgentStep) {
   if (step.status !== "done" || appliedAgentUiSteps.has(step.id)) return;
+  const { agentUiAction } = await loadAgent();
   const action = agentUiAction(step.result);
   if (!action) return;
   appliedAgentUiSteps.add(step.id);
   if (action.type === "refresh") {
-    if (state.user) void refreshAll(state.user).then(() => renderAgent(state.agentRun));
+    if (state.user) void refreshAll(state.user).then(() => withAgent((m) => m.renderAgent(state.agentRun)));
     return;
   }
   if (action.type === "navigate" && action.view) {
@@ -601,9 +644,9 @@ export function renderAgentConversations() {
     state.agentRun = null;
     state.agentRuns = [];
     appliedAgentUiSteps.clear();
-    renderAgent(null);
+    withAgent((m) => m.renderAgent(null));
     renderAgentConversations();
-    void loadAgentRuns();
+    withAgent((m) => void m.loadAgentRuns());
   }));
 }
 
@@ -628,7 +671,7 @@ export function openModal(title: string, body: string, foot: string, options: Mo
   document.body.style.overflow = "hidden";
   modalRoot.setAttribute("role", "dialog");
   modalRoot.removeAttribute("aria-describedby");
-  qs<HTMLElement>("#appModal .modal")?.classList.remove("customs-workspace-modal", "agent-memory-modal", "agent-knowledge-modal", "confirm-modal", "advanced-excel-modal", "excel-preview-modal", "trade-document-import-modal", "document-asset-editor-modal", "document-asset-manager-modal", "deal-editor-modal", "ac-guide-modal", "outreach-policy-modal", "outreach-plan-detail-modal", "outreach-plan-create-modal", "sender-mailbox-modal", "lead-assignment-modal", "customer-editor-modal", "supplier-editor-modal", "packaging-plan-modal", "packaging-picker-modal", "ord-edit-modal", "od-pick-modal", "af-report-modal");
+  qs<HTMLElement>("#appModal .modal")?.classList.remove("customs-workspace-modal", "agent-memory-modal", "agent-knowledge-modal", "confirm-modal", "advanced-excel-modal", "excel-preview-modal", "trade-document-import-modal", "document-asset-editor-modal", "document-asset-manager-modal", "deal-editor-modal", "ac-guide-modal", "outreach-policy-modal", "outreach-plan-detail-modal", "outreach-plan-create-modal", "sender-mailbox-modal", "lead-assignment-modal", "lead-sync-modal", "customer-editor-modal", "supplier-editor-modal", "packaging-plan-modal", "packaging-picker-modal", "ord-edit-modal", "od-pick-modal", "af-report-modal", "research-modal");
   if (options.modalClass) qs<HTMLElement>("#appModal .modal")?.classList.add(options.modalClass);
   qs("#modalTitle")!.textContent = title;
   qs<HTMLElement>("#modalDescription")!.textContent = options.description
@@ -643,6 +686,7 @@ export function openModal(title: string, body: string, foot: string, options: Mo
 export function closeModal() {
   qs("#appModal")?.classList.remove("active");
   modalCloseOnBackdrop = false;
+  backgroundResearchInlineHost = null;
   document.body.style.overflow = modalBodyOverflow;
   const dismiss = modalDismissHandler;
   modalDismissHandler = null;
@@ -657,6 +701,7 @@ export function closeModal() {
 export function confirmAction({
   title,
   message,
+  description,
   consequences = [],
   detail = "",
   detailLabel = "本次选择",
@@ -683,7 +728,7 @@ export function confirmAction({
           ${verification}
         </div>
       </div>
-    `, `<button class="btn" data-modal-close data-modal-cancel type="button">取消</button><button class="btn ${tone === "danger" ? "danger" : tone === "warning" ? "warning" : "primary"}" id="confirmActionButton" type="button" ${verificationText ? "disabled" : ""}>${escapeHtml(confirmLabel)}</button>`);
+    `, `<button class="btn" data-modal-close data-modal-cancel type="button">取消</button><button class="btn ${tone === "danger" ? "danger" : tone === "warning" ? "warning" : "primary"}" id="confirmActionButton" type="button" ${verificationText ? "disabled" : ""}>${escapeHtml(confirmLabel)}</button>`, { description });
 
     const modalRoot = qs<HTMLElement>("#appModal")!;
     modalRoot.setAttribute("role", "alertdialog");
@@ -762,6 +807,7 @@ export async function runBackgroundResearch() {
   const subject = backgroundResearchSubject;
   if (!subject || backgroundResearchLoading) return;
   await ensureAiEngineSettings();
+  markResearchInFlight(subject.entityType, subject.entityId, true);
   const source = effectiveResearchSource();
   backgroundResearchLoading = true;
   backgroundResearchResult = null;
@@ -808,19 +854,64 @@ export async function runBackgroundResearch() {
     stopCliWaitTicker("research");
     backgroundResearchLoading = false;
     backgroundResearchProgressNote = "";
+    markResearchInFlight(subject.entityType, subject.entityId, false);
     renderBackgroundResearch();
   }
 }
 
-export function openBackgroundResearch(entityType: BackgroundResearchEntity, entityId: string, company: string, backView: string) {
+/**
+ * 在当前页面用弹窗展示背调，不切页面。
+ *
+ * 旧实现是 activateNavView("ai-research")：从线索列表点一次背调，整个列表连同
+ * 筛选、勾选、页码全部消失，看完还得回来重新找那条线索。现在同一份报告渲染进
+ * 弹窗，列表原地保留，关掉弹窗就回到刚才的位置。
+ */
+function openBackgroundResearchModal(
+  entityType: BackgroundResearchEntity,
+  entityId: string,
+  company: string,
+  backView: string,
+  research: BackgroundResearch | null,
+  autoRun: boolean
+) {
   backgroundResearchSubject = { entityType, entityId, company, backView };
-  backgroundResearchResult = null;
-  closeLeadDrawer();
-  closeCustomerDrawer();
-  activateNavView("ai-research", () => {
-    renderBackgroundResearch();
-    void runBackgroundResearch();
-  });
+  backgroundResearchResult = research;
+  backgroundResearchLoading = false;
+  backgroundResearchProgressNote = "";
+  backgroundResearchStage = 0;
+  openModal(
+    "AI 背调",
+    `<div class="research-modal-shell" id="researchModalHost"></div>`,
+    `<button class="btn" data-modal-close type="button">关闭</button>`,
+    {
+      modalClass: "research-modal",
+      closeOnBackdrop: true,
+      description: `${company} · 背调结果会留档，关闭后可在列表「背调」列回看`
+    }
+  );
+  backgroundResearchInlineHost = qs<HTMLElement>("#researchModalHost");
+  renderBackgroundResearch();
+  if (autoRun) void runBackgroundResearch();
+}
+
+export function openBackgroundResearch(entityType: BackgroundResearchEntity, entityId: string, company: string, backView: string) {
+  openBackgroundResearchModal(entityType, entityId, company, backView, null, true);
+}
+
+/**
+ * 打开一条既有结论（不重新跑任务），同样走弹窗。
+ *
+ * 列表里的「背调」列和抽屉里的「查看上次背调」都走这里：背调本身是花钱花时间的
+ * 外部调研，回看历史结论不该再触发一次执行。
+ */
+export function viewBackgroundResearch(
+  research: BackgroundResearch,
+  entityType: BackgroundResearchEntity,
+  entityId: string,
+  company: string,
+  backView: string
+) {
+  openBackgroundResearchModal(entityType, entityId, company, backView, research, false);
 }
 
 async function loadTeamSystemSettings() {
@@ -1597,7 +1688,7 @@ export let logSearchValue = "";
 
 let dealSearchTimer: number | undefined;
 
-export function openShipmentModal(shipment?: Shipment) {
+export async function openShipmentModal(shipment?: Shipment) {
   editingShipmentId = shipment?.id || null;
   const modal = qs<HTMLElement>("#shipmentModal");
   const title = qs<HTMLElement>("#shipmentModalTitle");
@@ -1618,7 +1709,9 @@ export function openShipmentModal(shipment?: Shipment) {
   if (dealSearchEl) dealSearchEl.value = shipment?.dealTitle || "";
   if (customerEl) customerEl.value = shipment?.customerName || "";
   if (hint) { hint.textContent = shipment?.dealTitle ? `已关联：${shipment.dealTitle}` : "未选择"; hint.style.color = "var(--muted)"; }
-  const destinationDefaults = shipmentDestinationDefaults(shipment?.dealId || "", shipment?.customerName || "");
+  // 目的地默认值来自发货模块（按需加载）：只推迟这三个字段，前面的编辑态与字段回填仍同步完成
+  const shipmentsModule = await loadShipments();
+  const destinationDefaults = shipmentsModule.shipmentDestinationDefaults(shipment?.dealId || "", shipment?.customerName || "");
   set("#shipmentDestinationCountry", shipment?.destinationCountry || destinationDefaults.country);
   set("#shipmentDestinationPort", shipment?.destinationPort || destinationDefaults.port);
   set("#shipmentDestinationAddress", shipment?.destinationAddress || destinationDefaults.address);
@@ -1634,7 +1727,7 @@ export function openShipmentModal(shipment?: Shipment) {
 
   const tbody = qs<HTMLElement>("#shipmentItemBody");
   if (tbody) tbody.innerHTML = "";
-  (shipment?.items && shipment.items.length ? shipment.items : []).forEach((it) => addShipmentItemRow(it));
+  (shipment?.items && shipment.items.length ? shipment.items : []).forEach((it) => shipmentsModule.addShipmentItemRow(it));
 
   const del = qs<HTMLButtonElement>("#shipmentDeleteButton");
   if (del) del.hidden = !shipment;
@@ -2381,7 +2474,7 @@ async function runLfindLeadSearch(button?: HTMLButtonElement) {
     setBusy("提交 Lfind");
     const response = await api<{ task: LfindTask; message: string; suggestion: string }>("/api/lead-finder/lfind-tasks", {
       method: "POST",
-      body: JSON.stringify(body)
+      body: JSON.stringify({ ...body, ...cliEnginePayloadField() })
     });
     job.lfindTaskId = response.task.id;
     job.detailLines = [
@@ -2762,9 +2855,15 @@ function installEvents() {
   ensureUiLayer();
   renderDashboardCurrentDate();
   window.setInterval(renderDashboardCurrentDate, 60_000);
-  // 自动流定时运行：在任意页面都按时检查（未登录时不会触发）
-  startAutoFlowScheduler();
-  installIntegrationCenterInteractions();
+  // 自动流定时运行：在任意页面都按时检查（未登录时不会触发）。
+  // 从首屏主包移出：自动流模块（171 KB）改为空闲时加载再启动，定时按分钟检查，晚几秒无影响。
+  const bootAutoFlowScheduler = () => void loadAutoFlow().then((m) => m.startAutoFlowScheduler()).catch(() => {});
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(bootAutoFlowScheduler, { timeout: 3000 });
+  } else {
+    window.setTimeout(bootAutoFlowScheduler, 1500);
+  }
+  // 集成中心改为进入视图时才挂载（126 KB），不在启动期同步初始化
   setupApprovalEvents();
   qs<HTMLButtonElement>("#prospectRadarCloseButton")?.addEventListener("click", closeProspectRadar);
   qs<HTMLButtonElement>("#prospectRadarPlayButton")?.addEventListener("click", (event) => {
@@ -2820,12 +2919,18 @@ function installEvents() {
     event.stopImmediatePropagation();
     const email = qs<HTMLInputElement>("#loginEmail")?.value.trim() || "";
     const password = qs<HTMLInputElement>("#loginPassword")?.value || "";
-    void loginWithPassword(email, password).catch((error) => {
+    void loginWithPassword(email, password).catch(async (error) => {
+      // 内测到期/封禁 → 到期页；其余按普通登录失败提示
+      if (await handleBetaLoginFailure(error)) return;
       toast(error instanceof Error ? error.message : "登录失败", "error");
     });
   }, true);
   // 默认账号静默内嵌：登录页输入框自动填好默认管理员账号密码，页面上不展示明文提示块。
   // 实际填充见 prefillLoginCredentials()（启动与退出登录时触发）。
+  // 内测申请页签：名额读数、发码、注册、到期页（模块内部单例定时器）
+  initBetaProgram();
+  // 顶栏内测倒计时（只有 beta 团队显示）
+  initTrialBadge();
   qs<HTMLButtonElement>("#logoutButton")?.addEventListener("click", async () => {
     if (memoDirty && !await confirmAction({
       title: "退出并清除本机草稿",
@@ -2839,9 +2944,11 @@ function installEvents() {
     localStorage.removeItem(storage.user);
     state.user = null;
     document.body.classList.remove("is-authenticated");
+    resetBetaLoginTab();
     prefillLoginCredentials();
     // 主动退出：只把「一键登录」按钮放回来，不自动再登进去。
     void initLocalOneClickLogin({ auto: false });
+    void refreshTrialBadge();
     toast("已退出登录");
   });
   qs<HTMLButtonElement>("#profileEntryButton")?.addEventListener("click", () => activateNavView("profile", () => renderProfile()));
@@ -2908,31 +3015,31 @@ function installEvents() {
     if (hasIamCapability("system.settings.manage")) activateNavView("settings");
     else toast("当前角色没有公司设置权限", "error");
   });
-  qs<HTMLButtonElement>("#agentSkillsRefreshButton")?.addEventListener("click", () => void loadAgentSkills());
-  qs<HTMLButtonElement>("#agentSkillAddButton")?.addEventListener("click", () => openSkillResourceModal());
-  qs<HTMLButtonElement>("#agentTuningInspectButton")?.addEventListener("click", () => void inspectAgentTuning());
+  qs<HTMLButtonElement>("#agentSkillsRefreshButton")?.addEventListener("click", () => withAgent((m) => void m.loadAgentSkills()));
+  qs<HTMLButtonElement>("#agentSkillAddButton")?.addEventListener("click", () => withAgent((m) => m.openSkillResourceModal()));
+  qs<HTMLButtonElement>("#agentTuningInspectButton")?.addEventListener("click", () => withAgent((m) => void m.inspectAgentTuning()));
   qs<HTMLInputElement>("#agentTuningGoalInput")?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    void inspectAgentTuning();
+    withAgent((m) => void m.inspectAgentTuning());
   });
   qs<HTMLInputElement>("#agentSkillsSearchInput")?.addEventListener("input", (event) => {
     agentSkillQuery = (event.currentTarget as HTMLInputElement).value.trim();
-    renderAgentSkillList();
+    withAgent((m) => m.renderAgentSkillList());
   });
   qs<HTMLSelectElement>("#agentSkillsCategoryFilter")?.addEventListener("change", (event) => {
     agentSkillCategoryFilter = (event.currentTarget as HTMLSelectElement).value;
-    renderAgentSkillList();
+    withAgent((m) => m.renderAgentSkillList());
   });
   qs<HTMLSelectElement>("#agentSkillsStatusFilter")?.addEventListener("change", (event) => {
     agentSkillStatusFilter = (event.currentTarget as HTMLSelectElement).value;
-    renderAgentSkillList();
+    withAgent((m) => m.renderAgentSkillList());
   });
   qs<HTMLSelectElement>("#agentSkillsSourceFilter")?.addEventListener("change", (event) => {
     agentSkillSourceFilter = (event.currentTarget as HTMLSelectElement).value;
-    renderAgentSkillList();
+    withAgent((m) => m.renderAgentSkillList());
   });
-  qs<HTMLElement>("#agentSkillDrawerBackdrop")?.addEventListener("click", closeAgentSkillDetail);
+  qs<HTMLElement>("#agentSkillDrawerBackdrop")?.addEventListener("click", () => withAgent((m) => m.closeAgentSkillDetail()));
   qsa<HTMLElement>(".todo-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       state.todoFilter = (chip.dataset.todoFilter || "today") as AppState["todoFilter"];
@@ -3042,28 +3149,28 @@ function installEvents() {
     renderCustomers(state.customers);
   });
   // —— 供应商管理：列表筛选 / 分页 / 新增（行内按钮在每次渲染后重绑）——
-  qs<HTMLButtonElement>("#supplierCreateButton")?.addEventListener("click", () => openSupplierModal());
+  qs<HTMLButtonElement>("#supplierCreateButton")?.addEventListener("click", () => withSuppliers((m) => m.openSupplierModal()));
   // 表头「导出」导出当前筛选结果，和批量工具条里的导出同一口径，只是不需要先勾选
-  qs<HTMLButtonElement>("#supplierExportButton")?.addEventListener("click", () => exportSuppliers(sortedSuppliers(filteredSuppliers())));
+  qs<HTMLButtonElement>("#supplierExportButton")?.addEventListener("click", () => withSuppliers((m) => m.exportSuppliers(m.sortedSuppliers(m.filteredSuppliers()))));
   qs<HTMLInputElement>("#supplierSearchInput")?.addEventListener("input", (event) => {
     state.supplierSearch = (event.currentTarget as HTMLInputElement).value;
     state.supplierPage = 1;
-    renderSuppliers();
+    withSuppliers((m) => m.renderSuppliers());
   });
   qs<HTMLSelectElement>("#supplierStatusFilter")?.addEventListener("change", (event) => {
     state.supplierStatusFilter = (event.currentTarget as HTMLSelectElement).value as AppState["supplierStatusFilter"];
     state.supplierPage = 1;
-    renderSuppliers();
+    withSuppliers((m) => m.renderSuppliers());
   });
-  qs<HTMLButtonElement>("#supplierFilterReset")?.addEventListener("click", resetSupplierFilters);
+  qs<HTMLButtonElement>("#supplierFilterReset")?.addEventListener("click", () => withSuppliers((m) => m.resetSupplierFilters()));
   qs<HTMLSelectElement>("#supplierPageSize")?.addEventListener("change", (event) => {
     state.supplierPageSize = Number((event.currentTarget as HTMLSelectElement).value) || 20;
     state.supplierPage = 1;
-    renderSuppliers();
+    withSuppliers((m) => m.renderSuppliers());
   });
   qs<HTMLButtonElement>("#supplierPrevPage")?.addEventListener("click", () => {
     state.supplierPage = Math.max(1, state.supplierPage - 1);
-    renderSuppliers();
+    withSuppliers((m) => m.renderSuppliers());
   });
   // —— 包装方案：列表筛选 / 分页 / 新增 ——
   qs<HTMLButtonElement>("#packagingPlanCreateButton")?.addEventListener("click", () => openPackagingPlanModal());
@@ -3096,9 +3203,9 @@ function installEvents() {
   qs<HTMLButtonElement>("#docClearPackagingPlanButton")?.addEventListener("click", () => clearDocumentPackagingPlan());
   qs<HTMLButtonElement>("#supplierNextPage")?.addEventListener("click", () => {
     state.supplierPage += 1;
-    renderSuppliers();
+    withSuppliers((m) => m.renderSuppliers());
   });
-  qs<HTMLElement>("#supplierDrawerBackdrop")?.addEventListener("click", closeSupplierDrawer);
+  qs<HTMLElement>("#supplierDrawerBackdrop")?.addEventListener("click", () => withSuppliers((m) => m.closeSupplierDrawer()));
   qs<HTMLInputElement>("#customerPoolSearch")?.addEventListener("input", (event) => {
     state.customerPoolSearch = (event.currentTarget as HTMLInputElement).value;
     renderCustomerPool();
@@ -3256,6 +3363,14 @@ function installEvents() {
   qs<HTMLButtonElement>("#dailyAutoFill")?.addEventListener("click", fillDailyReportFromDraft);
   qs<HTMLButtonElement>("#inboxRefreshButton")?.addEventListener("click", () => void refreshInternalMessages(true));
   qs<HTMLButtonElement>("#inboxMarkAllReadButton")?.addEventListener("click", () => void markAllInternalMessagesRead());
+  bindLeadSyncEvents();
+  bindLeadTouchEvents();
+  // 幂等：bind* 可能被多次调用，监听只挂一次
+  if (!(window as unknown as { __gjLeadSyncBound?: boolean }).__gjLeadSyncBound) {
+    (window as unknown as { __gjLeadSyncBound?: boolean }).__gjLeadSyncBound = true;
+    window.addEventListener("gj:lead-sync-done", () => void reloadLeads());
+    window.addEventListener("gj:lead-touch-done", () => void reloadLeads());
+  }
   qs<HTMLButtonElement>("#leadRefreshButton")?.addEventListener("click", async (event) => {
     const button = event.currentTarget as HTMLButtonElement;
     setButtonPending(button, true, "刷新", "刷新中");
@@ -3309,28 +3424,29 @@ function installEvents() {
     qs<HTMLElement>(selector)?.addEventListener("input", () => renderQuestionBankRows(state.examQuestions));
     qs<HTMLElement>(selector)?.addEventListener("change", () => renderQuestionBankRows(state.examQuestions));
   });
+  qs<HTMLSelectElement>("#questionTypeInput")?.addEventListener("change", () => syncQuestionTypeFields());
   qs<HTMLButtonElement>("#wecom .page-head .btn.primary")?.addEventListener("click", () => void syncWecomMessages());
   qs<HTMLButtonElement>("#aiSaveButton")?.addEventListener("click", (event) => void saveAiConfig(event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#aiTestButton")?.addEventListener("click", (event) => void testAiConfig(event.currentTarget as HTMLButtonElement));
-  qs<HTMLButtonElement>("#agentPlanButton")?.addEventListener("click", () => void createAgentPlan());
+  qs<HTMLButtonElement>("#agentPlanButton")?.addEventListener("click", () => withAgent((m) => void m.createAgentPlan()));
   qs<HTMLTextAreaElement>("#agentGoalInput")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      void createAgentPlan();
+      withAgent((m) => void m.createAgentPlan());
     }
   });
-  qs<HTMLButtonElement>("#agentApproveAllButton")?.addEventListener("click", () => void approveAllExternalAgentSteps());
-  qs<HTMLButtonElement>("#agentPauseButton")?.addEventListener("click", () => void controlAgentMission("pause"));
-  qs<HTMLButtonElement>("#agentResumeButton")?.addEventListener("click", () => void controlAgentMission("resume"));
-  qs<HTMLButtonElement>("#agentCancelButton")?.addEventListener("click", () => void controlAgentMission("cancel"));
-  qs<HTMLButtonElement>("#agentMemoryStatus")?.addEventListener("click", () => void openAgentMemoryManager());
-  qs<HTMLButtonElement>("#agentKnowledgeStatus")?.addEventListener("click", () => void openAgentKnowledgeCenter());
-  qs<HTMLButtonElement>("#agentTriggerStatus")?.addEventListener("click", () => void openAgentTriggerManager());
-  qs<HTMLButtonElement>("#agentGovernanceStatus")?.addEventListener("click", () => void openAgentGovernance());
+  qs<HTMLButtonElement>("#agentApproveAllButton")?.addEventListener("click", () => withAgent((m) => void m.approveAllExternalAgentSteps()));
+  qs<HTMLButtonElement>("#agentPauseButton")?.addEventListener("click", () => withAgent((m) => void m.controlAgentMission("pause")));
+  qs<HTMLButtonElement>("#agentResumeButton")?.addEventListener("click", () => withAgent((m) => void m.controlAgentMission("resume")));
+  qs<HTMLButtonElement>("#agentCancelButton")?.addEventListener("click", () => withAgent((m) => void m.controlAgentMission("cancel")));
+  qs<HTMLButtonElement>("#agentMemoryStatus")?.addEventListener("click", () => withAgent((m) => void m.openAgentMemoryManager()));
+  qs<HTMLButtonElement>("#agentKnowledgeStatus")?.addEventListener("click", () => withAgent((m) => void m.openAgentKnowledgeCenter()));
+  qs<HTMLButtonElement>("#agentTriggerStatus")?.addEventListener("click", () => withAgent((m) => void m.openAgentTriggerManager()));
+  qs<HTMLButtonElement>("#agentGovernanceStatus")?.addEventListener("click", () => withAgent((m) => void m.openAgentGovernance()));
   qs<HTMLButtonElement>("#salesDistillationButton")?.addEventListener("click", (event) => void createSalesDistillationFromUi(event.currentTarget as HTMLButtonElement));
   bindMaintenanceCenterEvents();
   bindFileCenterEvents();
-  bindOutreachBatchesEvents();
+  withOutreach((m) => m.bindOutreachBatchesEvents());
   bindExchangeEvents();
   bindSalesSkillCenterEvents();
   qs<HTMLButtonElement>("#salesDistillationRefreshButton")?.addEventListener("click", () => void loadSalesDistillationWorkspace());
@@ -3470,13 +3586,19 @@ function installEvents() {
     renderLeads();
   });
   qs<HTMLButtonElement>("#leadFilterReset")?.addEventListener("click", resetLeadFilters);
-  qs<HTMLButtonElement>("#leadReplyFilterButton")?.addEventListener("click", (event) => {
-    state.leadReplyFilter = state.leadReplyFilter === "all" ? "replied" : "all";
-    (event.currentTarget as HTMLButtonElement).classList.toggle("primary", state.leadReplyFilter === "replied");
+  qs<HTMLSelectElement>("#leadReplyFilter")?.addEventListener("change", (event) => {
+    const value = (event.target as HTMLSelectElement).value;
+    state.leadReplyFilter = value === "replied" || value === "none" ? value : "all";
     state.leadPage = 1;
     renderLeads();
   });
-  qs<HTMLButtonElement>("#leadCreateOutreachBatchButton")?.addEventListener("click", () => createLeadOutreachBatchFromSelection());
+  qs<HTMLSelectElement>("#leadTouchFilter")?.addEventListener("change", (event) => {
+    const value = (event.target as HTMLSelectElement).value;
+    state.leadTouchFilter = value === "touched" || value === "untouched" ? value : "all";
+    state.leadPage = 1;
+    renderLeads();
+  });
+  qs<HTMLButtonElement>("#leadCreateOutreachBatchButton")?.addEventListener("click", () => withOutreach((m) => void m.createLeadOutreachBatchFromSelection()));
   qs<HTMLButtonElement>("#leadAssignButton")?.addEventListener("click", () => {
     if (!state.selectedLeadIds.length) {
       toast("先勾选要指派的线索", "error");
@@ -3592,22 +3714,27 @@ function installEvents() {
     }
   });
   // ===== 发货跟踪事件绑定 =====
-  qs<HTMLButtonElement>("#shipmentAddButton")?.addEventListener("click", () => openShipmentModal());
-  qs<HTMLButtonElement>("#shipmentEmptyAdd")?.addEventListener("click", () => openShipmentModal());
-  qs<HTMLButtonElement>("#shipmentBulkDelete")?.addEventListener("click", () => void bulkDeleteShipments());
-  qs<HTMLButtonElement>("#shipmentSyncAll")?.addEventListener("click", () => void syncAllShipments());
+  qs<HTMLButtonElement>("#shipmentAddButton")?.addEventListener("click", () => void openShipmentModal());
+  qs<HTMLButtonElement>("#shipmentEmptyAdd")?.addEventListener("click", () => void openShipmentModal());
+  qs<HTMLButtonElement>("#shipmentBulkDelete")?.addEventListener("click", () => withShipments((m) => void m.bulkDeleteShipments()));
+  qs<HTMLButtonElement>("#shipmentSyncAll")?.addEventListener("click", () => withShipments((m) => void m.syncAllShipments()));
   qs<HTMLInputElement>("#shipmentSelectAll")?.addEventListener("change", (event) => {
     const checked = (event.currentTarget as HTMLInputElement).checked;
-    state.selectedShipmentIds = checked
-      ? Array.from(new Set([...state.selectedShipmentIds, ...currentShipmentVisibleIds]))
-      : state.selectedShipmentIds.filter((id) => !currentShipmentVisibleIds.includes(id));
-    renderShipments();
+    withShipments((m) => {
+      const visibleIds = m.currentShipmentVisibleIds;
+      state.selectedShipmentIds = checked
+        ? Array.from(new Set([...state.selectedShipmentIds, ...visibleIds]))
+        : state.selectedShipmentIds.filter((id) => !visibleIds.includes(id));
+      m.renderShipments();
+    });
   });
   qs<HTMLButtonElement>("#shipmentModalClose")?.addEventListener("click", closeShipmentModal);
   qs<HTMLButtonElement>("#shipmentCancelButton")?.addEventListener("click", closeShipmentModal);
-  qs<HTMLButtonElement>("#shipmentSaveButton")?.addEventListener("click", () => void saveShipment());
-  qs<HTMLButtonElement>("#shipmentDeleteButton")?.addEventListener("click", () => { if (editingShipmentId) void deleteShipment(editingShipmentId); });
-  qs<HTMLInputElement>("#shipmentSearch")?.addEventListener("input", renderShipments);
+  qs<HTMLButtonElement>("#shipmentSaveButton")?.addEventListener("click", () => withShipments((m) => void m.saveShipment()));
+  qs<HTMLButtonElement>("#shipmentDeleteButton")?.addEventListener("click", () => {
+    if (editingShipmentId) withShipments((m) => void m.deleteShipment(editingShipmentId as string));
+  });
+  qs<HTMLInputElement>("#shipmentSearch")?.addEventListener("input", () => withShipments((m) => m.renderShipments()));
 
   // 系统日志：筛选 / 搜索 / 刷新 / 导出 / 详情
   qs<HTMLElement>("#logLevelChips")?.addEventListener("click", (event) => {
@@ -3657,7 +3784,7 @@ function installEvents() {
     const hint = qs<HTMLElement>("#shipmentDealHint");
     if (hint) { hint.textContent = "未选择"; hint.style.color = "var(--muted)"; }
     if (dealSearchTimer) window.clearTimeout(dealSearchTimer);
-    dealSearchTimer = window.setTimeout(() => void searchDeals(kw), 250);
+    dealSearchTimer = window.setTimeout(() => withShipments((m) => void m.searchDeals(kw)), 250);
   });
   document.addEventListener("click", (event) => {
     const results = qs<HTMLElement>("#shipmentDealResults");
@@ -3677,7 +3804,7 @@ function installEvents() {
     const ocrHint = qs<HTMLElement>("#shipmentOcrHint");
     if (ocrHint) ocrHint.textContent = "";
   });
-  qs<HTMLButtonElement>("#shipmentItemAdd")?.addEventListener("click", () => addShipmentItemRow());
+  qs<HTMLButtonElement>("#shipmentItemAdd")?.addEventListener("click", () => withShipments((m) => m.addShipmentItemRow()));
   qs<HTMLElement>("#shipmentBoard")?.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
     const editEl = target.closest<HTMLElement>("[data-shipment-edit]");
@@ -3690,19 +3817,19 @@ function installEvents() {
     }
     if (editEl) {
       const shipment = state.shipments.find((s) => s.id === editEl.dataset.shipmentEdit);
-      if (shipment) openShipmentModal(shipment);
+      if (shipment) void openShipmentModal(shipment);
       return;
     }
     if (trackEl) {
       const shipment = state.shipments.find((s) => s.id === trackEl.dataset.shipmentTrack);
-      if (shipment) void syncShipmentNow(shipment);
+      if (shipment) withShipments((m) => void m.syncShipmentNow(shipment));
       return;
     }
-    if (delEl) { void deleteShipment(delEl.dataset.shipmentDelete || ""); return; }
+    if (delEl) { withShipments((m) => void m.deleteShipment(delEl.dataset.shipmentDelete || "")); return; }
     const row = target.closest<HTMLElement>(".sh-row");
     if (row && !target.closest("button") && !target.closest("input")) {
       const shipment = state.shipments.find((s) => s.id === row.dataset.shipmentId);
-      if (shipment) openShipmentDrawer(shipment);
+      if (shipment) withShipments((m) => m.openShipmentDrawer(shipment));
     }
   });
   qs<HTMLElement>("#leadFinderLiveOverview")?.addEventListener("click", (event) => {
@@ -3828,7 +3955,8 @@ function installEvents() {
   qs<HTMLButtonElement>("#prospectSendMailButton")?.addEventListener("click", (event) => void sendProspectDevelopmentEmail(event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#prospectSyncButton")?.addEventListener("click", (event) => void syncSelectedProspects(event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#prospectEnrichContactsButton")?.addEventListener("click", (event) => void enrichSelectedProspectContacts(event.currentTarget as HTMLButtonElement));
-  qs<HTMLButtonElement>("#prospectBatchCreateButton")?.addEventListener("click", (event) => void createOutreachBatchFromSelection(event.currentTarget as HTMLButtonElement));
+  qs<HTMLButtonElement>("#prospectBatchCreateButton")?.addEventListener("click", (event) =>
+    withOutreach((m) => void m.createOutreachBatchFromSelection(event.currentTarget as HTMLButtonElement)));
   qs<HTMLButtonElement>("#prospectExcludeButton")?.addEventListener("click", (event) => requestProspectExclusion(state.selectedProspectIds, event.currentTarget as HTMLButtonElement));
   qs<HTMLButtonElement>("#prospectAssignButton")?.addEventListener("click", (event) => void updateProspectBatch("assign", state.selectedProspectIds, event.currentTarget as HTMLButtonElement));
   qs<HTMLInputElement>("#prospectSelectPage")?.addEventListener("change", (event) => {
@@ -3988,6 +4116,7 @@ function installEvents() {
   qs<HTMLButtonElement>("#saveDocumentButton")?.addEventListener("click", () => void saveTradeDocument());
   qs<HTMLButtonElement>("#advancedExcelButton")?.addEventListener("click", () => void openAdvancedExcelPanel());
   qs<HTMLButtonElement>("#exportDocumentPdfButton")?.addEventListener("click", () => void exportTradeDocumentPdf());
+  qs<HTMLButtonElement>("#exportDocumentWordButton")?.addEventListener("click", () => exportTradeDocumentWord());
 
   const planetBtn = qs<HTMLButtonElement>("#planetViewButton");
   if (planetBtn && !planetBtn.dataset.planetBound) {
@@ -4044,9 +4173,12 @@ function installEvents() {
   qs<HTMLButtonElement>("#documentSubmitApprovalButton")?.addEventListener("click", () => void submitDocumentApproval());
   qs<HTMLButtonElement>("#documentApproveButton")?.addEventListener("click", () => void approveActiveDocument());
   qs<HTMLButtonElement>("#documentRejectButton")?.addEventListener("click", () => void rejectActiveDocument());
+  qs<HTMLButtonElement>("#documentVoidButton")?.addEventListener("click", () => void voidActiveDocument());
   qs<HTMLButtonElement>("#documentSendButton")?.addEventListener("click", () => void sendActiveDocument());
   qs<HTMLButtonElement>("#documentNewRevisionButton")?.addEventListener("click", () => void createDocumentRevision());
   qs<HTMLSelectElement>("#docCustomerInput")?.addEventListener("change", (event) => {
+    // 已审批/已导出的单据：客户关系不可更换，先拦住，别让人改完抬头再撞死路
+    if (restoreLockedDocumentRelation()) return;
     const customerId = (event.currentTarget as HTMLSelectElement).value;
     const dealSelect = qs<HTMLSelectElement>("#docDealInput");
     if (dealSelect) {
@@ -4057,6 +4189,8 @@ function installEvents() {
     applyDocumentCustomerDefaults(customerId);
   });
   qs<HTMLSelectElement>("#docDealInput")?.addEventListener("change", (event) => {
+    // 同上：商机也是创建时钉死的关联
+    if (restoreLockedDocumentRelation()) return;
     const dealId = (event.currentTarget as HTMLSelectElement).value;
     const deal = state.deals.find((item) => item.id === dealId);
     if (!deal) return;
@@ -4126,7 +4260,7 @@ function installEvents() {
     button.addEventListener("click", () => void syncOcrLead(button));
   });
   qsa<HTMLButtonElement>("#competitors .page-head .btn").forEach((button) => {
-    if (button.textContent?.includes("新增竞争公司")) button.addEventListener("click", openCompetitorModal);
+    if (button.textContent?.includes("新增竞争公司")) button.addEventListener("click", () => openCompetitorModal());
     if (button.textContent?.includes("导出情报")) button.addEventListener("click", () => toast("竞争情报已加入导出任务"));
   });
   qs<HTMLButtonElement>("#competitorThreatButton")?.addEventListener("click", () => void toggleCompetitorThreat());
@@ -4333,10 +4467,14 @@ function renderThemeView(): void {
 }
 let mcComposeDraftFlushBound = false;
 
-// 关页面/刷新时兜底存一次草稿（700ms 防抖可能来不及跑）
-if (!mcComposeDraftFlushBound) {
+/**
+ * 关页面/刷新时兜底存一次草稿（700ms 防抖可能来不及跑）。
+ * 邮件中心已改为按需加载：没打开过邮件中心就没有草稿可存，因此注册也跟着推迟到首次进入时。
+ */
+function ensureMailDraftFlushBound() {
+  if (mcComposeDraftFlushBound) return;
   mcComposeDraftFlushBound = true;
-  window.addEventListener("beforeunload", mcComposeDraftSaveNow);
+  void loadMailCenter().then((m) => window.addEventListener("beforeunload", m.mcComposeDraftSaveNow)).catch(() => {});
 }
 
 export function activateNavView(view: string, after?: () => void) {
@@ -4353,13 +4491,20 @@ export function activateNavView(view: string, after?: () => void) {
     after = undefined;
   }
   const activeView = qs<HTMLElement>(".view.active")?.id;
-  if (activeView === "global-map") stopGmTimeline();
+  if (activeView === "global-map" && isChunkLoaded("insights")) withInsights((m) => m.stopGmTimeline());
   if (activeView === "kb-training" && view !== "kb-training") stopKbTrainingPoll();
   if (activeView === "container-load") disposeContainerLoad();
-  if (activeView === "auto-flow" && view !== "auto-flow") stopAutoFlowFeed();
+  // 抖音工作台的 60 秒轮询只在视图内跑：离开就停，不留后台线程。
+  // 用 isChunkLoaded 守卫，避免"为了清理反而把包拉下来"。
+  if (activeView === "social-douyin" && view !== "social-douyin" && isChunkLoaded("social-douyin")) {
+    void loadSocialDouyin().then((m) => m.stopDouyinMonitor());
+  }
+  if (activeView === "auto-flow" && view !== "auto-flow" && isChunkLoaded("auto-flow")) {
+    void loadAutoFlow().then((m) => m.stopAutoFlowFeed());
+  }
   // 打开/回复的统一刷新线程只服务自动流与它的归档页；离开这一节就停掉，不留后台轮询
-  if (["auto-flow", "auto-flow-history"].includes(activeView || "") && !["auto-flow", "auto-flow-history"].includes(view)) {
-    stopAutoFlowMonitor();
+  if (["auto-flow", "auto-flow-history"].includes(activeView || "") && !["auto-flow", "auto-flow-history"].includes(view) && isChunkLoaded("auto-flow")) {
+    void loadAutoFlow().then((m) => m.stopAutoFlowMonitor());
   }
   if (["lead-finder", "lead-task-detail"].includes(activeView || "") && !["lead-finder", "lead-task-detail"].includes(view)) {
     stopLeadTaskEventStream(false);
@@ -4368,7 +4513,7 @@ export function activateNavView(view: string, after?: () => void) {
   if (activeView === "memos" && view !== "memos" && memoDirty) void saveCurrentMemoDraft();
   if (view !== "leads") closeLeadDrawer();
   if (view !== "customers") closeCustomerDrawer();
-  if (view !== "suppliers") closeSupplierDrawer();
+  if (view !== "suppliers" && isChunkLoaded("suppliers")) withSuppliers((m) => m.closeSupplierDrawer());
   if (view !== "peers") closePeerDrawer();
   // 联系条同理：它代表「你刚刚点过的那一行」，换个页面就等于没点过 —— 回来时不许自己冒出来。
   if (view !== "customers") hideContactDock("customers");
@@ -4393,7 +4538,7 @@ export function activateNavView(view: string, after?: () => void) {
   });
   // 自动发信 / 发信明细 / 邮箱设置 都归到「邮件中心」这一节下了（侧栏没有各自的入口），
   // 侧栏必须停在高亮「邮件中心」，否则用户会以为走丢到了别的模块
-  if (view !== "mail-center" && MAIL_SECTION_ITEMS.some((item) => item.view === view)) {
+  if (view !== "mail-center" && isMailSectionView(view)) {
     qsa<HTMLElement>('.sidebar button[data-view="mail-center"]').forEach((button) => button.classList.add("active"));
   }
   if (view === "business-card" || view === "website-verify") {
@@ -4405,13 +4550,23 @@ export function activateNavView(view: string, after?: () => void) {
   }
   openSecondaryDropdownForView(view);
   qsa<HTMLElement>(".view").forEach((node) => node.classList.toggle("active", node.id === view));
-  renderMailSectionNav();
+  if (isMailSectionView(view)) {
+    ensureMailDraftFlushBound();
+    void loadMailCenter().then((m) => m.renderMailSectionNav()).catch(() => {});
+  }
+  // 社媒 · 抖音：进视图时由模块自己渲染二级导航 + 当前页签（内部会启动单例轮询）
+  if (isSocialSectionView(view)) {
+    void loadSocialDouyin().then((m) => m.renderSocialDouyinPage()).catch(() => {});
+  }
   const legacyWorkspace = qs<HTMLElement>("main.main > .workspace");
   if (legacyWorkspace) legacyWorkspace.hidden = !legacyWorkspace.querySelector(":scope > .view.active");
   document.body.classList.toggle("is-whatsapp-view", view === "whatsapp");
   syncLeadTaskDetailClock(view === "lead-task-detail");
   syncWhatsAppRefresh(false);
   renderTopbarForView(view);
+  if (view === "bot-workforce") {
+    void import("./modules/bots.js").then((m) => m.initBotWorkforce()).catch(() => {});
+  }
   if (view === "customers") {
     renderCustomers(state.customers);
   }
@@ -4428,11 +4583,13 @@ export function activateNavView(view: string, after?: () => void) {
       .catch((error) => toast(error instanceof Error ? error.message : "包装方案加载失败", "error"));
   }
   if (view === "suppliers") {
-    // 先渲染（可能已有缓存），再按需拉一次；失败必须给出口，否则页面停在「加载中…」
-    renderSuppliers();
-    void loadSuppliers()
-      .then(() => renderSuppliers())
-      .catch((error) => toast(error instanceof Error ? error.message : "供应商加载失败", "error"));
+    // 供应商模块按需加载：先渲染（可能已有缓存），再按需拉一次；失败必须给出口，否则停在「加载中…」
+    withSuppliers((m) => {
+      m.renderSuppliers();
+      void m.loadSuppliers()
+        .then(() => m.renderSuppliers())
+        .catch((error) => toast(error instanceof Error ? error.message : "供应商加载失败", "error"));
+    });
   }
   if (view === "peers") {
     renderPeers();
@@ -4456,7 +4613,7 @@ export function activateNavView(view: string, after?: () => void) {
     void refreshInternalMessages(false);
   }
   if (view === "integration-center") {
-    void integrationCenterController?.refresh(false);
+    void ensureIntegrationCenter().then((c) => c?.refresh(false));
   }
   if (view === "exchange") {
     void loadExchangeData();
@@ -4492,20 +4649,24 @@ export function activateNavView(view: string, after?: () => void) {
     void loadMaintenanceCenter();
   }
   if (view === "outreach-batches") {
-    bindOutreachPlanCreateButton();
-    void loadOutreachBatches();
-    void loadOutreachPlans();
+    withOutreach((m) => {
+      m.bindOutreachPlanCreateButton();
+      void m.loadOutreachBatches();
+      void m.loadOutreachPlans();
+    });
   }
   if (view === "outreach-journey") {
-    bindOutreachJourneyToolbar();
-    renderOutreachJourneyPage();
-    if (!outreachJourneyOverview) void loadOutreachJourneyOverview();
+    withOutreach((m) => {
+      m.bindOutreachJourneyToolbar();
+      m.renderOutreachJourneyPage();
+      if (!m.outreachJourneyOverview) void m.loadOutreachJourneyOverview();
+    });
   }
   if (view === "outreach-customer-journey") {
-    renderOutreachCustomerJourneyPage();
+    withOutreach((m) => m.renderOutreachCustomerJourneyPage());
   }
   if (view === "mail-center") {
-    void loadMailCenter({ silent: true });
+    void loadMailCenter().then((m) => m.loadMailCenter({ silent: true })).catch(() => {});
   }
   if (view === "mail-settings") {
     // 字段还是 profile* 那一套（保存逻辑不分叉），只是把面板搬到了邮件中心下面；
@@ -4525,23 +4686,27 @@ export function activateNavView(view: string, after?: () => void) {
     renderProducts();
   }
   if (view === "shipments") {
-    renderShipments();
-    void syncAllShipments();
+    withShipments((m) => {
+      m.renderShipments();
+      void m.syncAllShipments();
+    });
   }
   if (view === "orders") {
     ordWireList();
     void loadOrders();
   }
   if (view === "global-map") {
-    renderGlobalMap();
-    void syncGlobalRouteDocuments();
-    void syncAllShipments();
+    withInsights((m) => m.renderGlobalMap());
+    withShipments((m) => {
+      void m.syncGlobalRouteDocuments();
+      void m.syncAllShipments();
+    });
   }
   if (view === "relation-graph") {
-    renderRelationGraph();
+    withInsights((m) => m.renderRelationGraph());
   }
   if (view === "kpi-board") {
-    renderKpiBoard();
+    withInsights((m) => m.renderKpiBoard());
   }
   if (view === "logs") {
     void loadLogs();
@@ -4553,15 +4718,17 @@ export function activateNavView(view: string, after?: () => void) {
     renderContainerLoad();
   }
   if (view === "ai-agent") {
-    renderAgent(state.agentRun);
-    void loadAgentMemories(false);
-    void loadAgentKnowledge(false);
-    void loadAgentTriggers(false);
-    void loadAgentGovernance(false);
-    void loadAgentRuns();
+    withAgent((m) => {
+      m.renderAgent(state.agentRun);
+      void m.loadAgentMemories(false);
+      void m.loadAgentKnowledge(false);
+      void m.loadAgentTriggers(false);
+      void m.loadAgentGovernance(false);
+      void m.loadAgentRuns();
+    });
   }
   if (view === "agent-skills") {
-    void loadAgentSkills();
+    withAgent((m) => void m.loadAgentSkills());
   }
   if (view === "database-maintenance") {
     void refreshDatabaseMaintenance();
@@ -4579,16 +4746,20 @@ export function activateNavView(view: string, after?: () => void) {
     void refreshApprovalWorkflows();
   }
   if (view === "whatsapp") {
-    void ensureInstantCommunicationLoaded();
+    void initGoldenGainWhatsAppWorkbench();
   }
   if (view === "email-return-flow") {
     void renderEmailReturnFlow();
   }
   if (view === "auto-flow") {
-    renderAutoFlow();
+    void loadAutoFlow().then((m) => m.renderAutoFlow());
+  }
+  // 搜客 / 自动流的「执行引擎」下拉：两页共用同一份可用引擎列表与选择
+  if (view === "auto-flow" || view === "lead-finder") {
+    void mountCliEngineSelects();
   }
   if (view === "auto-flow-history") {
-    renderAutoFlowHistory();
+    void loadAutoFlow().then((m) => m.renderAutoFlowHistory());
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
   after?.();
@@ -4602,6 +4773,8 @@ installEvents();
 // 登录页官方 WhatsApp 入口：独立窗口打开官方站点，不做内嵌/代理。
 initOfficialWhatsAppEntry();
 renderTopbarForView(qs<HTMLElement>(".view.active")?.id || "dashboard");
+// 首屏空闲时预热非首屏视图包（不影响首屏，切视图时基本已在缓存）
+prefetchViewChunks();
 void restoreSession()
   .catch(() => {})
   .finally(() => {
@@ -4611,6 +4784,7 @@ void restoreSession()
       // 本机个人版：服务端内置管理员，登录页出一个「一键登录」。
       void initLocalOneClickLogin();
     } else {
+      void refreshTrialBadge();
       // 从官方 WhatsApp 等同标签跳出去过：回到原视图，不让人重新找位置。
       restoreViewAfterExternalJump();
     }

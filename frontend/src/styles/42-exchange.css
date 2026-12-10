@@ -1,0 +1,26 @@
+/* 42-exchange · 原 index.html <style> 块 14 · 顺序由 styles/index.css 维系 */
+
+            #exchange .exchange-endpoint-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; padding: 4px 0; }
+            #exchange .exchange-endpoint-card { border: 1px solid #e4eaf3; border-radius: 10px; background: #fff; padding: 13px 15px; display: flex; flex-direction: column; gap: 7px; }
+            #exchange .exchange-endpoint-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            #exchange .exchange-endpoint-card header b { color: #17233d; font-size: 13px; }
+            #exchange .exchange-endpoint-card .exchange-endpoint-url { color: #687873; font-size: 11px; word-break: break-all; }
+            #exchange .exchange-endpoint-card .exchange-inbound-url { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 7px 9px; background: #f5f8f7; border: 1px dashed #cfe0da; border-radius: 7px; color: #0b5f52; font-size: 10px; word-break: break-all; font-family: var(--font-mono, monospace); }
+            #exchange .exchange-endpoint-card .exchange-inbound-url .btn { min-height: 22px; padding: 1px 7px; font-size: 10px; flex: 0 0 auto; }
+            #exchange .exchange-endpoint-card .exchange-endpoint-desc { color: #687873; font-size: 11px; }
+            #exchange .exchange-endpoint-card footer { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-top: 4px; }
+            #exchange .exchange-endpoint-card footer .btn { min-height: 26px; padding: 2px 9px; font-size: 11px; }
+            #exchange .exchange-endpoint-card.disabled { opacity: .55; }
+            #exchange .exchange-log-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+            #exchange .exchange-log-filters select { min-height: 30px; }
+            #exchange .exchange-dir-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; }
+            #exchange .exchange-dir-badge.outbound { color: #1570ef; }
+            #exchange .exchange-dir-badge.inbound { color: #0b5f52; }
+            #exchange .exchange-msg-detail { display: grid; gap: 12px; }
+            #exchange .exchange-msg-detail pre { margin: 4px 0 0; padding: 10px; max-height: 260px; overflow: auto; background: #f6f8fb; border: 1px solid #e4eaf3; border-radius: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+            #exchange .exchange-msg-detail .exchange-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+            #exchange .exchange-msg-detail .exchange-detail-head b { color: #17233d; font-size: 12px; }
+            #exchange .exchange-msg-detail .exchange-detail-head .btn { min-height: 24px; padding: 2px 8px; font-size: 10px; }
+            #exchange .exchange-empty { padding: 24px 16px; text-align: center; color: #98a2b3; font-size: 12px; line-height: 1.9; }
+            @media (prefers-reduced-motion: reduce) { #exchange * { transition: none !important; } }
+          

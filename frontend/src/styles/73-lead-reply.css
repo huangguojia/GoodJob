@@ -1,0 +1,131 @@
+/* 线索回复监测：列表「已回复」标记、抽屉回复卡片、触达面板回复块。
+   颜色只跟随主题变量，深色模式下由变量自动反色。 */
+
+.lead-reply-flag.is-email { background: #e5f7ec; color: #0b8a4b; }
+.lead-reply-flag.is-whatsapp { background: #e6f4ff; color: #0b6fa4; }
+
+/* 抽屉：客户回复 */
+#leadReplySection .lead-reply-loading,
+#leadReplySection .lead-reply-empty {
+  padding: 10px 12px;
+  border: 1px dashed var(--border, rgba(31, 42, 55, .16));
+  border-radius: 8px;
+  color: var(--muted, #6b7684);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.lead-reply-list { display: grid; gap: 8px; }
+
+.lead-reply-item {
+  position: relative;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--border, rgba(31, 42, 55, .12));
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+
+.lead-reply-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: #0b8a4b;
+}
+
+.lead-reply-item.is-whatsapp::before { background: #0b6fa4; }
+
+.lead-reply-item header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted, #6b7684);
+}
+
+.lead-reply-item header b {
+  font-size: 12px;
+  color: var(--text, #1f2a37);
+}
+
+.lead-reply-item strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lead-reply-item p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text, #1f2a37);
+}
+
+.lead-reply-item small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted, #6b7684);
+}
+
+/* 触达面板：回复块 */
+.ltouch-replies {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, rgba(31, 42, 55, .12));
+  border-radius: 10px;
+  background: var(--surface-2, #f7f9fb);
+}
+
+.ltouch-replies-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted, #6b7684);
+}
+
+.ltouch-replies-head b { color: var(--text, #1f2a37); }
+
+.ltouch-reply-scan {
+  border: 1px solid var(--border, rgba(31, 42, 55, .16));
+  background: transparent;
+  color: var(--text, #1f2a37);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ltouch-reply-scan:disabled { opacity: .5; cursor: default; }
+
+.ltouch-replies-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.ltouch-replies-list li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, rgba(31, 42, 55, .08));
+  font-size: 12px;
+}
+
+.ltouch-replies-list li span { color: var(--muted, #6b7684); font-size: 11px; }
+.ltouch-replies-list li p { margin: 0; line-height: 1.55; word-break: break-word; }
+.ltouch-replies-empty { margin: 8px 0 0; font-size: 12px; color: var(--muted, #6b7684); line-height: 1.6; }

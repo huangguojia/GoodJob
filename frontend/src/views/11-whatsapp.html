@@ -1,0 +1,599 @@
+        <div class="view" id="whatsapp">
+          <style>
+            .gg-wa-shell{display:flex;flex-direction:column;gap:10px;height:calc(100vh - 108px);min-height:600px;}
+            .gg-wa-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px;padding:0 14px;border-radius:12px;background:#fff;border:1px solid #e5e7eb;box-shadow:0 1px 2px rgba(15,23,42,.03);flex-shrink:0;}
+            .gg-wa-topbar-left{display:flex;align-items:center;gap:8px;min-width:0;}
+            .gg-wa-topbar-right{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+            .gg-wa-pill-btn{height:30px;padding:0 11px;border-radius:8px;font-size:12px;font-weight:500;border:1px solid #e2e8f0;background:#fff;color:#334155;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .14s;text-decoration:none;white-space:nowrap;}
+            .gg-wa-pill-btn[hidden]{display:none!important;}
+            .gg-wa-pill-btn:hover{background:#f8fafc;border-color:#cbd5e1;color:#0f172a;}
+            .gg-wa-pill-btn.primary{background:#00a884;border-color:#00a884;color:#fff;}
+            .gg-wa-pill-btn.primary:hover{background:#008f72;}
+            .gg-wa-more{position:relative;}
+            .gg-wa-more>summary{list-style:none;}
+            .gg-wa-more>summary::-webkit-details-marker{display:none;}
+            .gg-wa-more-menu{position:absolute;right:0;top:calc(100% + 6px);width:260px;padding:12px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 12px 28px rgba(15,23,42,.12);z-index:40;display:flex;flex-direction:column;gap:8px;}
+            .gg-wa-dot{width:8px;height:8px;border-radius:999px;background:#94a3b8;display:inline-block;flex-shrink:0;}
+            .gg-wa-dot.is-online{background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.18);}
+            .gg-wa-dot.is-warn{background:#d97706;}
+            .gg-wa-grid{display:grid;grid-template-columns:290px minmax(0,1fr) 310px;gap:12px;flex:1;min-height:0;}
+            @media (max-width:1180px){.gg-wa-grid{grid-template-columns:260px minmax(0,1fr);}.gg-wa-right{display:none!important;}}
+            .gg-wa-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 1px 4px rgba(15,23,42,.04);display:flex;flex-direction:column;overflow:hidden;min-height:0;}
+            .gg-wa-item{padding:10px 11px;border-radius:11px;border:1px solid transparent;background:#fff;cursor:pointer;transition:all .15s ease;text-align:left;display:flex;flex-direction:column;gap:4px;width:100%;}
+            .gg-wa-item:hover{background:#f8fafc;border-color:#e2e8f0;}
+            .gg-wa-item.active{background:#f0fdf4;border-color:#bbf7d0;box-shadow:0 1px 4px rgba(16,185,129,.08);}            .gg-wa-search{width:100%;height:34px;margin-bottom:10px;padding:0 12px;border-radius:10px;border:1px solid #e5e7eb!important;background:#f4f6f9!important;font-size:12.5px;color:#0f172a;outline:none;box-shadow:none!important;transition:all .15s;}
+            .gg-wa-search:focus{background:#fff!important;border-color:#94a3b8!important;box-shadow:0 0 0 3px rgba(79,70,229,.08)!important;}
+            .gg-wa-avatar{width:36px;height:36px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;}
+            /* Center chat pane: flush edge-to-edge mainstream chat layout */
+            .gg-wa-center{padding:0!important;}
+            .gg-wa-chat-head{display:flex;justify-content:space-between;align-items:center;height:60px;flex-shrink:0;padding:0 18px;border-bottom:1px solid #eef2f6;background:#fff;gap:12px;}
+            .gg-wa-canvas{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:18px 20px;background:#f5f7fa;scrollbar-gutter:stable;}
+            .gg-wa-row{display:flex;flex-direction:column;gap:4px;max-width:100%;}
+            .gg-wa-row.in{align-items:flex-start;}.gg-wa-row.out{align-items:flex-end;}
+            .gg-wa-msg-meta{display:flex;align-items:center;gap:6px;font-size:11px;color:#94a3b8;padding:0 4px;font-variant-numeric:tabular-nums;}
+            .gg-wa-msg-actions{display:inline-flex;align-items:center;gap:2px;opacity:.55;transition:opacity .15s;}
+            .gg-wa-row:hover .gg-wa-msg-actions{opacity:1;}
+            .gg-wa-msg-act{border:none;background:transparent;color:#64748b;cursor:pointer;font-size:11px;font-weight:500;padding:1px 6px;border-radius:5px;transition:all .12s;}
+            .gg-wa-msg-act:hover{background:rgba(15,23,42,.06);color:#0f172a;}
+            .gg-wa-msg-act.quote{color:#059669;}
+            .gg-wa-msg-act.quote:hover{background:#ecfdf5;color:#047857;}
+            .gg-wa-msg-act.trans{color:#4f46e5;}
+            .gg-wa-msg-act.trans:hover{background:#eef2ff;color:#4338ca;}
+            .gg-wa-bubble{display:inline-flex;flex-direction:column;gap:6px;width:fit-content;max-width:72%;padding:10px 14px;border-radius:16px;font-size:13.5px;line-height:1.55;word-break:break-word;box-shadow:0 1px 2px rgba(15,23,42,.05);}
+            .gg-wa-bubble.in{background:#ffffff;color:#0f172a;border:1px solid rgba(15,23,42,.06);border-top-left-radius:4px;}
+            .gg-wa-bubble.out{background:#e3f8ec;color:#0f172a;border:1px solid rgba(16,185,129,.16);border-top-right-radius:4px;}
+            .gg-wa-bubble.is-file-bubble{padding:0;background:transparent;border:none;box-shadow:none;max-width:340px;}
+            .gg-wa-bubble-text{white-space:pre-wrap;word-break:break-word;margin:0;}
+            /* 富文本：WhatsApp 的行内标记 + 自动链接 + 可点击的手机号 */
+            .gg-wa-bubble-text strong{font-weight:700;}
+            .gg-wa-bubble-text em{font-style:italic;}
+            .gg-wa-bubble-text del{opacity:.55;}
+            .gg-wa-bubble-text code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;padding:1px 5px;border-radius:4px;background:rgba(11,20,26,.06);}
+            .gg-wa-bubble-text a.gg-wa-link{color:#027eb5;text-decoration:underline;text-underline-offset:2px;word-break:break-all;}
+            .gg-wa-bubble-text a.gg-wa-phonelink{color:#027eb5;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px;cursor:pointer;font-variant-numeric:tabular-nums;}
+            .gg-wa-bubble-text a.gg-wa-phonelink:hover{text-decoration-style:solid;background:rgba(2,126,181,.08);border-radius:3px;}
+            .gg-wa-bubble-trans a.gg-wa-link,.gg-wa-bubble-trans a.gg-wa-phonelink{color:#027eb5;}
+            .gg-wa-bubble-trans{padding-top:6px;border-top:1px dashed rgba(100,116,139,.28);font-size:12px;color:#475569;line-height:1.5;}
+            .gg-wa-quoted-card{padding:6px 10px;border-left:3px solid #10b981;border-radius:7px;background:rgba(15,23,42,.045);font-size:11.5px;line-height:1.45;color:#475569;margin-bottom:2px;}
+            .gg-wa-quoted-card strong{display:block;font-size:11px;color:#047857;margin-bottom:1px;}
+            .gg-wa-unread-pill{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#10b981;color:#fff;font-size:10.5px;font-weight:700;flex-shrink:0;font-variant-numeric:tabular-nums;}
+            .gg-wa-quote-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 14px 6px;padding:7px 11px;border-radius:9px;background:#f0fdf4;border:1px solid #bbf7d0;border-left:3px solid #10b981;font-size:12px;color:#334155;}
+            /* Mainstream WeCom / Slack / WhatsApp style File Card */
+            .gg-wa-file-card{display:flex;flex-direction:column;width:296px;max-width:100%;border-radius:13px;background:#ffffff;border:1px solid rgba(15,23,42,.09);box-shadow:0 2px 8px rgba(15,23,42,.05);overflow:hidden;transition:box-shadow .16s,border-color .16s;}
+            .gg-wa-file-card:hover{border-color:rgba(15,23,42,.16);box-shadow:0 4px 14px rgba(15,23,42,.08);}
+            .gg-wa-file-main{display:flex;align-items:center;gap:12px;padding:12px 14px;}
+            .gg-wa-file-icon{width:42px;height:46px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;letter-spacing:.03em;flex-shrink:0;position:relative;}
+            .gg-wa-file-icon::after{content:"";position:absolute;top:0;right:0;width:10px;height:10px;border-bottom-left-radius:4px;background:rgba(255,255,255,.55);}
+            .gg-wa-file-icon.pdf{background:linear-gradient(135deg,#fee2e2 0%,#fecaca 100%);color:#dc2626;}
+            .gg-wa-file-icon.doc{background:linear-gradient(135deg,#dbeafe 0%,#bfdbfe 100%);color:#2563eb;}
+            .gg-wa-file-icon.xls{background:linear-gradient(135deg,#d1fae5 0%,#a7f3d0 100%);color:#059669;}
+            .gg-wa-file-icon.ppt{background:linear-gradient(135deg,#fef3c7 0%,#fde68a 100%);color:#d97706;}
+            .gg-wa-file-icon.zip{background:linear-gradient(135deg,#f1f5f9 0%,#e2e8f0 100%);color:#475569;}
+            .gg-wa-file-icon.txt{background:linear-gradient(135deg,#e0e7ff 0%,#c7d2fe 100%);color:#4f46e5;}
+            .gg-wa-file-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;}
+            .gg-wa-file-name{font-size:13px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35;}
+            .gg-wa-file-sub{font-size:11.5px;color:#64748b;display:flex;align-items:center;gap:6px;}
+            .gg-wa-file-caption{padding:8px 14px;border-top:1px solid #f1f5f9;background:#fafbfd;font-size:12.5px;color:#334155;line-height:1.5;white-space:pre-wrap;word-break:break-word;}
+            .gg-wa-file-foot{display:flex;align-items:center;border-top:1px solid #f1f5f9;background:#fcfdfe;}
+            .gg-wa-file-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;border:none;background:transparent;color:#475569;font-size:12px;font-weight:600;cursor:pointer;transition:background .14s,color .14s;}
+            .gg-wa-file-btn + .gg-wa-file-btn{border-left:1px solid #f1f5f9;}
+            .gg-wa-file-btn:hover{background:#f1f5f9;color:#0f172a;}
+            .gg-wa-file-btn.primary{color:#059669;}
+            .gg-wa-file-btn.primary:hover{background:#ecfdf5;color:#047857;}
+            .gg-wa-preview-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.56);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;}
+            .gg-wa-preview-dialog{width:min(920px,94vw);max-height:88vh;background:#fff;border-radius:16px;border:1px solid #e2e8f0;box-shadow:0 24px 64px rgba(15,23,42,.28);display:flex;flex-direction:column;overflow:hidden;}
+            .gg-wa-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid #eef2f6;background:#ffffff;}
+            .gg-wa-preview-body{flex:1;overflow:auto;background:#f1f5f9;min-height:360px;display:flex;align-items:center;justify-content:center;padding:14px;}
+            /* Compact AI Reply Bar */
+            .gg-wa-ai-bar{display:flex;flex-direction:column;gap:6px;padding:8px 16px;background:#fafbff;border-top:1px solid #eef2f6;flex-shrink:0;}
+            .gg-wa-ai-chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+            .gg-wa-ai-chips::-webkit-scrollbar{display:none;}
+            .gg-wa-ai-chip{display:inline-flex;align-items:center;gap:5px;max-width:230px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #e0e7ff;color:#1e1b4b;font-size:11.5px;cursor:pointer;white-space:nowrap;transition:all .14s;flex-shrink:0;}
+            .gg-wa-ai-chip:hover{border-color:#6366f1;background:#eef2ff;color:#312e81;}
+            .gg-wa-kb-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:#eef2ff;color:#4338ca;font-size:10.5px;border:1px solid #c7d2fe;cursor:pointer;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;}
+            .gg-wa-kb-pill:hover{background:#e0e7ff;}
+            /* Unified Mainstream Composer (WeCom / Slack / Intercom style) */
+            .gg-wa-composer{position:relative;display:flex;flex-direction:column;background:#ffffff;border-top:1px solid #e5e7eb;flex-shrink:0;}
+            .gg-wa-emoji-pop{position:absolute;left:12px;bottom:calc(100% + 8px);width:320px;max-width:calc(100% - 24px);background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,.16);z-index:60;overflow:hidden;display:flex;flex-direction:column;}
+            .gg-wa-emoji-pop[hidden]{display:none!important;}
+            .gg-wa-emoji-tabs{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid #f1f5f9;background:#fafbfd;}
+            .gg-wa-emoji-tab{border:none;background:transparent;padding:4px 9px;border-radius:7px;font-size:11.5px;font-weight:600;color:#64748b;cursor:pointer;transition:all .12s;}
+            .gg-wa-emoji-tab:hover{background:#f1f5f9;color:#0f172a;}
+            .gg-wa-emoji-tab.active{background:#eef2ff;color:#4f46e5;}
+            .gg-wa-emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:8px;max-height:208px;overflow:auto;}
+            .gg-wa-emoji-item{height:34px;border:none;background:transparent;border-radius:8px;font-size:19px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .1s,transform .1s;}
+            .gg-wa-emoji-item:hover{background:#f1f5f9;transform:scale(1.16);}
+            .gg-wa-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;border-bottom:1px solid #f1f5f9;flex-wrap:wrap;}
+            .gg-wa-tool-group{display:flex;align-items:center;gap:2px;}
+            .gg-wa-icon-btn{width:30px;height:30px;border:none;border-radius:8px;background:transparent;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:all .14s;padding:0;}
+            .gg-wa-icon-btn:hover{background:#f1f5f9;color:#0f172a;}
+            .gg-wa-icon-btn:disabled{cursor:progress;opacity:.55;}
+            .gg-wa-icon-btn.is-busy{color:#00a884;animation:ggWaBusyPulse 1.1s ease-in-out infinite;}
+            @keyframes ggWaBusyPulse{0%,100%{opacity:.45;transform:scale(.94);}50%{opacity:1;transform:scale(1);}}
+            .gg-wa-icon-btn svg{width:17px;height:17px;stroke-width:1.8;}
+            .gg-wa-trans-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+            .gg-wa-lang-select{height:26px;font-size:11.5px;padding:0 8px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#334155;outline:none;cursor:pointer;}
+            .gg-wa-lang-select:hover{border-color:#cbd5e1;background:#fff;}
+            .gg-wa-ghost-btn{height:26px;padding:0 9px;border-radius:7px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:11.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all .14s;}
+            .gg-wa-ghost-btn:hover{background:#f8fafc;border-color:#cbd5e1;color:#0f172a;}
+            .gg-wa-textarea{width:100%;border:none!important;outline:none!important;box-shadow:none!important;background:transparent!important;padding:10px 16px 6px;font-size:13.5px;line-height:1.55;color:#0f172a;resize:none;min-height:60px;max-height:130px;font-family:inherit;}
+            .gg-wa-textarea::placeholder{color:#94a3b8;}
+            .gg-wa-composer-foot{display:flex;align-items:center;justify-content:space-between;padding:4px 14px 10px;}
+            .gg-wa-send-btn{height:34px;padding:0 16px;border-radius:9px;border:none;background:#4f46e5;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 1px 3px rgba(79,70,229,.25);transition:all .14s;}
+            .gg-wa-send-btn:hover{background:#4338ca;box-shadow:0 2px 6px rgba(79,70,229,.32);}
+            .gg-wa-send-btn:disabled{opacity:.55;cursor:not-allowed;}
+            .gg-wa-tabs{display:flex;gap:4px;padding:4px;background:#f1f5f9;border-radius:9px;}
+            .gg-wa-tab{flex:1;border:0;background:transparent;padding:6px 8px;border-radius:7px;font-size:12px;font-weight:600;color:#64748b;cursor:pointer;transition:all .14s;}
+            .gg-wa-tab.active{background:#fff;color:#0f766e;box-shadow:0 1px 3px rgba(15,23,42,.08);}
+            .gg-wa-box{padding:10px 12px;border-radius:10px;border:1px solid #eef2f6;background:#fafbfd;font-size:12px;line-height:1.55;}
+            /* ===== 输入区重排（清噪版） ===== */
+            /* AI 推荐条：标题一行 + 话术一行 + 资料抽屉，不再两行 chip 混排 */
+            .gg-wa-ai-bar{gap:5px;padding:7px 16px 8px;}
+            .gg-wa-ai-head{display:flex;align-items:center;gap:6px;min-height:18px;}
+            .gg-wa-ai-title{font-size:11.5px;font-weight:700;color:#4338ca;flex-shrink:0;}
+            .gg-wa-ai-status{font-size:10.5px;color:#0f766e;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:1px 8px;flex-shrink:0;}
+            .gg-wa-ai-status[hidden]{display:none!important;}
+            .gg-wa-ai-spacer{flex:1 1 auto;}
+            .gg-wa-ai-refresh{border:none;background:none;color:#4f46e5;font-size:11px;font-weight:600;cursor:pointer;padding:0 4px;flex-shrink:0;font-family:inherit;}
+            .gg-wa-ai-refresh:disabled{opacity:.55;cursor:progress;}
+            .gg-wa-ai-empty{font-size:11.5px;color:#94a3b8;}
+            .gg-wa-ai-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+            .gg-wa-ai-chip{max-width:360px;}
+            .gg-wa-ai-chip [data-gg-ai-direct]{opacity:0;transition:opacity .12s;}
+            .gg-wa-ai-chip:hover [data-gg-ai-direct]{opacity:1;}
+            /* 知识库素材：收进「资料」抽屉，标题不再被截断 */
+            .gg-wa-kb-btn{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;font-size:10.5px;font-weight:600;cursor:pointer;flex-shrink:0;font-family:inherit;transition:all .12s;}
+            .gg-wa-kb-btn:hover{background:#e0e7ff;}
+            .gg-wa-kb-btn.on{background:#4f46e5;border-color:#4f46e5;color:#fff;}
+            .gg-wa-kb-btn[hidden]{display:none!important;}
+            .gg-wa-kb-panel{border:1px solid #e0e7ff;background:#fff;border-radius:10px;padding:8px 10px;box-shadow:0 6px 18px rgba(30,27,75,.07);}
+            .gg-wa-kb-panel[hidden]{display:none!important;}
+            .gg-wa-kb-panel-head{font-size:10.5px;color:#64748b;margin-bottom:6px;}
+            .gg-wa-kb-list{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto;}
+            .gg-wa-kb-item{display:block;width:100%;text-align:left;border:1px solid #eef2f6;background:#fafbff;border-radius:8px;padding:6px 9px;cursor:pointer;font-size:11.5px;color:#1e293b;line-height:1.45;font-family:inherit;transition:all .12s;}
+            .gg-wa-kb-item:hover{border-color:#c7d2fe;background:#eef2ff;}
+            .gg-wa-kb-item b{color:#4338ca;font-weight:600;}
+            .gg-wa-kb-item small{display:block;color:#64748b;font-size:10.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            /* 推荐回复搬进右栏：中间只留一行入口，完整话术 + 命中资料落在右栏第一屏 */
+            .gg-wa-ai-mini{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:6px 12px 0;padding:5px 10px;border:1px dashed #cfe9e2;border-radius:9px;background:#f7fdfb;color:#0f766e;font-family:inherit;font-size:11.5px;cursor:pointer;transition:background .14s,border-color .14s;flex-shrink:0;text-align:left;}
+            .gg-wa-ai-mini:hover{background:#eafaf4;border-color:#00a884;}
+            .gg-wa-ai-mini-sum{color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0;} .gg-wa-ai-mini-go{color:#0f766e;font-weight:600;flex-shrink:0;}
+            .gg-wa-tabs.gg-wa-tabs-4{gap:3px;padding:3px;} .gg-wa-tabs-4 .gg-wa-tab{padding:5px 2px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            .gg-wa-reply-head{display:flex;align-items:center;gap:6px;min-height:18px;flex-shrink:0;} .gg-wa-reply-list{display:flex;flex-direction:column;gap:7px;} .gg-wa-reply-tag{font-size:10.5px;font-weight:700;color:#0f766e;display:inline-flex;align-items:center;gap:4px;} .gg-wa-reply-acts{display:flex;gap:5px;margin-top:1px;}
+            .gg-wa-reply-card{border:1px solid #e6f2ee;background:#fbfefd;border-radius:10px;padding:8px 9px;display:flex;flex-direction:column;gap:5px;transition:border-color .12s,box-shadow .12s;} .gg-wa-reply-card:hover{border-color:#b7e6d5;box-shadow:0 2px 8px rgba(0,168,132,.07);} .gg-wa-reply-text{font-size:12px;line-height:1.5;color:#1e293b;max-height:6em;overflow:auto;white-space:pre-wrap;word-break:break-word;} .gg-wa-reply-acts .btn{height:24px;padding:0 9px;font-size:11px;border-radius:7px;}
+            .gg-wa-kb-sec{border-top:1px dashed #e2e8f0;padding-top:8px;display:flex;flex-direction:column;gap:6px;} .gg-wa-kb-sec[hidden]{display:none!important;} .gg-wa-kb-sec-head{font-size:10.5px;font-weight:700;color:#475569;display:flex;align-items:center;gap:5px;} .gg-wa-kb-count{background:#e9f7f3;color:#0f766e;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;}
+            /* ≤1180px 右栏默认隐藏：点中间入口切成浮层，窄屏也能看推荐 */
+            @media (max-width:1180px){.gg-wa-right.is-floating{display:flex!important;position:fixed;right:10px;top:74px;bottom:10px;width:320px;z-index:90;box-shadow:0 18px 50px rgba(15,23,42,.22);border-color:#cbd5e1;}.gg-wa-right.is-floating #waKnowledgeCloseBtn{display:inline-flex!important;}}
+            /* 一体化输入框：工具栏与发送并进框内（用 order 重排，不搬 DOM） */
+            .gg-wa-composer{margin:4px 12px 10px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;transition:border-color .14s,box-shadow .14s;}
+            .gg-wa-composer:focus-within{border-color:#c7d2fe;box-shadow:0 0 0 3px rgba(79,70,229,.10);}
+            .gg-wa-composer #ggWaQuoteBar{order:1;}
+            .gg-wa-composer .gg-wa-textarea{order:2;min-height:56px;padding:9px 12px 2px;font-size:13.5px;}
+            .gg-wa-composer .gg-wa-toolbar{order:3;border-bottom:none;padding:3px 8px 6px;flex-wrap:wrap;row-gap:5px;}
+            .gg-wa-composer .gg-wa-tool-group{gap:0;}
+            .gg-wa-composer .gg-wa-icon-btn{width:28px;height:28px;}
+            .gg-wa-composer .gg-wa-trans-group{margin-left:auto;flex-wrap:nowrap;gap:6px;}
+            .gg-wa-composer .gg-wa-send-btn{height:32px;padding:0 14px;margin-left:2px;}
+            .gg-wa-composer-foot{display:none!important;}
+            /* ===== 配色收敛：去靛蓝紫，改 WhatsApp 青绿 + 米色画布（贴近网页版） ===== */
+            .gg-wa-send-btn{background:#00a884;box-shadow:0 1px 3px rgba(0,168,132,.25);}
+            .gg-wa-send-btn:hover{background:#008f72;box-shadow:0 2px 6px rgba(0,168,132,.32);}
+            .gg-wa-canvas{background:#efeae2;}
+            .gg-wa-bubble.out{background:#d9fdd3;border-color:rgba(0,0,0,.05);}
+            .gg-wa-ai-title,.gg-wa-ai-refresh{color:#0f766e;}
+            .gg-wa-ai-chip{border-color:#d7ede7;color:#134e4a;}
+            .gg-wa-ai-chip:hover{border-color:#00a884;background:#e9f7f3;color:#0f766e;}
+            .gg-wa-kb-pill,.gg-wa-kb-btn{border-color:#c8e8e0;background:#e9f7f3;color:#0f766e;}
+            .gg-wa-kb-pill:hover,.gg-wa-kb-btn:hover{background:#d7f0e9;}
+            .gg-wa-kb-btn.on{background:#00a884;border-color:#00a884;}
+            .gg-wa-kb-panel{border-color:#d7ede7;}
+            .gg-wa-kb-item{border-color:#eef3f2;background:#f7fbfa;}
+            .gg-wa-kb-item:hover{border-color:#c8e8e0;background:#e9f7f3;}
+            .gg-wa-kb-item b{color:#0f766e;}
+            .gg-wa-composer:focus-within{border-color:#9fd8cb;box-shadow:0 0 0 3px rgba(0,168,132,.12);}
+            .gg-wa-search:focus{box-shadow:0 0 0 3px rgba(0,168,132,.10)!important;}
+            .gg-wa-msg-act.trans{color:#0f766e;}
+            .gg-wa-msg-act.trans:hover{background:#e9f7f3;color:#0d9488;}
+            .gg-wa-tab.active{color:#0f766e;}
+            .gg-wa-emoji-tab.active{background:#e9f7f3;color:#0f766e;}
+            .gg-wa-item.active{background:#eafaf4;border-color:#b7e6d5;}
+            .gg-wa-file-icon.txt{background:linear-gradient(135deg,#e9f7f3 0%,#cdebe2 100%);color:#0f766e;}
+            .gg-wa-file-btn.primary{color:#0f766e;}
+            .gg-wa-file-btn.primary:hover{background:#e9f7f3;color:#0d9488;}
+            /* ===== 对齐 WhatsApp Web 的气泡语言 =====
+               1) 时间/发送状态从「气泡上方的 meta 行」挪进气泡右下角（网页版的关键识别点）；
+               2) 引用/复制/翻译改成 hover 才浮出的气泡外侧工具条，不再常驻占位；
+               3) 圆角收到 7.5px，连续同侧消息按 first/middle/last 收角；
+               4) 图片/视频近乎贴边（3px 内边距）+ 时间做成压在媒体上的半透明胶囊；
+               5) 语音用波形+播放键，不再用浏览器原生 audio 控件。 */
+            .gg-wa-canvas{background:#efeae2;gap:3px;padding:14px 26px 18px;}
+            .gg-wa-row{display:flex;flex-direction:column;max-width:100%;margin-top:9px;}
+            .gg-wa-row.in{align-items:flex-start;}.gg-wa-row.out{align-items:flex-end;}
+            /* 宽度上限必须挂在 wrap 上：直接给 .gg-wa-bubble 写 max-width:65% 时，
+               百分比是相对 wrap 解析的，而 wrap 自身又是 fit-content —— 形成循环依赖，
+               浏览器会把 max-width 退化成 min-content，长英文句子就被挤成一字一行。
+               挂到 wrap（父级是撑满的 .gg-wa-row）就恢复成「画布宽度的 65%」。 */
+            .gg-wa-bubble-wrap{position:relative;display:flex;max-width:65%;}
+            .gg-wa-row.out .gg-wa-bubble-wrap{justify-content:flex-end;}
+            .gg-wa-msg-actions{position:absolute;top:2px;display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:8px;background:rgba(255,255,255,.94);box-shadow:0 1px 4px rgba(15,23,42,.14);opacity:0;pointer-events:none;transition:opacity .12s;z-index:3;}
+            .gg-wa-row.in .gg-wa-msg-actions{left:calc(100% + 6px);}
+            .gg-wa-row.out .gg-wa-msg-actions{right:calc(100% + 6px);}
+            .gg-wa-row:hover .gg-wa-msg-actions{opacity:1;pointer-events:auto;}
+            .gg-wa-msg-act{font-size:11px;padding:1px 5px;}
+            .gg-wa-bubble{display:inline-flex;flex-direction:column;gap:2px;width:fit-content;max-width:100%;padding:6px 9px 6px 9px;border-radius:7.5px;font-size:14.2px;line-height:1.42;word-break:break-word;box-shadow:0 1px .5px rgba(11,20,26,.13);border:none;}
+            .gg-wa-bubble.in{background:#ffffff;color:#111b21;border-top-left-radius:7.5px;}
+            .gg-wa-bubble.out{background:#d9fdd3;color:#111b21;border-top-right-radius:7.5px;}
+            .gg-wa-bubble.g-first.in{border-top-left-radius:7.5px;}
+            .gg-wa-bubble.g-first.out{border-top-right-radius:7.5px;}
+            .gg-wa-bubble.g-middle.in{border-top-left-radius:2.5px;}
+            .gg-wa-bubble.g-middle.out{border-top-right-radius:2.5px;}
+            .gg-wa-bubble.g-last.in{border-top-left-radius:2.5px;}
+            .gg-wa-bubble.g-last.out{border-top-right-radius:2.5px;}
+            .gg-wa-row.in + .gg-wa-row.in .gg-wa-bubble{border-top-left-radius:2.5px;}
+            .gg-wa-row.out + .gg-wa-row.out .gg-wa-bubble{border-top-right-radius:2.5px;}
+            .gg-wa-bubble-sender{font-size:12.5px;font-weight:600;color:#00a884;margin-bottom:1px;}
+            .gg-wa-bubble-text{white-space:pre-wrap;word-break:break-word;margin:0;display:block;}
+            .gg-wa-bubble-time{display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:1.15;color:#667781;font-variant-numeric:tabular-nums;white-space:nowrap;user-select:none;}
+            .gg-wa-bubble-timerow{display:flex;justify-content:flex-end;margin-top:1px;}
+            .gg-wa-bubble-timerow .gg-wa-bubble-time{float:none;margin:0;}
+            /* 勾的颜色取 WhatsApp 自己的灰 #667781：之前用 #8696a0 在 #d9fdd3 气泡上几乎看不见 */
+            .gg-wa-tick{display:inline-flex;align-items:center;color:#667781;}
+            .gg-wa-tick.is-read{color:#53bdeb;}
+            .gg-wa-tick.is-failed{color:#ea0038;}
+            /* 会话列表里的勾要小一号，跟着预览文字基线走 */
+            .gg-wa-item .gg-wa-tick{vertical-align:-2px;margin-right:3px;}
+            .gg-wa-item .gg-wa-tick svg{width:13px;height:13px;}
+            /* 译文块：原来用 flex 排「小绿点 + 文字」，一旦文字里出现链接（手机号/URL）就会
+               被拆成多个 flex item，每个压成最小宽度，整段变成竖排乱码。改成块级 + 行内绿点。 */
+            .gg-wa-bubble-trans{margin-top:4px;padding-top:5px;border-top:1px dashed rgba(100,116,139,.3);font-size:12.5px;color:#3b4a54;line-height:1.5;display:block;}
+            .gg-wa-bubble-trans .gg-wa-trans-dot{display:inline-block;width:6px;height:6px;border-radius:999px;background:#00a884;margin:0 6px 1px 0;vertical-align:middle;}
+            .gg-wa-quoted-card{padding:5px 8px;border-left:3px solid #00a884;border-radius:5px;background:rgba(11,20,26,.05);font-size:12px;line-height:1.4;color:#3b4a54;margin-bottom:2px;}
+            .gg-wa-quoted-card strong{display:block;font-size:11.5px;color:#00a884;margin-bottom:1px;}
+            /* 系统提示行（通话记录 / 系统消息），居中灰字，不占气泡 */
+            .gg-wa-system{display:flex;justify-content:center;margin:8px 0 2px;}
+            .gg-wa-system span{padding:3px 10px;border-radius:7px;background:rgba(255,255,255,.86);box-shadow:0 1px 1px rgba(11,20,26,.08);font-size:12px;color:#54656f;}
+            /* 日期分隔胶囊 */
+            .gg-wa-day{display:flex;justify-content:center;margin:14px 0 4px;}
+            .gg-wa-day span{padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 1px rgba(11,20,26,.1);font-size:12px;font-weight:500;color:#54656f;letter-spacing:.01em;}
+            /* 图片 / 视频：贴边 + 时间压底 */
+            /* 媒体气泡整块按 326px 封顶，图片再 100% 填满，避免「图片 326 / 配文更宽」时右侧留一条空白 */
+            .gg-wa-bubble.is-media-bubble{padding:3px 3px 3px 3px;background:#fff;max-width:332px;}
+            .gg-wa-bubble.is-media-bubble.out{background:#d9fdd3;}
+            .gg-wa-canvas > *:first-child{margin-top:auto;}
+            /* 只有「纯媒体、无配文」的气泡才把时间压到媒体上（WhatsApp 的胶囊样式）；
+               带配文的媒体气泡，时间照常在配文下面一行，避免压在文字上 */
+            .gg-wa-bubble.is-media-bubble:not(:has(.gg-wa-bubble-text)) .gg-wa-bubble-timerow{margin-top:-22px;margin-right:5px;z-index:2;}
+            .gg-wa-bubble.is-media-bubble:not(:has(.gg-wa-bubble-text)) .gg-wa-bubble-time{padding:1px 6px;border-radius:8px;background:rgba(11,20,26,.42);color:#f2f5f6;backdrop-filter:blur(2px);}
+            .gg-wa-bubble.is-media-bubble:not(:has(.gg-wa-bubble-text)) .gg-wa-tick{color:rgba(255,255,255,.92);}
+            .gg-wa-bubble.is-media-bubble:not(:has(.gg-wa-bubble-text)) .gg-wa-tick.is-read{color:#7ee0ff;}
+            .gg-wa-bubble.is-media-bubble .gg-wa-bubble-text{padding:2px 6px 4px;}
+            /* 媒体尺寸的规矩（对齐 WhatsApp Web）：
+               图片/视频按原始比例整幅显示，不裁剪、不拉伸；小图不放大、大图按上限缩。
+               原来这里是 width:100% + object-fit:cover，等于把所有图都裁成一条横幅，
+               竖图只能看见中间一小块 —— 这才是「图片预览大小不对」的根因。 */
+            .gg-wa-bubble.is-media-bubble{max-width:340px;}
+            .gg-wa-media-frame{display:block;border:none;padding:0;background:transparent;cursor:pointer;position:relative;border-radius:8px;overflow:hidden;max-width:100%;line-height:0;} .gg-wa-media-missing{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:11px 13px;border-radius:9px;border:1px dashed #cbd5e1;background:#f8fafc;color:#64748b;font-size:12px;line-height:1.35;max-width:250px;} .gg-wa-media-missing-ico{font-size:15px;flex-shrink:0;line-height:1;} .gg-wa-media-missing-txt{font-weight:600;color:#334155;} .gg-wa-media-missing-hint{flex-basis:100%;font-size:10.5px;color:#94a3b8;}
+            .gg-wa-bubble.is-media-bubble .gg-wa-media-frame{width:auto;}
+            .gg-wa-media-frame img{display:block;width:auto;height:auto;max-width:min(320px,100%);max-height:min(420px,46vh);min-width:64px;min-height:48px;border-radius:8px;object-fit:contain;background:#e9edef;}
+            .gg-wa-media-frame video{display:block;width:320px;max-width:100%;max-height:min(400px,46vh);border-radius:8px;object-fit:contain;background:#0b141a;}
+            /* 图片还没加载出来时给一块轻骨架，避免先闪一下 64x48 的小灰块再跳成大图 */
+            .gg-wa-media-frame img:not([src]),.gg-wa-media-frame img[src=""]{background:linear-gradient(100deg,#eef1f3 30%,#e3e8ec 50%,#eef1f3 70%);background-size:220% 100%;animation:gg-wa-shimmer 1.2s linear infinite;}
+            @keyframes gg-wa-shimmer{from{background-position:120% 0;}to{background-position:-20% 0;}}
+            .gg-wa-video-frame{background:#0b141a;}
+            .gg-wa-video-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;pointer-events:none;}
+            .gg-wa-video-play::before{content:"";position:absolute;width:48px;height:48px;border-radius:999px;background:rgba(11,20,26,.45);box-shadow:0 2px 8px rgba(0,0,0,.3);}
+            .gg-wa-video-play svg{position:relative;margin-left:2px;}
+            /* 语音：波形 + 播放键 */
+            .gg-wa-bubble.is-voice-bubble{min-width:232px;}
+            .gg-wa-voice{--gg-wa-voice-on:#00a884;--gg-wa-voice-off:#9aa7ad;display:flex;align-items:center;gap:10px;padding:2px 2px 1px;}
+            .gg-wa-voice-play{width:34px;height:34px;flex-shrink:0;border-radius:999px;border:none;background:#00a884;color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .14s;}
+            .gg-wa-voice-play:hover{background:#008f72;}
+            .gg-wa-voice-wave{flex:1;display:flex;align-items:center;gap:1.5px;height:24px;cursor:pointer;min-width:150px;}
+            .gg-wa-voice-wave i{flex:1;min-width:2.5px;border-radius:999px;background:var(--gg-wa-voice-off);transition:background .1s;}
+            .gg-wa-voice-icon-pause{display:none;}
+            .gg-wa-voice.is-playing .gg-wa-voice-icon-pause{display:inline;}
+            .gg-wa-voice.is-playing .gg-wa-voice-icon-play{display:none;}
+            .gg-wa-voice.is-playing .gg-wa-voice-play{background:#008f72;}
+            .gg-wa-voice-dur{font-size:11.5px;color:#667781;font-variant-numeric:tabular-nums;flex-shrink:0;}
+            .gg-wa-voice.is-broken .gg-wa-voice-wave{opacity:.4;}
+            .gg-wa-voice.is-broken .gg-wa-voice-play{background:#8696a0;}
+            /* 文件卡：图标 + 名 + 右侧下载箭头 */
+            .gg-wa-file-card{width:312px;border-radius:8px;background:#fff;border:none;box-shadow:0 1px .5px rgba(11,20,26,.13);}
+            .gg-wa-file-card:hover{border-color:transparent;box-shadow:0 2px 8px rgba(11,20,26,.16);}
+            .gg-wa-file-main{padding:10px 10px;gap:10px;}
+            .gg-wa-file-icon{width:34px;height:40px;border-radius:5px;font-size:9.5px;}
+            .gg-wa-file-dl{width:30px;height:30px;flex-shrink:0;border:none;border-radius:999px;background:transparent;color:#54656f;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s,color .12s;}
+            .gg-wa-file-dl:hover{background:#f0f2f5;color:#111b21;}
+            .gg-wa-file-caption{padding:0 10px 8px;border-top:none;background:transparent;font-size:13.5px;color:#111b21;}
+            .gg-wa-file-foot{border-top:1px solid #f0f2f5;background:transparent;}
+            .gg-wa-file-btn{height:32px;font-size:12.5px;}
+            /* 灯箱 */
+            .gg-wa-lightbox{position:fixed;inset:0;z-index:10000;background:rgba(11,20,26,.96);display:flex;align-items:center;justify-content:center;padding:32px;}
+            .gg-wa-lightbox-inner{max-width:92vw;max-height:84vh;display:flex;align-items:center;justify-content:center;}
+            /* 灯箱里按原始尺寸显示，只有超出视口才缩；不再强制拉宽到 1000px（小图会被放大成马赛克）。
+               指甲盖大的缩略图给一个 320px 的下限，否则点开还不如气泡里大。 */
+            .gg-wa-lightbox-inner img{width:auto;height:auto;min-width:min(320px,92vw);max-width:92vw;max-height:84vh;object-fit:contain;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.5);}
+            .gg-wa-lightbox-inner video{max-width:92vw;max-height:84vh;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.5);}
+            .gg-wa-lightbox-bar{position:absolute;top:16px;right:20px;display:flex;gap:8px;}
+            .gg-wa-lightbox-btn{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#e9edef;font-size:12.5px;padding:6px 12px;border-radius:8px;cursor:pointer;text-decoration:none;transition:background .12s;}
+            .gg-wa-lightbox-btn:hover{background:rgba(255,255,255,.2);}
+
+            /* 右侧面板里的主按钮（客户全景 / 同步本会话跟进）原来还是靛蓝，跟着本页改成青绿 */
+            .gg-wa-right .btn.primary{background:#00a884;border-color:#00a884;color:#fff;}
+            .gg-wa-right .btn.primary:hover{background:#008f72;border-color:#008f72;}
+
+            /* 新聊天弹窗：主按钮用 WhatsApp 青绿，和聊天页保持一致（默认的靛蓝在这页很跳） */
+            .modal.wa-newchat-modal{max-width:430px;}
+            .modal.wa-newchat-modal .btn.primary{background:#00a884;border-color:#00a884;color:#fff;}
+            .modal.wa-newchat-modal .btn.primary:hover{background:#008f72;border-color:#008f72;}
+            .modal.wa-newchat-modal .form-field{margin-bottom:12px;}
+            .modal.wa-newchat-modal code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;padding:1px 4px;border-radius:4px;background:rgba(11,20,26,.06);}
+
+            /* ===== 收起左侧全局导航 =====
+               进聊天后会话列表和消息区都嫌窄，把 248px 的导航栏整块收掉（不是缩成图标条，
+               缩成图标条还是占地方且点了就跳走）。收起状态只在本视图生效：CSS 用
+               body.is-whatsapp-view 双类限定，切去别的页面导航自动回来，不用做额外清理。
+               ≤760px 时 .sidebar 是顶部横排导航，收起等于没法切页，所以在那里不生效。 */
+            .gg-wa-navfold{height:30px;padding:0 10px 0 9px;display:inline-flex;align-items:center;gap:5px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:500;cursor:pointer;flex-shrink:0;transition:background .14s,border-color .14s,color .14s;}
+            .gg-wa-navfold:hover{background:#f8fafc;border-color:#cbd5e1;color:#0f172a;}
+            .gg-wa-navfold svg{width:15px;height:15px;flex-shrink:0;transition:transform .18s;}
+            /* 图标读音：一块面板 + 左边实心那一栏（就是侧栏）。收起后左栏消失，图形自己说明状态 */
+            .gg-wa-navfold-col{transition:opacity .16s;}
+            .gg-wa-navfold.is-folded .gg-wa-navfold-col{opacity:0;}
+            .gg-wa-navfold.is-folded{background:#e9f7f3;border-color:#8fd4c4;color:#0f766e;}
+            @media (max-width:1180px){.gg-wa-navfold-txt{display:none;}}
+            /* ≤760px 侧栏是顶部横排导航，收起等于没法切页，按钮干脆不给（给了也点不出效果） */
+            @media (max-width:760px){.gg-wa-navfold{display:none;}}
+
+            @media (min-width:761px){
+              body.is-whatsapp-view.wa-nav-folded .shell{grid-template-columns:0 minmax(0,1fr);}
+              /* 不能用 display:none —— 网格会跳过它，main 顶上第 1 条轨道（0px）直接塌掉。
+                 保留成网格项、宽度跟随轨道归零，再裁掉内容。 */
+              body.is-whatsapp-view.wa-nav-folded .sidebar{padding:0;border-right:0;overflow:hidden;visibility:hidden;}
+            }
+            /* 多出来的宽度主要给会话列表（290 → 380），剩下的给聊天区和右侧面板 */
+            @media (min-width:1181px){
+              body.is-whatsapp-view.wa-nav-folded .gg-wa-grid{grid-template-columns:380px minmax(0,1fr) 320px;}
+            }
+          </style>
+
+          <div class="gg-wa-shell">
+            <div class="gg-wa-topbar" role="note">
+              <div class="gg-wa-topbar-left">
+                <button class="gg-wa-navfold" id="ggWaNavFoldBtn" type="button" aria-pressed="false" title="收起左侧导航，给会话列表腾地方">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3" stroke-width="1.8"/>
+                    <path d="M9.4 5.4v13.2" stroke-width="1.6" opacity=".5"/>
+                    <rect class="gg-wa-navfold-col" x="4.7" y="6.1" width="3.6" height="11.8" rx="1.5" fill="currentColor" stroke="none" opacity=".34"/>
+                  </svg>
+                  <span class="gg-wa-navfold-txt">收起导航</span>
+                </button>
+                <span id="ggWaDot" class="gg-wa-dot"></span>
+                <strong style="font-size:13.5px;color:#0f172a;letter-spacing:-0.01em;">WhatsApp</strong>
+                <span style="color:#cbd5e1;">·</span>
+                <span id="ggWaStatusText" style="font-size:12.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">正在检测连接状态…</span>
+                <span id="ggWaHealthBadge" class="badge blue" style="font-size:11px;padding:2px 8px;flex-shrink:0;">内存检测中</span>
+              </div>
+              <div class="gg-wa-topbar-right">
+                <button class="gg-wa-pill-btn" id="ggWaNewChatBtn" type="button" title="给一个还没在 CRM 里的号码发起聊天">＋ 新聊天</button>
+                <button class="gg-wa-pill-btn" id="ggWaSyncChatsBtn" type="button">↻ 同步对话</button>
+                <button class="gg-wa-pill-btn" id="ggWaFollowupSyncAllBtn" type="button" title="按翻译插件逻辑批量汇总 WhatsApp 对话写入客户跟进 / 自动建线索">📝 同步跟进</button>
+                <button class="gg-wa-pill-btn primary" id="ggWaWakeBtn" type="button" hidden>⚡ 免扫码唤醒</button>
+                <details class="gg-wa-more" id="ggWaMoreMenu">
+                  <summary class="gg-wa-pill-btn">⚙ 连接设置 ▾</summary>
+                  <div class="gg-wa-more-menu">
+                    <div style="font-size:11.5px;font-weight:600;color:#64748b;">网络代理（可选）</div>
+                    <input id="ggWaProxyInput" type="text" placeholder="如 http://127.0.0.1:7890" style="width:100%;font-size:12px;padding:6px 9px;border-radius:8px;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+                      <button class="gg-wa-pill-btn primary" id="ggWaStartScanBtn" type="button" style="justify-content:center;">扫码绑定</button>
+                      <button class="gg-wa-pill-btn" id="ggWaHibernateBtn" type="button" hidden style="justify-content:center;">休眠省内存</button>
+                      <button class="gg-wa-pill-btn" id="ggWaDisconnectBtn" type="button" hidden style="justify-content:center;color:#dc2626;border-color:#fecaca;">断开绑定</button>
+                      <button class="gg-wa-pill-btn" id="waKnowledgeToggleBtn" type="button" style="justify-content:center;">知识库素材</button>
+                    </div>
+                    <a class="gg-wa-pill-btn" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="justify-content:center;width:100%;">↗ 打开 WhatsApp 官方网页版</a>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <section id="ggWaQrBox" hidden class="gg-wa-card" style="display:none;flex-direction:row;padding:16px 20px;align-items:center;gap:20px;flex-wrap:wrap;flex-shrink:0;">
+              <div id="ggWaQrImgWrap" style="width:210px;height:210px;border-radius:12px;border:1px solid #e5e7eb;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                <span style="font-size:12px;color:#64748b;">正在生成二维码…</span>
+              </div>
+              <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;">
+                <h3 style="margin:0;font-size:15px;">手机 WhatsApp 扫码登录（独立浏览器会话）</h3>
+                <p id="ggWaQrHint" style="margin:0;font-size:12.5px;color:#64748b;">打开手机 WhatsApp → 设置 → 已关联的设备 → 关联新设备，扫描左侧二维码。</p>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn" id="ggWaCancelScanBtn" type="button">取消扫码</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="instant-communication-state" id="instantCommunicationState" hidden aria-live="polite">
+              <div class="instant-communication-state-card">
+                <h2 id="instantCommunicationStateTitle">WhatsApp 原生工作台就绪</h2>
+                <p id="instantCommunicationStateMessage">已采用 GoldenGain 浏览器桥接扫码与休眠唤醒模式。</p>
+                <div class="instant-communication-state-actions" id="instantCommunicationStateActions" hidden>
+                  <button class="btn primary" id="instantCommunicationRetry" type="button">重新连接</button>
+                </div>
+              </div>
+            </section>
+
+            <div id="ggWaChatGrid" class="gg-wa-grid">
+              <!-- 左栏：WhatsApp 会话列表 -->
+              <aside class="gg-wa-card" style="padding:12px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px;">
+                  <strong style="font-size:13.5px;color:#0f172a;">WhatsApp 会话</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" id="ggWaUnreadFilterBtn" style="border:1px solid #e2e8f0;background:#f8fafc;color:#475569;border-radius:999px;padding:1px 7px;font-size:10.5px;font-weight:600;cursor:pointer;">仅看未读</button>
+                    <span id="ggWaThreadCount" style="font-size:11px;color:#64748b;">0 个会话</span>
+                  </div>
+                </div>
+                <div class="gg-wa-tabs" style="margin-bottom:8px;">
+                  <button type="button" class="gg-wa-tab active" data-gg-list-mode="chats">我的会话</button>
+                  <button type="button" class="gg-wa-tab" data-gg-list-mode="customers">CRM 客户</button>
+                </div>
+                <input id="ggWaThreadSearch" class="gg-wa-search" type="search" placeholder="搜索联系人、消息或号码">
+                <div id="ggWaThreadList" style="display:flex;flex-direction:column;gap:5px;overflow:auto;flex:1;padding-right:2px;scrollbar-gutter:stable;"></div>
+              </aside>
+
+              <!-- 中栏：对话消息流与发送区 -->
+              <section class="gg-wa-card gg-wa-center" id="ggWaChatPanel">
+                <div id="ggWaChatHead" class="gg-wa-chat-head">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                    <span id="ggWaActiveAvatar" class="gg-wa-avatar" style="background:#e0f2fe;color:#0369a1;width:36px;height:36px;font-size:14px;">W</span>
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;">
+                        <strong id="ggWaActiveTitle" style="font-size:14.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">请选择左侧客户会话</strong>
+                        <span id="ggWaActiveStage" class="badge blue" style="font-size:11px;flex-shrink:0;" hidden></span>
+                      </div>
+                      <div id="ggWaActiveMeta" style="font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">支持文字、图片、语音、视频、文件双向收发</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;flex-wrap:nowrap;">
+                    <label title="收到客户外语消息自动翻译成中文" style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;">
+                      <input id="ggWaAutoTransIn" type="checkbox" checked style="margin:0;accent-color:#4f46e5;">
+                      <span>自动译中</span>
+                    </label>
+                    <button class="gg-wa-ghost-btn" id="ggWaTransAllBtn" type="button" style="height:28px;">译本会话</button>
+                    <a class="gg-wa-ghost-btn" id="ggWaOpenWebLink" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="height:28px;text-decoration:none;" hidden>官方直达</a>
+                  </div>
+                </div>
+
+                <div id="ggWaMessagesList" class="gg-wa-canvas">
+                  <div class="todo-history-empty">从左侧选择客户，或点击顶部「同步对话」拉取手机聊天记录</div>
+                </div>
+
+                <!-- AI 推荐收进右栏，中间只留一行入口，不再压着输入框 -->
+                <button type="button" id="ggWaAiOpenSide" class="gg-wa-ai-mini"><span class="gg-wa-ai-title">✨ 推荐回复</span><span id="ggWaAiMiniSummary" class="gg-wa-ai-mini-sum">选中会话后自动生成话术与资料</span><span class="gg-wa-ai-mini-go">右侧查看 →</span></button>
+
+                <!-- 主流一体化聊天输入区（WeCom / Intercom / Slack 风格） -->
+                <div class="gg-wa-composer">
+                  <div id="ggWaEmojiPopover" class="gg-wa-emoji-pop" hidden>
+                    <div class="gg-wa-emoji-tabs" id="ggWaEmojiTabs">
+                      <button type="button" class="gg-wa-emoji-tab active" data-emoji-cat="frequent">常用</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="faces">表情</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="business">外贸商务</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="gestures">手势符号</button>
+                    </div>
+                    <div class="gg-wa-emoji-grid" id="ggWaEmojiGrid"></div>
+                  </div>
+                  <div class="gg-wa-toolbar">
+                    <div class="gg-wa-tool-group">
+                      <button class="gg-wa-icon-btn" id="ggWaEmojiBtn" type="button" title="插入表情" aria-label="插入表情">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickImageBtn" type="button" title="发送图片（单个 ≤30MB，也可直接拖进来）" aria-label="发送图片">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickFileBtn" type="button" title="发送文件（PDF / Excel / Word / ZIP，单个 ≤30MB）" aria-label="发送文件">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickVideoBtn" type="button" title="发送视频（≤30MB，超 16MB 自动压缩后发出）" aria-label="发送视频">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2.5"/><path d="m17 10 5-3v10l-5-3z"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickAudioBtn" type="button" title="发送语音文件（单个 ≤30MB）" aria-label="发送语音文件">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaRecordVoiceBtn" type="button" title="按住/点击录音" aria-label="录音">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                      </button>
+                      <input id="ggWaImageInput" type="file" accept="image/*" hidden>
+                      <input id="ggWaAudioInput" type="file" accept="audio/*" hidden>
+                      <input id="ggWaVideoInput" type="file" accept="video/*" hidden>
+                      <input id="ggWaFileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.csv" hidden>
+                    </div>
+                    <div class="gg-wa-trans-group">
+                      <label title="输入中文直接发送时，自动翻译成目标外语发给客户" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#475569;cursor:pointer;">
+                        <input id="ggWaAutoTransOut" type="checkbox" style="margin:0;accent-color:#4f46e5;">
+                        <span>自动译外语</span>
+                      </label>
+                      <select id="ggWaTargetLang" class="gg-wa-lang-select">
+                        <option value="auto">目标语：自动</option>
+                        <option value="en">English (英语)</option>
+                        <option value="es">Español (西语)</option>
+                        <option value="fr">Français (法语)</option>
+                        <option value="de">Deutsch (德语)</option>
+                        <option value="ar">العربية (阿语)</option>
+                        <option value="ru">Русский (俄语)</option>
+                        <option value="ja">日本語 (日语)</option>
+                        <option value="pt">Português (葡语)</option>
+                      </select>
+                      <button class="gg-wa-ghost-btn" id="ggWaPreviewTransBtn" type="button">译成外语</button>
+                    </div>
+                    <button class="gg-wa-send-btn" id="ggWaSendBtn" type="button">
+                      <span>发送</span>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    </button>
+                  </div>
+                  <div id="ggWaQuoteBar" class="gg-wa-quote-bar" hidden style="display:none;margin-top:6px;">
+                    <div style="min-width:0;flex:1;">
+                      <strong id="ggWaQuoteSender" style="display:block;font-size:11px;color:#047857;">引用回复</strong>
+                      <div id="ggWaQuoteText" style="font-size:12px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+                    </div>
+                    <button type="button" id="ggWaQuoteCancelBtn" title="取消引用" style="border:none;background:none;color:#64748b;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;">✕</button>
+                  </div>
+                  <textarea id="ggWaComposerInput" class="gg-wa-textarea" rows="2" placeholder="输入消息，或粘贴图片 / 拖入文件发送…" title="Enter 发送 · Shift+Enter 换行 · 可直接拖入文件"></textarea>
+                </div>
+
+                <!-- 拖拽投放层：整个会话面板都是投放区，松手即发（样式在 styles/51-whatsapp.css） -->
+                <div id="ggWaDropMask" class="gg-wa-drop" hidden><div class="gg-wa-drop-card"><span class="gg-wa-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong id="ggWaDropTitle">松开即可发送</strong><span id="ggWaDropSub">图片 / 视频 / PDF / Office / ZIP · 单个 ≤30MB · 可一次拖多个</span></div></div>
+              </section>
+
+              <!-- 右栏：客户信息 / 推荐回复 / 知识库素材 / 快捷话术 -->
+              <aside class="gg-wa-card gg-wa-right" id="waKnowledgeDrawer" style="padding:12px;gap:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <strong style="font-size:13.5px;color:#0f172a;">客户信息 & 智能助手</strong>
+                  <button class="btn" id="waKnowledgeCloseBtn" type="button" style="display:none;">收起</button>
+                </div>
+                <div class="gg-wa-tabs gg-wa-tabs-4" id="ggWaSideTabs">
+                  <button type="button" class="gg-wa-tab active" data-gg-side-tab="reply">推荐回复</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="crm">客户信息</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="kb">素材库</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="tpl">话术</button>
+                </div>
+
+                <div id="ggWaSideReply" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto;padding-right:2px;scrollbar-gutter:stable;">
+                  <div class="gg-wa-reply-head">
+                    <span class="gg-wa-ai-title">✨ AI 话术</span>
+                    <span id="ggWaAiSpeedBadge" class="gg-wa-ai-status" hidden></span>
+                    <span class="gg-wa-ai-spacer"></span>
+                    <button type="button" id="ggWaAiRefreshBtn" class="gg-wa-ai-refresh">↻ AI 精修</button>
+                  </div>
+                  <div id="ggWaAiChips" class="gg-wa-reply-list">
+                    <div class="todo-history-empty" style="padding:12px 0;font-size:11.5px;">选中左侧会话后，自动匹配知识库并生成 3 条话术…</div>
+                  </div>
+                  <div id="ggWaKbSec" class="gg-wa-kb-sec" hidden>
+                    <div class="gg-wa-kb-sec-head">📚 匹配资料<span id="ggWaKbCount" class="gg-wa-kb-count">0</span></div>
+                    <div id="ggWaAiKbHits" class="gg-wa-kb-list"></div>
+                  </div>
+                </div>
+
+                <div id="ggWaSideCrm" hidden style="display:none;flex-direction:column;gap:8px;overflow:auto;flex:1;padding-right:2px;scrollbar-gutter:stable;">
+                  <div class="todo-history-empty" style="padding:14px 0;">选择左侧客户会话查看完整客户档案与跟进记录</div>
+                </div>
+
+                <div id="ggWaSideKb" hidden style="display:none;flex-direction:column;gap:8px;flex:1;min-height:0;">
+                  <input id="waKnowledgeSearchInput" type="search" placeholder="按型号、优势或关键词检索素材" style="font-size:12px;padding:6px 10px;border-radius:8px;">
+                  <div id="waKnowledgeList" style="display:flex;flex-direction:column;gap:8px;overflow:auto;flex:1;padding-right:2px;"></div>
+                </div>
+
+                <div id="ggWaSideTpl" hidden style="display:none;flex-direction:column;gap:8px;overflow:auto;flex:1;">
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>首次破冰 & 索要规格</strong><button class="btn" type="button" data-gg-tpl-fill="Hi, thanks for your inquiry! Could you share your target capacity, voltage/frequency, and destination port so we can send the exact configuration & quotation?">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">确认产能、电压频率与目的港，快速出精准配置方案。</div>
+                  </div>
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>发送试机视频 & 优势</strong><button class="btn" type="button" data-gg-tpl-fill="I am sharing our factory running video and key technical advantages for your review. We also provide 24h remote video support and 48h spare parts dispatch.">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">配合实拍视频打消质量与售后顾虑。</div>
+                  </div>
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>竞品比价 · 拉齐配置</strong><button class="btn" type="button" data-gg-tpl-fill="Totally understand you are comparing options. Let us align the exact component list (motor, PLC, warranty) and 3-year operating cost (ROI) side by side for your team.">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">不贬低竞品，用配置口径与 3 年 TCO/ROI 稳住价格。</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+

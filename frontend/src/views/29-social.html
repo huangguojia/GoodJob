@@ -1,0 +1,10 @@
+        <!-- 社媒 · 抖音工作台
+             二级导航（概览/作品/发布/评论/待回评论/选题雷达/AI 分身/平台）由
+             renderSocialSectionNav() 渲染，与邮件中心同构，样式直接复用 .msn-tab。
+             视图内部一切内容由 JS 渲染，这里只留两个容器：
+             漏掉任一容器，renderSocialDouyinPage() 会静默 return（用户看到白屏），
+             self-test 对此有断言。 -->
+        <div class="view" id="social-douyin">
+          <div class="social-section-nav"></div>
+          <div id="socialDouyinPage" class="sdy-page"></div>
+        </div>

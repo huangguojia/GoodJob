@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { hostname } from "node:os";
+import { resolveAntigravityBinary } from "./antigravity-adapter.js";
 import { codexCodeModeHost, resolveCodexBinary } from "./codex-adapter.js";
 import { resolveWorkbuddyBinary } from "./workbuddy-adapter.js";
 import { browserServiceConfiguration, isBrowserCdpReady, isBrowserMcpReady, startBrowserService } from "./browser-service.js";
 import { GoodJobRunnerClient } from "./client.js";
 import { loadConfig, normalizeServerUrl, normalizeWorkspace, runnerConfigPath, saveConfig } from "./config.js";
-import { detectCodexVersion, detectWorkbuddyVersion, runnerCliIssue, runnerIdentity, RUNNER_VERSION, runOneClaim, startRunner } from "./runner.js";
+import { detectAntigravityVersion, detectCodexVersion, detectWorkbuddyVersion, runnerCliIssue, runnerIdentity, RUNNER_VERSION, runOneClaim, startRunner } from "./runner.js";
 
 function values(args: string[], name: string) {
   const found: string[] = [];
@@ -68,6 +69,9 @@ async function main() {
     console.log(`Codex：${codexVersion || "未检测到"}`);
     console.log(`WorkBuddy CLI：${workbuddyVersion || "未检测到"}`);
     console.log(`WorkBuddy CLI 执行文件：${workbuddyBinary}`);
+    const antigravityVersion = await detectAntigravityVersion();
+    console.log(`Antigravity CLI：${antigravityVersion || "未检测到"}`);
+    if (command === "doctor") console.log(`Antigravity CLI 执行文件：${resolveAntigravityBinary()}`);
     // CLI 账号可以随时在外部切换（workbuddy switch 之类），CRM 只关心"这台机器上 CLI 到底能不能用"。
     // 探测失败时把原因打出来，省得用户去猜是没装、没登录还是符号链接悬空。
     const cliIssue = runnerCliIssue();

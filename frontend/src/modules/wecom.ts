@@ -66,7 +66,16 @@ export function knowledgeAssetIcon(asset: KnowledgeAsset) {
 export function knowledgeFilteredAssets(assets: KnowledgeAsset[]) {
   const keyword = state.knowledgeSearch.trim().toLowerCase();
   return assets.filter((asset) => {
-    const searchable = [asset.title, asset.category, asset.description, ...(asset.tags || [])].join(" ").toLowerCase();
+    const searchable = [
+      asset.title,
+      asset.category,
+      asset.productModel,
+      asset.description,
+      asset.mediaDescription,
+      asset.salesUsageGuide,
+      ...(asset.productAdvantages || []),
+      ...(asset.tags || [])
+    ].join(" ").toLowerCase();
     return (!keyword || searchable.includes(keyword))
       && (state.knowledgeCategoryFilter === "all" || asset.category === state.knowledgeCategoryFilter)
       && (state.knowledgeSourceFilter === "all" || (asset.sourceType || "legacy") === state.knowledgeSourceFilter)

@@ -1,0 +1,28 @@
+      <section class="view" id="orders">
+        <header class="sh-head ord-head">
+          <div class="sh-head-main">
+            <p class="sh-eyebrow">Fulfillment · 订单履约</p>
+            <h1 class="sh-h1">订单</h1>
+            <p class="sh-sub">商机成交后自动生成。一张订单串起条款、发货、单证与文件，随时回答「走到哪、卡在哪、下一步谁做什么」。</p>
+          </div>
+          <div class="ord-head-actions">
+            <button type="button" class="ord-btn" id="ordBackfillBtn">补建历史订单</button>
+            <button type="button" class="ord-btn primary" id="ordNewBtn">＋ 手工建单</button>
+          </div>
+        </header>
+
+        <div class="ord-kpis" id="ordKpis"></div>
+        <div class="ord-banner" id="ordBanner" hidden></div>
+
+        <div class="ord-panel">
+          <div class="ord-toolbar">
+            <div class="ord-chips" id="ordChips"></div>
+            <input id="ordSearch" class="ord-search" type="search" placeholder="搜索单号 / 客户 / 客户 PO" autocomplete="off" />
+          </div>
+
+          <div class="ord-table-wrap" id="ordTableWrap"></div>
+        </div>
+      </section>
+
+      <section class="view" id="order-detail"></section>
+

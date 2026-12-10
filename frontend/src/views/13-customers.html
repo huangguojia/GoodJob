@@ -1,0 +1,103 @@
+        <div class="view" id="customers">
+          <div class="page-head">
+            <div><h1 id="customerPageTitle">未成交客户</h1></div>
+            <div class="customer-head-actions">
+              <button class="btn" id="alibabaSyncButton" type="button" data-permission="customer.create">阿里国际站同步</button>
+              <button class="btn" id="overseasSocialHubButton" type="button">海外社媒营销</button>
+              <button class="btn" id="customerBgCheckButton" type="button">一键背调</button>
+              <button class="btn" id="customerImportButton" type="button" data-permission="customer.create">导入</button>
+              <button class="btn" id="customerExportButton" type="button" data-permission="customer.export">导出</button>
+              <select id="customerViewModeSelect" class="customer-view-select" aria-label="客户视图切换">
+                <option value="list">列表</option>
+                <option value="map">地图</option>
+                <option value="board">三栏看板</option>
+              </select>
+              <button class="btn primary" data-permission="customer.create">新增客户</button>
+            </div>
+          </div>
+          <div class="content-grid customer-content-grid">
+            <div class="customer-workspace">
+              <div class="customer-filter-row customer-view-filter">
+                <input id="customerSearchInput" placeholder="搜索客户、联系人、国家、负责人或来源" aria-label="搜索客户">
+                <select id="customerQueueFilter" aria-label="客户工作队列"><option value="all">全部客户</option><option value="overdue">提醒已逾期</option><option value="no-activity">暂无跟进记录</option><option value="no-deal">暂无活跃商机</option></select>
+                <button class="btn" id="customerFilterReset">重置</button>
+              </div>
+              <div class="panel section customer-list-workspace" id="customerListWorkspace">
+                <div class="toolbar" id="customerBulkToolbar"></div>
+                <div class="table-wrap customer-desktop-table">
+                  <table>
+                    <thead><tr><th style="width:34px">选</th><th>客户简称</th><th>活跃商机</th><th>客户来源</th><th>客户价值</th><th>跟进节奏</th><th>通讯接入</th><th>操作</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="customer-mobile-list" id="customerMobileList"></div>
+                <div class="customer-pagination" id="customerPagination">
+                  <span id="customerPageSummary">共 0 条</span>
+                  <div class="customer-pagination-actions">
+                    <label>每页
+                      <select id="customerPageSize" aria-label="客户每页数量">
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                      </select>
+                    </label>
+                    <button class="btn" id="customerPrevPage" type="button">上一页</button>
+                    <span id="customerPageNumber">1 / 1</span>
+                    <button class="btn" id="customerNextPage" type="button">下一页</button>
+                  </div>
+                </div>
+              </div>
+              <div class="customer-map-workspace is-hidden" id="customerMapWorkspace">
+                <div class="customer-map-stage">
+                  <div class="customer-map-summary" id="customerMapSummary"></div>
+                  <div class="customer-globe" id="customerGlobe"></div>
+                  <div class="customer-map-legend"><span><i></i>客户市场</span><span><i></i>成交市场</span></div>
+                  <div class="customer-map-credit"><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a></div>
+                </div>
+                <aside class="customer-map-region" id="customerMapRegion"></aside>
+              </div>
+              <div class="customer-board-workspace is-hidden" id="customerBoardWorkspace"></div>
+            </div>
+          </div>
+          <div class="customer-drawer-backdrop" id="customerDrawerBackdrop"></div>
+          <aside class="panel drawer" id="customerDrawer" aria-label="客户详情"></aside>
+        </div>
+
+        <div class="view" id="customer-detail">
+          <div id="customerDetailPage"></div>
+        </div>
+
+        
+        <div class="view" id="customer-pool">
+          <header class="customer-pool-head">
+            <div><h1>客户公池</h1></div>
+            <button class="btn" id="customerPoolRefreshButton" type="button">刷新</button>
+          </header>
+          <section class="customer-pool-summary" id="customerPoolSummary"></section>
+          <div class="customer-pool-toolbar">
+            <input id="customerPoolSearch" placeholder="搜索公司、联系人、国家或释放原因" aria-label="搜索公池客户">
+            <select id="customerPoolGradeFilter" aria-label="公池客户分级"><option value="all">全部分级</option><option value="A">A级</option><option value="B">B级</option><option value="C">C级</option><option value="D">D级</option></select>
+            <button class="btn" id="customerPoolResetButton" type="button">重置</button>
+          </div>
+          <section class="customer-pool-list">
+            <table><thead><tr><th>客户</th><th>分级</th><th>释放信息</th><th>成交记录</th><th style="text-align:right">操作</th></tr></thead><tbody id="customerPoolTableBody"></tbody></table>
+            <div class="customer-pool-mobile" id="customerPoolMobileList"></div>
+          </section>
+        </div>
+
+        <div class="view" id="ai-research">
+          <div id="aiResearchPage"></div>
+        </div>
+
+        <div class="view" id="development-email">
+          <div id="developmentEmailPage"></div>
+        </div>
+
+        <div class="view" id="email-return-flow">
+          <!-- 开发信回流：已并入邮件中心二级导航（MAIL_SECTION_ITEMS），页面风格晨白 -->
+          <div class="mail-section-nav"></div>
+          <div id="emailReturnFlowPage"></div>
+        </div>
+
+        
+

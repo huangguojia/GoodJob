@@ -1,0 +1,46 @@
+/* 本地字体。原来由 index.html 里一条 fonts.googleapis.com 的 <link> 提供，
+   那条外链是 render-blocking 的：本机实测它独占首屏 2.2 秒（2538ms → 331ms）。
+   字体文件放在 public/fonts/，随构建产物一起发布，不再依赖外网。
+
+   latin 子集即可：中文一律走系统字体栈，这三族只负责标题、正文西文与等宽数字。
+   Fraunces 与 Sora 是可变字体（一个字重档位一个文件），所以用 font-weight 区间声明。 */
+
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("/fonts/fraunces-latin-var.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/sora-latin-var.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-600.woff2") format("woff2");
+}

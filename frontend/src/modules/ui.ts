@@ -4,9 +4,35 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import { state } from "../prototype-api";
+import { closeModal, modalCloseOnBackdrop, state } from "../prototype-api";
 import { cookieValue, escapeHtml, qs, storage } from "./shared";
-import { ensureUiLayer } from "./agent";
+
+/**
+ * 保证 toast 容器与通用弹窗骨架存在。
+ *
+ * 原先放在 agent.ts 里，导致 ui.ts（基础层）反向依赖视图模块 agent.ts，
+ * 使 agent 无法分包。这里只用到 closeModal 与否决背景关闭的开关，属于 UI 层职责，移回来。
+ */
+export function ensureUiLayer() {
+  if (!qs(".toast-stack")) {
+    document.body.insertAdjacentHTML("beforeend", `<div class="toast-stack" aria-live="polite"></div>`);
+  }
+  if (!qs("#appModal")) {
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true">
+        <div class="modal">
+          <div class="modal-head"><div class="modal-heading"><span class="modal-heading-mark" aria-hidden="true"></span><div><h2 id="modalTitle">操作</h2><p id="modalDescription">填写信息后保存，随时可以关闭此窗口</p></div></div><button class="btn icon-only modal-close" data-modal-close title="关闭" aria-label="关闭弹窗">×</button></div>
+          <div class="modal-body" id="modalBody"></div>
+          <div class="modal-foot" id="modalFoot"></div>
+        </div>
+      </div>
+    `);
+    qs("[data-modal-close]")?.addEventListener("click", closeModal);
+    qs<HTMLElement>("#appModal")?.addEventListener("mousedown", (event) => {
+      if (modalCloseOnBackdrop && event.target === event.currentTarget) closeModal();
+    });
+  }
+}
 
 export function toast(
   message: string,
@@ -37,6 +63,8 @@ export interface ModalOptions {
 export interface ConfirmActionOptions {
   title: string;
   message: string;
+  /** 弹窗头部副标题；不传则沿用「填写信息后保存」这类通用文案 */
+  description?: string;
   consequences?: string[];
   detail?: string;
   detailLabel?: string;
@@ -73,7 +101,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       state.user = null;
       document.body.classList.remove("is-authenticated");
     }
-    // 把机器码带出去：账号过期（TEAM_EXPIRED）这类状态要按码分别处理，不能一律弹「密码错误」
+    // 把机器码带出去：内测到期（TEAM_EXPIRED）要跳到期页而不是弹「密码错误」
     const error = new Error(body.message || "请求失败") as Error & { code?: string; status?: number; retryAfter?: number };
     error.code = body.code;
     error.status = response.status;

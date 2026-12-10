@@ -6,7 +6,7 @@
  */
 import { state } from "../prototype-api";
 import { badge, escapeHtml, qs, qsa } from "./shared";
-import { loadAgentSkills } from "./agent";
+import { loadAgent } from "./view-chunks";
 import {
   activateSalesPlaybookFromUi, loadSalesDistillationWorkspace, pauseSalesPlaybookFromUi,
   publishSalesDistillationFromUi, salesTrainingMaturityLabel
@@ -114,7 +114,7 @@ function renderSalesSkillCenterSales() {
 export async function loadSalesSkillCenter() {
   salesSkillCenterTab = "skills";
   try {
-    if (!state.agentSkills.length) await loadAgentSkills(false);
+    if (!state.agentSkills.length) await loadAgent().then((m) => m.loadAgentSkills(false));
   } catch { /* 技能加载失败不阻塞 */ }
   void loadSalesDistillationWorkspace().catch(() => undefined);
   renderSalesSkillCenter();

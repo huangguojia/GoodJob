@@ -2205,11 +2205,19 @@ export function difficultyTone(difficulty: string) {
 }
 
 export function correctIndexesForQuestion(question: ExamQuestion) {
+  // 简答题没有选项，参考答案也不是序号，返回空数组避免批阅/展示时出现 -A 这种脏数据
+  if (question.questionType === "short") return [];
   return [...new Set(question.answerIndexes?.length ? question.answerIndexes : [question.answerIndex])].sort((left, right) => left - right);
 }
 
 export function questionTypeText(question: ExamQuestion) {
+  if (question.questionType === "short") return "简答";
   return question.questionType === "multiple" || correctIndexesForQuestion(question).length > 1 ? "多选" : "单选";
+}
+
+/** 该题是否需要人工批阅。历史题目没有 questionType，一律视为客观题。 */
+export function isSubjectiveQuestion(question: ExamQuestion) {
+  return question.questionType === "short";
 }
 
 export function formatExamDate(value?: string) {

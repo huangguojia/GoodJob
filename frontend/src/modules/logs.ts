@@ -9,7 +9,7 @@ import { type Shipment } from "./models";
 import { escapeHtml, qs } from "./shared";
 import { api } from "./ui";
 import { COURIER_MAP, SHIPMENT_STATUS_LABEL } from "./products";
-import { SHIP_STEPS, type ShipIconName, shIcon } from "./insights";
+import { SHIP_STEPS, shIcon, type ShipIconName } from "./ship-visuals";
 
 // ---- 系统日志：类型 / 标签 / 图标 / 写入 ----
 type LogLevel = "info" | "success" | "warning" | "error";
