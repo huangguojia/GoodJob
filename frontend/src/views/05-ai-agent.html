@@ -1,0 +1,55 @@
+        <div class="view" id="ai-agent">
+          <div class="agent-chat-shell">
+            <aside class="agent-chat-sidebar">
+              <div class="agent-chat-brand"><span>AI</span><div><b>GoodJob Agent</b><small>业务执行助手</small></div></div>
+              <button class="agent-new-conversation" id="agentNewPlanButton" type="button"><i>+</i><span>新对话</span></button>
+              <div class="agent-chat-side-title">对话</div>
+              <div class="agent-conversation-list" id="agentConversationList"><div class="agent-conversation-empty">暂无历史对话</div></div>
+              <details class="agent-more-tools">
+                <summary>常用任务与能力</summary>
+                <div class="agent-model-state" id="agentModelStatus"><span class="badge amber">基础执行</span><span>正在读取模型状态</span></div>
+                <button class="agent-playbook-state" id="agentPlaybookStatus" type="button"><span>销售打法</span><b>尚未应用</b><small></small></button>
+                <button class="agent-memory-state" id="agentMemoryStatus" type="button"><span>业务记忆</span><b>尚无已启用记忆</b><small></small></button>
+                <button class="agent-memory-state" id="agentKnowledgeStatus" type="button"><span>系统知识</span><b>正在载入</b><small></small></button>
+                <button class="agent-memory-state" id="agentTriggerStatus" type="button"><span>自动触发</span><b>尚未创建规则</b><small></small></button>
+                <button class="agent-memory-state" id="agentGovernanceStatus" type="button"><span>运行质量</span><b>等待统计</b><small></small></button>
+                <div class="agent-chat-side-title">快捷任务</div>
+                <div class="agent-quick-list">
+                  <button type="button" data-agent-goal="整理我当前的高风险客户，并给出下一步跟进建议">高风险客户跟进</button>
+                  <button type="button" data-agent-goal="在德国搜索 LED 照明进口商，使用当前已启用的免费来源，目标 20 家，并持续跟踪到清洗结束">启动搜客并跟踪</button>
+                  <button type="button" data-agent-goal="查看当前客户与商机管道，找出最值得优先推进的机会">分析商机管道</button>
+                  <button type="button" data-agent-goal="为当前客户生成一版专业、简洁的开发信草稿">生成开发信草稿</button>
+                  <button type="button" data-agent-goal="读取我的待办，补充一条本周最重要的客户跟进任务">整理本周待办</button>
+                </div>
+              </details>
+            </aside>
+            <section class="agent-chat-main">
+              <header><div><span class="agent-online-dot"></span><div><b>GoodJob Agent</b><small>说出目标，我会持续执行到得到结果</small></div></div><div id="agentRunStatus"></div></header>
+              <div class="agent-chat-messages" id="agentChatMessages"><div class="agent-chat-welcome"><span>AI</span><div><h2>今天想推进什么？</h2></div></div></div>
+              <div class="agent-chat-composer">
+                <textarea class="agent-goal" id="agentGoalInput" placeholder="告诉我你最终想完成什么"></textarea>
+                <button class="btn primary" id="agentPlanButton" type="button" data-permission="agent.use">发送</button>
+              </div>
+              <details class="agent-action-drawer">
+                <summary><span>行动详情</span><span id="agentBackgroundStatus">队列已就绪</span></summary>
+                <div class="agent-chat-inspector">
+                  <div class="agent-plan-head"><div><h2>任务执行</h2></div><div class="head-actions"><button class="btn" id="agentApproveAllButton" type="button" hidden>批准全部外部动作</button></div></div>
+                  <div class="agent-plan-summary" id="agentPlanSummary"></div>
+                  <div class="agent-workflow-preview" id="agentWorkflowPreview"></div>
+                  <div class="agent-mission-progress" id="agentMissionProgress"><div class="agent-mission-state"><i></i><b>等待任务</b><strong>0 / 0</strong></div></div>
+                  <div class="agent-mission-controls"><button class="btn" id="agentPauseButton" type="button" hidden>暂停</button><button class="btn primary" id="agentResumeButton" type="button" hidden>继续</button><button class="btn" id="agentCancelButton" type="button" hidden>取消任务</button></div>
+                  <div class="agent-step-list" id="agentStepList"><div class="agent-empty">暂无行动步骤</div></div>
+                  <div class="agent-checkpoint-head"><b>检查点</b><span>安全恢复</span></div>
+                  <div class="agent-checkpoint-list" id="agentCheckpointList"><div class="agent-checkpoint-empty">暂无检查点</div></div>
+                  <div class="agent-sequence-head"><b>自动触达</b></div>
+                  <div class="agent-sequence-list" id="agentSequenceList"><div class="agent-sequence-empty">暂无自动触达序列</div></div>
+                  <div class="agent-sequence-head"><b>客户守护</b></div>
+                  <div class="agent-maintenance-list" id="agentMaintenanceList"><div class="agent-sequence-empty">暂无客户守护策略</div></div>
+                  <div class="agent-event-head agent-chat-event-head"><div><h2>执行记录</h2></div></div>
+                  <div class="agent-events" id="agentEventList"><div class="agent-empty">暂无执行事件</div></div>
+                </div>
+              </details>
+            </section>
+          </div>
+        </div>
+

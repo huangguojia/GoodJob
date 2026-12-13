@@ -242,8 +242,102 @@ export function mountLocalRunnerCenter(root: HTMLElement, dependencies: Dependen
     if (outputPanel) outputPanel.scrollTop = !sameTask || outputFollowing ? outputPanel.scrollHeight : previousOutputTop;
   };
 
+  type LocalAiGateway = {
+    baseUrl: string;
+    reachable: boolean;
+    latencyMs: number;
+    models: Array<{ id: string; ownedBy?: string; displayName?: string }>;
+    modelsCount: number;
+    errorMessage: string;
+    boundConfig: { id: string; name: string; model: string; enabled: boolean; lastTestStatus?: string } | null;
+    lastCall: {
+      level: string;
+      message: string;
+      at: string;
+      requestedModel: string;
+      servedModel: string;
+      fallbackUsed: boolean;
+      source: string;
+    } | null;
+    checkedAt: string;
+  };
+  let gateway: LocalAiGateway | null = null;
+  let gatewayLoading = false;
+
+  /** 按模型归属识别网关背后的产品：agy-cli 即 Antigravity 本地 CLI。 */
+  const gatewayVendor = (item: LocalAiGateway) => {
+    const agy = item.models.filter((model) => model.id.startsWith("agy-cli/") || model.ownedBy === "agy-cli");
+    if (agy.length) return { name: "Antigravity（本机 agy CLI）", mark: "AGY", models: agy };
+    if (item.models.some((model) => model.ownedBy === "ollama")) return { name: "Ollama 本机网关", mark: "OL", models: item.models };
+    return { name: "本机模型网关", mark: "AI", models: item.models };
+  };
+
+  const renderGateway = () => {
+    const host = one<HTMLElement>("#localAiGatewayPanel");
+    if (!host) return;
+    if (!gateway && !gatewayLoading) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    if (gatewayLoading && !gateway) {
+      host.innerHTML = `<div class="local-ai-gateway-card">
+        <span class="local-ai-gateway-mark">AI</span>
+        <div class="local-ai-gateway-main"><div class="local-ai-gateway-title"><b>本机模型网关</b></div><p>正在检测 127.0.0.1 上的 OpenAI 兼容服务…</p></div>
+      </div>`;
+      return;
+    }
+    if (!gateway) return;
+    const vendor = gatewayVendor(gateway);
+    const detail = gateway.reachable
+      ? `${gateway.baseUrl} · ${gateway.modelsCount} 个模型 · ${gateway.latencyMs}ms`
+      : `${gateway.baseUrl} · ${gateway.errorMessage || "无法连接本机服务"}`;
+    const chips = vendor.models.slice(0, 7).map((model) => `<code>${escapeHtml(model.id)}</code>`).join("");
+    const more = vendor.models.length > 7 ? `<code>+${vendor.models.length - 7}</code>` : "";
+    const bound = gateway.boundConfig;
+    const usage = bound
+      ? `<span class="local-ai-gateway-state ${bound.enabled ? "online" : ""}">${bound.enabled ? "已用作背调模型" : "已保存未启用"}</span>`
+      : "";
+    const served = gateway.lastCall;
+    const lastLine = served
+      ? `<p class="local-ai-gateway-last ${served.fallbackUsed || served.level === "warning" ? "warn" : ""}">最近一次实际调用：${escapeHtml(served.servedModel || served.requestedModel || "未知模型")}${served.fallbackUsed ? `（${escapeHtml(served.requestedModel)} 未响应，已被接管）` : ""} · ${escapeHtml(formatDate(served.at))}</p>`
+      : `<p class="local-ai-gateway-last warn">还没有调用记录：跑一次背调或点右侧「实测一次」即可验证通道</p>`;
+    host.innerHTML = `<div class="local-ai-gateway-card">
+      <span class="local-ai-gateway-mark">${escapeHtml(vendor.mark)}</span>
+      <div class="local-ai-gateway-main">
+        <div class="local-ai-gateway-title">
+          <b>${escapeHtml(vendor.name)}</b>
+          <span class="local-ai-gateway-state ${gateway.reachable ? "online" : ""}">${gateway.reachable ? "已连接" : "未连接"}</span>
+          ${usage}
+        </div>
+        <p>${escapeHtml(detail)}</p>
+        ${lastLine}
+        <div class="local-ai-gateway-models">${chips}${more}</div>
+      </div>
+      <div class="local-ai-gateway-actions">
+        ${bound ? `<button class="btn" type="button" data-ai-gateway-probe="${escapeHtml(bound.id)}">实测一次</button>` : ""}
+        <button class="btn" type="button" data-ai-gateway-refresh>重新检测</button>
+      </div>
+    </div>`;
+  };
+
+  const loadGateway = async () => {
+    if (gatewayLoading) return;
+    gatewayLoading = true;
+    renderGateway();
+    try {
+      gateway = await dependencies.request<LocalAiGateway>("/api/tools/local-ai-gateway");
+    } catch {
+      gateway = null;
+    } finally {
+      gatewayLoading = false;
+      renderGateway();
+    }
+  };
+
   const render = () => {
     renderSummary();
+    renderGateway();
     renderRunners();
     renderComposer();
     renderTasks();
@@ -436,6 +530,29 @@ export function mountLocalRunnerCenter(root: HTMLElement, dependencies: Dependen
       renderComposer();
       return;
     }
+    const probeButton = target.closest<HTMLButtonElement>("[data-ai-gateway-probe]");
+    if (probeButton) {
+      const configId = probeButton.dataset.aiGatewayProbe || "";
+      probeButton.disabled = true;
+      dependencies.toast("正在实测模型通道，约 5–30 秒…", "info");
+      void dependencies.request<{ ok?: boolean; message?: string }>("/api/tools/ai-config/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: configId })
+      }).then((result) => {
+        dependencies.toast(result?.message || (result?.ok ? "通道正常" : "通道测试失败"), result?.ok ? "success" : "error");
+        return loadGateway();
+      }).catch((error) => {
+        dependencies.toast(error instanceof Error ? error.message : "实测失败", "error");
+      }).finally(() => {
+        probeButton.disabled = false;
+      });
+      return;
+    }
+    if (target.closest("[data-ai-gateway-refresh]")) {
+      void loadGateway();
+      return;
+    }
     const cancelButton = target.closest<HTMLButtonElement>("[data-local-runner-cancel]");
     if (cancelButton) {
       cancelButton.disabled = true;
@@ -470,5 +587,11 @@ export function mountLocalRunnerCenter(root: HTMLElement, dependencies: Dependen
     }
   });
 
-  return { refresh, activate() { void refresh(true); } };
+  return {
+    refresh,
+    activate() {
+      void loadGateway();
+      void refresh(true);
+    }
+  };
 }

@@ -1,0 +1,33 @@
+        <div class="view" id="maintenance-center">
+          <div class="page-head">
+            <div><h1>自动维护中心</h1><span>发现掉队的客户，按顶尖销售的打法给出下一步动作；机器只建站内待办，发信一律走批次冻结确认</span></div>
+            <div class="head-actions"><button class="btn" id="maintenanceRefreshButton" type="button">刷新</button><button class="btn primary" id="maintenancePreviewButton" type="button">预检命中</button></div>
+          </div>
+          <div class="mt-summary" id="maintenanceSummary"></div>
+          <section class="mt-block">
+            <div class="mt-block-head"><div><h2>守护策略</h2><small>暂停 / 继续 / 取消都在卡片上，不需要进二级菜单</small></div></div>
+            <div class="mt-watch-list" id="maintenanceWatchList"></div>
+          </section>
+          <section class="mt-block">
+            <div class="mt-block-head"><div><h2>命中明细</h2><small>每条都能回答「为什么是它」；建议动作来自超级销售打法</small></div></div>
+            <div class="mt-findings" id="maintenanceFindings"></div>
+          </section>
+          <section class="mt-block">
+            <div class="mt-block-head"><div><h2>等级策略矩阵</h2><small>界面呈现为一个矩阵，底层生成 A / B / C+D 三个守护策略（零后端规则改动）</small></div></div>
+            <div class="mt-presets" id="maintenanceMatrixPresets"></div>
+            <div class="mt-matrix-wrap">
+              <table class="mt-matrix">
+                <thead><tr><th>等级</th><th>未跟进阈值(天)</th><th>健康度阈值</th><th>巡检周期(小时)</th><th>单次上限</th><th>动作强度</th><th>允许的自动化</th></tr></thead>
+                <tbody id="maintenanceMatrixBody"></tbody>
+              </table>
+            </div>
+            <div class="mt-matrix-foot"><span id="maintenanceMatrixNote"></span><button class="btn primary" id="maintenanceApplyMatrixButton" type="button">按矩阵创建守护策略</button></div>
+          </section>
+          <section class="mt-block">
+            <div class="mt-block-head"><div><h2>自动化产物队列</h2><small>带 [自动维护] 徽章的待办；与人工待办分开筛选</small></div><div class="head-actions"><button class="btn" id="maintenanceOpenTodoButton" type="button">打开待办中心</button></div></div>
+            <div class="mt-output" id="maintenanceOutput"></div>
+          </section>
+          <div class="mt-preview" id="maintenancePreviewResult" hidden></div>
+          
+        </div>
+

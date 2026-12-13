@@ -6,7 +6,7 @@
  */
 import { activateNavView, closeModal, dailyAutoDate, openModal, state } from "../prototype-api";
 import { type CollaborationUser, type DailyReport, type DailyReportComment, type InternalMessage } from "./models";
-import { integrationCenterController } from "./events";
+import { ensureIntegrationCenter } from "./events";
 import { badge, escapeHtml, qs, qsa, roleLabel, setFieldValue } from "./shared";
 import { api, setButtonPending, toast } from "./ui";
 import { openLead, reloadLeads } from "./leads";
@@ -14,6 +14,7 @@ import { setDocumentWorkspaceMode } from "./trade-documents";
 import { LOG_CATEGORY_LABEL, LOG_LEVEL_ICON, type LogCategory } from "./logs";
 import { collaborationAvatar, collaborationDate, collaborationDateTime, localDateValue, updateInternalMessageBadge } from "./reports";
 import { openEmailReturnDetail } from "./email-return-flow";
+import { openExamFromNotice } from "./exams";
 
 function renderDailyReports() {
   const list = qs<HTMLElement>("#dailyReportList");
@@ -391,19 +392,64 @@ ${supportNeeded}
   };
 }
 
+/** 调后端 AI 草稿接口：抓当天真实活动写四段式日报；失败返回 null，由调用方降级到本地模板 */
+export async function generateAiDailyDraft(dateStr: string): Promise<{ ok: boolean; warning?: string }> {
+  try {
+    const res = await api<{
+      date: string; text: string; sections: Record<string, string>;
+      usedAi: boolean; model: string; warning: string;
+      counts: Record<string, number>;
+    }>("/api/daily-reports/ai-draft", {
+      method: "POST",
+      body: JSON.stringify({ reportDate: dateStr })
+    });
+    state.aiDailyDraft = {
+      date: res.date, text: res.text, sections: res.sections,
+      usedAi: res.usedAi, model: res.model, warning: res.warning || ""
+    };
+    state.aiDailyDraftCounts = res.counts || {};
+    return { ok: true, warning: res.warning };
+  } catch (error) {
+    state.aiDailyDraft = null;
+    return { ok: false, warning: error instanceof Error ? error.message : "AI 草稿生成失败" };
+  }
+}
+
+/** AI 草稿预览 HTML：按你要的四段顺序展示；没有 AI 草稿时返回 null 让调用方用旧预览 */
+export function aiDailyPreviewHtml(): string | null {
+  const draft = state.aiDailyDraft;
+  if (!draft) return null;
+  const s = draft.sections || {};
+  const sec = (title: string, key: string, cls = "") =>
+    `<div class="dy-sec ${cls}"><h4>${title}</h4><div class="dy-prose">${nl2br(s[key] || "—")}</div></div>`;
+  const badge = draft.usedAi
+    ? `<span class="dy-ai-tag">AI 生成${draft.model ? ` · ${escapeHtml(draft.model)}` : ""}</span>`
+    : `<span class="dy-ai-tag dy-ai-tag-fallback">本地草稿${draft.warning ? ` · ${escapeHtml(draft.warning.slice(0, 40))}` : ""}</span>`;
+  return badge + [
+    sec("今天干了什么", "todayMain"),
+    sec("今天次要干了什么", "todaySecondary"),
+    sec("明天计划", "tomorrowPlan"),
+    sec("今日反思", "reflection", "dy-sec-risk")
+  ].join("");
+}
+
+/** 生成并填入日报：优先用 AI 四段文本写入 completedWork，其余字段留空由用户按需补充 */
 export function fillDailyReportFromDraft(): void {
-  const draft = buildDailyDraft(dailyAutoDate || localDateValue());
+  const ai = state.aiDailyDraft;
   openDailyReportModal();
   window.setTimeout(() => {
     const setVal = (sel: string, v: string) => { const el = qs<HTMLTextAreaElement>(sel); if (el) el.value = v; };
-    setVal("#dailyReportCompletedInput", draft.completedWork);
-    setVal("#dailyReportCustomerInput", draft.customerProgress);
-    setVal("#dailyReportResultsInput", draft.results);
-    setVal("#dailyReportRisksInput", draft.risks);
-    setVal("#dailyReportNextPlanInput", draft.nextPlan);
-    setVal("#dailyReportSupportInput", draft.supportNeeded);
+    if (ai?.text) {
+      setVal("#dailyReportCompletedInput", ai.text);
+      toast("已填入 AI 生成的日报，请检查后提交", "ok");
+    } else {
+      const draft = buildDailyDraft(dailyAutoDate || localDateValue());
+      setVal("#dailyReportCompletedInput", draft.completedWork);
+      setVal("#dailyReportResultsInput", draft.results);
+      setVal("#dailyReportNextPlanInput", draft.nextPlan);
+      toast("已自动生成并填入日报，请检查后提交", "ok");
+    }
   }, 0);
-  toast("已自动生成并填入日报，请检查后提交", "ok");
 }
 
 async function submitDailyReportComment(reportId: string, parentId: string, content: string, button?: HTMLButtonElement) {
@@ -452,6 +498,7 @@ function internalMessageActionLabel(message: InternalMessage) {
   if (message.relatedType === "lead" && message.relatedId) return "查看线索";
   if (message.relatedType === "email_return" && message.relatedId) return "查看邮件回流";
   if (message.relatedType === "quote_history" && message.relatedId) return "查看报价变化";
+  if (message.relatedType === "exam" && message.relatedId) return "查看考试";
   if (message.relatedType === "integration_approval") return "处理审批";
   if (message.relatedType === "integration_call") return "查看运行记录";
   if (message.relatedType === "integration_connection") return "查看连接";
@@ -504,6 +551,13 @@ function navigateFromInternalMessage(message: InternalMessage) {
     void openEmailReturnDetail(message.relatedId);
     return;
   }
+  if (message.relatedType === "exam" && message.relatedId) {
+    // 考生进「我的考试」，管理员进「成绩分析」：两边点同一条通知都能直接落到要处理的地方
+    activateNavView("exam");
+    state.selectedExamId = message.relatedId;
+    void openExamFromNotice(message.relatedId);
+    return;
+  }
   if (message.relatedType === "quote_history" && message.relatedId) {
     state.quoteHistoryFocusId = message.relatedId;
     state.quoteHistoryPage = 1;
@@ -513,7 +567,7 @@ function navigateFromInternalMessage(message: InternalMessage) {
   }
   if (["integration_approval", "integration_call", "integration_connection", "integration_event", "integration_connector"].includes(message.relatedType)) {
     activateNavView("integration-center");
-    void integrationCenterController?.refresh(false).finally(() => {
+    void ensureIntegrationCenter().then((c) => c?.refresh(false)).finally(() => {
       const tab = message.relatedType === "integration_approval" ? "approvals"
         : message.relatedType === "integration_connection" ? "connected"
           : message.relatedType === "integration_event" ? "events"

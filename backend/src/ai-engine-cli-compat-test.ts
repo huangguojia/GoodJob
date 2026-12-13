@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   AI_ENGINE_CODEX_MODEL_DEFAULT,
+  AI_ENGINE_MUSE_EFFORTS,
   AI_ENGINE_MUSE_MODEL_DEFAULT,
+  aiEngineAdapterLabel,
   aiEngineFallbackAdapters,
   defaultTeamAiEngineSettings,
   engineCliProfile,
   otherAiEngineAdapter,
+  resolveRequestedAdapter,
   sanitizeTeamAiEngineSettings
 } from "./ai-engine-settings.js";
 import { applyCliProfileToPrompt, chooseEngineRunner, classifyEngineCliIssue } from "./ai-engine-service.js";
@@ -156,15 +159,21 @@ process.stdin.on("end", () => {
   assert.equal(bad.museModel, "muse-wonder-1.0", "非法模型名回落到上一次的值");
   assert.equal(sanitizeTeamAiEngineSettings("t1", { museModel: "" } as never, custom).museModel, "", "空串 = 跟随 Muse 账号默认");
 
-  // 模型按实际派给的 CLI 取；Muse 没有思考档位
-  const settings = { ...defaults, cliModel: "deepseek-v4.1-flash", cliEffort: "xhigh", codexModel: "gpt-5.6-sol", codexEffort: "medium", museModel: "muse-spark-1.3" };
-  assert.deepEqual(engineCliProfile(settings, "muse"), { model: "muse-spark-1.3", effort: "" });
+  // Muse 档位：八档白名单（含 none / ultra）；非法值回落上一次的值
+  assert.deepEqual([...AI_ENGINE_MUSE_EFFORTS], ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+  assert.equal(sanitizeTeamAiEngineSettings("t1", { museEffort: "ultra" } as never, defaults).museEffort, "ultra", "ultra 合法");
+  assert.equal(sanitizeTeamAiEngineSettings("t1", { museEffort: "NONE" } as never, defaults).museEffort, "none", "大小写不敏感");
+  assert.equal(sanitizeTeamAiEngineSettings("t1", { museEffort: "turbo" } as never, custom).museEffort, "", "白名单外回落空（跟随 muse 默认）");
+
+  // 模型 / 档位按实际派给的 CLI 取
+  const settings = { ...defaults, cliModel: "deepseek-v4.1-flash", cliEffort: "xhigh", codexModel: "gpt-5.6-sol", codexEffort: "medium", museModel: "muse-spark-1.3", museEffort: "high" };
+  assert.deepEqual(engineCliProfile(settings, "muse"), { model: "muse-spark-1.3", effort: "high" }, "Muse 档位随任务下发");
   assert.equal(engineCliProfile(settings, "workbuddy").model, "deepseek-v4.1-flash", "Muse 的模型不得串到 WorkBuddy");
 
-  // 替换顺序：WorkBuddy / Codex 互为第一替补，Muse 排在其后（历史行为不变）
-  assert.deepEqual(aiEngineFallbackAdapters("workbuddy"), ["codex", "muse"]);
-  assert.deepEqual(aiEngineFallbackAdapters("codex"), ["workbuddy", "muse"]);
-  assert.deepEqual(aiEngineFallbackAdapters("muse"), ["workbuddy", "codex"]);
+  // 替换顺序：WorkBuddy / Codex 互为第一替补，Muse、Antigravity 依次排在其后（历史行为不变）
+  assert.deepEqual(aiEngineFallbackAdapters("workbuddy"), ["codex", "muse", "antigravity"]);
+  assert.deepEqual(aiEngineFallbackAdapters("codex"), ["workbuddy", "muse", "antigravity"]);
+  assert.deepEqual(aiEngineFallbackAdapters("muse"), ["workbuddy", "codex", "antigravity"]);
   assert.equal(otherAiEngineAdapter("codex"), "workbuddy", "历史语义：Codex 的第一替补仍是 WorkBuddy");
 
   // 选机器：只装 Muse 的执行机在首选 Muse 时必须被选中
@@ -194,6 +203,94 @@ process.stdin.on("end", () => {
   // 直连通道：首选 Muse 没装时按替补顺序落到真正装着的那个
   assert.equal(resolveDirectCliAdapter("muse", (adapter) => adapter === "codex"), "codex");
   assert.equal(resolveDirectCliAdapter("muse", () => false), "muse", "都没装按首选，随后如实报错");
+}
+
+// ---- N. Antigravity CLI（agy）：第四个引擎，只加能力不动老行为
+{
+  const actor = { id: "u1", teamId: "t1" } as SessionUser;
+  const runner = (id: string, capabilities: string[]) => ({
+    id, ownerId: "u1", displayName: id, online: true, capabilities, workspaces: ["/work"],
+    workbuddyVersion: capabilities.includes("workbuddy") ? "codebuddy 1.0" : "",
+    codexVersion: capabilities.includes("codex") ? "codex 1.0" : "",
+    museVersion: capabilities.includes("muse") ? "Muse 1.4" : "",
+    antigravityVersion: capabilities.includes("antigravity") ? "1.5.20" : "",
+    lastError: ""
+  });
+
+  // 设置：出厂默认 + 独立的模型/档位（不能借用 WorkBuddy 的 minimal 档）
+  const base = defaultTeamAiEngineSettings("t1");
+  assert.equal(base.antigravityModel, "gemini-4-neon-high");
+  assert.equal(base.antigravityEffort, "");
+  assert.equal(aiEngineAdapterLabel("antigravity"), "Antigravity CLI");
+
+  const saved = sanitizeTeamAiEngineSettings("t1", {
+    antigravityModel: "claude-sonnet-5-5-high",
+    antigravityEffort: "xhigh"
+  } as never, base);
+  assert.equal(saved.antigravityModel, "claude-sonnet-5-5-high");
+  assert.equal(saved.antigravityEffort, "xhigh");
+
+  // 非法模型名（argv 注入面）与 agy 不支持的档位都要回落，不能存成假设置
+  const bad = sanitizeTeamAiEngineSettings("t1", {
+    antigravityModel: "x; rm -rf /",
+    antigravityEffort: "minimal"
+  } as never, saved);
+  assert.equal(bad.antigravityModel, "claude-sonnet-5-5-high", "非法模型名回落到上一次的值");
+  assert.equal(bad.antigravityEffort, "xhigh", "minimal 不是 agy 的档位，必须回落");
+
+  // 档位按实际派给的 CLI 取，互不串用
+  const mixed = { ...base, cliModel: "deepseek-v4.1-flash", cliEffort: "max", antigravityModel: "gemini-4-carbon-high", antigravityEffort: "low" };
+  assert.deepEqual(engineCliProfile(mixed, "antigravity"), { model: "gemini-4-carbon-high", effort: "low" });
+  assert.deepEqual(engineCliProfile(mixed, "workbuddy"), { model: "deepseek-v4.1-flash", effort: "max" }, "Antigravity 的档位不得污染 WorkBuddy");
+
+  // 替补顺序：Antigravity 排最后，不能挤掉老用户习惯的 WorkBuddy ↔ Codex
+  assert.equal(otherAiEngineAdapter("workbuddy"), "codex");
+  assert.equal(otherAiEngineAdapter("antigravity"), "workbuddy");
+  assert.deepEqual(aiEngineFallbackAdapters("muse"), ["workbuddy", "codex", "antigravity"]);
+
+  // 选机：只有 Antigravity 的机器能被选中，版本如实带出
+  const onlyAgy = chooseEngineRunner([runner("r-agy", ["antigravity"])], actor, { ...base, cliAdapter: "antigravity" });
+  assert.equal(onlyAgy.adapter, "antigravity");
+  assert.equal(onlyAgy.cliVersion, "1.5.20");
+  const agyMissing = chooseEngineRunner([runner("r-wb", ["workbuddy"])], actor, { ...base, cliAdapter: "antigravity" });
+  assert.equal(agyMissing.adapter, "workbuddy", "没装 agy 时按替补顺序改用它，而不是直接报错");
+
+  // 故障话术：agy 的坑与三个老 CLI 都不一样（凭证不共享 / 不读系统代理 / 只读自动拒绝）
+  const auth = classifyEngineCliIssue("Authentication required. Please visit the URL to log in:", "antigravity");
+  assert.equal(auth.code, "cli_auth_required");
+  assert.match(auth.command, /agy/u);
+  const network = classifyEngineCliIssue('Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": Bad Gateway', "antigravity");
+  assert.equal(network.code, "cli_network");
+  assert.match(network.command, /GOODJOB_ANTIGRAVITY_PROXY/u);
+  const denied = classifyEngineCliIssue("只读任务需要写权限（write_file），headless 模式已自动拒绝", "antigravity");
+  assert.match(denied.title, /只读/u, "只读被拒要有专门话术，不能笼统报执行失败");
+
+  // 提示词改写：只读语义是「别写文件/别靠 shell」，不是 Codex 的「命令不能联网」
+  const prompt = [
+    "FIRST STEP: load the Skill named `x` using the Skill tool, then follow that Skill's methodology for the whole task. If that Skill is unavailable in this session, continue with the instructions below anyway — never stop, fail or ask because a Skill is missing.",
+    "In this non-interactive session the DIRECT page-fetch tools (WebFetch, Bash/curl) are DENIED by the permission policy. Do NOT waste turns trying them."
+  ].join("\n");
+  const adapted = adaptEngineCliPromptForAdapter(prompt, "antigravity");
+  assert.equal(adapted.includes("Skill tool"), false, "WorkBuddy 的 Skill 工具名必须被改掉");
+  assert.match(adapted, /READ-ONLY/u);
+  assert.match(adapted, /auto-denied/u);
+  assert.equal(adaptEngineCliPromptForAdapter(prompt, "antigravity").includes("cannot reach the network"), false,
+    "不能照抄 Codex 的「命令不能联网」——agy 只读时命令是被拒，不是没网");
+
+  // 搜客 / 自动流界面上的「执行引擎」下拉：请求指定 > 团队首选，装不了再按替补顺序
+  const fullCaps = ["codex", "workbuddy", "muse", "antigravity"];
+  assert.equal(resolveRequestedAdapter("antigravity", "workbuddy", fullCaps), "antigravity",
+    "界面显式选了 Antigravity 就必须用它，不能被团队首选覆盖");
+  assert.equal(resolveRequestedAdapter("", "workbuddy", fullCaps), "workbuddy",
+    "不选 = 跟随团队设置");
+  assert.equal(resolveRequestedAdapter("antigravity", "workbuddy", ["codex", "workbuddy"]), "workbuddy",
+    "指定的引擎这台机器没装 → 回到团队首选，不能跑到别的不相干的引擎");
+  assert.equal(resolveRequestedAdapter("antigravity", "muse", ["codex", "workbuddy"]), "workbuddy",
+    "团队首选也没装 → 按历史替补顺序找一个装着的");
+  assert.equal(resolveRequestedAdapter("bogus", "muse", ["muse"]), "muse",
+    "白名单外的脏值必须被忽略，不能把派单带偏");
+  assert.equal(resolveRequestedAdapter("antigravity", "workbuddy", []), "workbuddy",
+    "一台能用的都没有 → 保留团队首选，让下游如实报错");
 }
 
 console.log(JSON.stringify({ ok: true, checked: "ai-engine-cli-compat" }, null, 2));

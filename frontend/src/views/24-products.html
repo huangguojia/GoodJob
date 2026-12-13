@@ -1,0 +1,65 @@
+      <section class="view" id="products">
+        <header class="pc-head">
+          <div class="pc-head-main">
+            <p class="pc-eyebrow">Catalog · 产品目录</p>
+            <h1 class="pc-h1">产品维护</h1>
+            <p class="pc-sub">维护常出口产品的品名、规格、单价与 HS 编码，开 PI / CI 时直接调用。</p>
+          </div>
+          <div class="pc-stats">
+            <div class="pc-stat"><span class="pc-stat-num" id="productCount">0</span><span class="pc-stat-label">产品总数</span></div>
+            <div class="pc-stat"><span class="pc-stat-num" id="productCategoryCount">0</span><span class="pc-stat-label">分类</span></div>
+            <div class="pc-stat"><span class="pc-stat-num" id="productCurrencySpread">—</span><span class="pc-stat-label">币种分布</span></div>
+            <div class="pc-stat pc-stat-amber"><span class="pc-stat-num" id="productValueSum">—</span><span class="pc-stat-label">目录货值</span></div>
+          </div>
+        </header>
+
+        <div class="pc-layout">
+          <aside class="pc-rail">
+            <div class="pc-rail-head">
+              <p class="pc-rail-title">分类</p>
+              <button class="pc-category-manage-btn" id="productCategoryManageButton" type="button" data-permission="product.manage">管理</button>
+            </div>
+            <div class="pc-cats" id="productCategoryRail"></div>
+            <div class="pc-rail-hint">按分类筛选产品，分类可自由新增和调整。</div>
+          </aside>
+
+          <div class="pc-main">
+            <div class="pc-toolbar">
+              <div class="field-search">
+                <input type="search" id="productSearch" placeholder="搜索品名 / 型号 / HS 编码 / 标签" autocomplete="off">
+              </div>
+              <select id="productCurrencyFilter" class="select">
+                <option value="">全部币种</option>
+              </select>
+              <span class="toolbar-spacer"></span>
+              <label class="pc-selall"><input type="checkbox" id="productSelectAll" aria-label="全选当前结果"></label>
+              <div class="pc-toggle" role="tablist">
+                <button class="pc-toggle-btn is-active" id="productViewGrid" data-mode="grid" type="button">卡片</button>
+                <button class="pc-toggle-btn" id="productViewList" data-mode="list" type="button">列表</button>
+              </div>
+              <span class="selection-count" id="productSelCount" hidden>已选 0 项</span>
+              <button class="btn btn-ghost danger" id="productBulkDelete" type="button" data-permission="product.manage" disabled>删除</button>
+              <button class="btn" id="productContainerHelperButton" type="button">装柜助手 / CBM</button>
+              <button class="btn btn-primary" id="productAddButton" data-permission="product.manage">+ 新增产品</button>
+            </div>
+
+            <div class="pc-board">
+              <div id="productGrid" class="pc-grid"></div>
+              <div class="empty-state" id="productEmpty" hidden>
+                <div class="empty-illustration">
+                  <svg viewBox="0 0 24 24" width="48" height="48"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>
+                </div>
+                <h3>还没有产品</h3>
+                <p>先把常出口的产品维护进来，开 PI / CI 时就能直接选用，省去反复手敲品名、规格与单价。</p>
+                <button class="btn btn-primary" id="productEmptyAdd">+ 新增第一个产品</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="pc-drawer" id="productDrawer" aria-hidden="true">
+          <div class="pc-drawer-inner" id="productDrawerInner"></div>
+        </aside>
+        <div class="pc-scrim" id="productScrim" hidden></div>
+      </section>
+

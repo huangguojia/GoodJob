@@ -1,0 +1,35 @@
+        <div class="view" id="theme">
+          <header class="th-page-head">
+            <p class="th-eyebrow">Appearance · 外观</p>
+            <h1 class="th-h1">主题换肤</h1>
+            <p class="th-sub">为整个系统挑选或自定义品牌主题色，所有界面（含产品维护、发货跟踪）实时联动。保存后随账号生效，登录即应用。系统默认主题为「晨白 Paper」。</p>
+          </header>
+
+          <section class="th-section">
+            <div class="th-section-head">
+              <h2 class="th-section-title">预设主题</h2>
+              <span class="th-section-note">点击预览，点「保存主题」生效</span>
+            </div>
+            <div class="th-presets" id="themePresets"></div>
+          </section>
+
+          <section class="th-section">
+            <div class="th-section-head">
+              <h2 class="th-section-title">自定义主色</h2>
+              <span class="th-section-note">选任意主色，自动推算深浅衍生色</span>
+            </div>
+            <div class="th-custom">
+              <div class="th-custom-pick">
+                <input type="color" id="themeCustomColor" value="#0f766e">
+                <span class="th-custom-hex" id="themeCustomHex">#0F766E</span>
+              </div>
+              <p class="th-hint" id="themeCustomHint"></p>
+            </div>
+          </section>
+
+          <section class="th-actions">
+            <button class="btn primary" id="themeSave" type="button">保存主题</button>
+            <button class="btn" id="themeReset" type="button">恢复默认</button>
+            <span class="th-status" id="themeStatus"></span>
+          </section>
+        </div>

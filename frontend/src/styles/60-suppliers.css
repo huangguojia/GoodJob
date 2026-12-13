@@ -1,0 +1,86 @@
+/* 60-suppliers · 原 index.html <style> 块 32 · 顺序由 styles/index.css 维系 */
+
+            /* ===== 供应商管理：表格皮肤逐条对齐「客户管理」 =====
+               客户列表好看不只是结构，而是 #customers 有一整套专属表格皮肤：
+               18px 内边距、14px 圆角 + 柔和投影、table-layout:fixed 定宽列、14px 行内距、11px 表头、行悬停/选中态。
+               供应商之前只吃到全局 table 样式（8px 圆角、无投影、auto 布局、12px 行距、12px 表头），
+               结构抄得一样、观感却差一档，就是这批规则没抄。下面照抄那套，只换列宽。 */
+            #suppliers .panel.section { padding: 18px; }
+            #suppliers .table-wrap { border-radius: 14px; box-shadow: 0 14px 30px rgba(22, 35, 64, .055); }
+            #suppliers table { min-width: 0; }
+            #suppliers th,
+            #suppliers td { padding: 14px 10px; white-space: nowrap; }
+            /* 列宽：勾选 42px、操作 132px 写死（按钮是定宽内容，按百分比缩会顶出单元格），
+               其余列交给自动布局按内容分配 —— 固定布局下 Chrome 不认 calc(百分比 - px)，
+               只能二选一，这里选「内容自适应 + 总宽 100%」 */
+            #suppliers th:nth-child(1), #suppliers td:nth-child(1) { width: 42px; }
+            #suppliers th:nth-child(8), #suppliers td:nth-child(8) { width: 132px; }
+            #suppliers th { background: var(--surface-2); color: #667085; font-size: 11px; letter-spacing: 0; }
+            /* 行高对齐客户表（73px）：供应商的单元格内容最多只有 36px 高，
+               不撑的话整表会比客户表紧一档，两个列表并排看就露馅 */
+            #suppliers tbody tr { height: 73px; transition: background .18s ease; }
+            #suppliers tbody tr:hover td { background: var(--surface-2); }
+            #suppliers tbody tr.selected td { background: var(--brand-tint); }
+            #suppliers tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 #0f766e; }
+            #suppliers .flag { width: 30px; height: 21px; border-radius: 3px; background: #fff; }
+            /* 删除不是每行都要跳出来的主操作：常态与「详情/编辑」同色（客户表的「放入公池」也是中性色），
+               只在悬停时转红。否则一屏四个粉红块，把真正的常规操作压得没人看见 */
+            #suppliers .customer-row-actions { flex-wrap: nowrap; }
+            #suppliers .customer-row-actions .btn { flex: none; white-space: nowrap; }
+            #suppliers .customer-row-actions .sup-action-delete { color: #52617a; }
+            #suppliers .customer-row-actions .sup-action-delete:hover { color: #b42318; border-color: #e9b7b1; background: #fef3f2; }
+            /* 工具条上的 pill 与客户管理保持同一尺寸，否则同一条筛选条会厚 3px */
+            #suppliers .toolbar { gap: 7px; margin-bottom: 14px; }
+            #suppliers .filter { height: 29px; border-radius: 9px; background: var(--surface-2); font-size: 11px; }
+            #suppliers .company { gap: 11px; min-width: 0; }
+            #suppliers .company div { min-width: 0; }
+            #suppliers .company span:not(.flag) { color: #7a8497; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #suppliers .customer-name {
+              display: block; max-width: 100%; height: auto; padding: 0; overflow: hidden;
+              border: 0; background: none; color: var(--brand);
+              font-size: 13px; font-weight: 700; line-height: 1.35; text-align: left;
+              text-overflow: ellipsis; white-space: nowrap;
+            }
+            #suppliers .customer-name:hover { text-decoration: underline; }
+            /* 品类：单行粗体，不叠副标题 —— 副行放过「手动新增」这类来源值，和品类语义无关，
+               反而成了噪音；空出来的宽度给名称列 */
+            #suppliers .sup-category-cell { min-width: 0; overflow: hidden; color: #344157; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+            /* 联系：固定两行，主行邮箱，副行电话/微信/官网，全部单行省略，保证每行等高 */
+            #suppliers .sup-contact-lines { display: grid; gap: 3px; min-width: 0; }
+            #suppliers .sup-contact-lines a, #suppliers .sup-contact-lines span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #suppliers .sup-contact-lines .sup-contact-primary { color: #1570ef; font-size: 12px; text-decoration: none; }
+            #suppliers .sup-contact-lines .sup-contact-secondary { color: #7a8497; font-size: 10px; }
+            #suppliers .sup-contact-lines .sup-contact-secondary a { color: #7a8497; text-decoration: none; }
+            #suppliers .sup-contact-lines a:hover { text-decoration: underline; }
+            #suppliers .sup-contact-lines i { margin: 0 4px; color: #c3cddd; font-style: normal; }
+            #suppliers .sup-contact-empty { color: #9aa4b5; font-size: 11px; }
+            #supplierDrawer .drawer-head { align-items: flex-start; }
+            #supplierDrawer .sup-drawer-block { margin-top: 14px; }
+            #supplierDrawer .sup-drawer-block h3 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+            #supplierDrawer .sup-drawer-text { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-3); color: var(--muted); font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+            #supplierDrawer .sup-drawer-actions { margin-top: 16px; }
+            /* 编码：等宽字体，一眼能看出「这是编号」而不是正文 */
+            #suppliers .sup-code, #supplierDrawer .sup-code {
+              font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+              color: #475467; font-size: 10.5px; font-weight: 700; letter-spacing: .2px;
+            }
+            #supplierDrawer .sup-code-lg { font-size: 12.5px; }
+            /* 文件区块：一行一个文件（名称 + 元信息 + 操作），抽屉窄，不做表格 */
+            #supplierDrawer .sup-files-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+            #supplierDrawer .sup-files-head h3 { margin: 0; }
+            #supplierDrawer .sup-files-count { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 10px; font-weight: 700; }
+            #supplierDrawer .sup-files-count:empty { display: none; }
+            #supplierDrawer .sup-files-ops { display: flex; gap: 6px; }
+            #supplierDrawer .sup-file-list { display: grid; gap: 6px; }
+            #supplierDrawer .sup-file-empty { padding: 14px 12px; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted); font-size: 11.5px; line-height: 1.65; }
+            #supplierDrawer .sup-file-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+            #supplierDrawer .sup-file-ext { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 7px; background: var(--surface-3); color: #52617a; font-size: 9px; font-weight: 800; letter-spacing: .3px; }
+            #supplierDrawer .sup-file-main { display: grid; gap: 2px; min-width: 0; }
+            #supplierDrawer .sup-file-main b { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+            #supplierDrawer .sup-file-main span { overflow: hidden; color: var(--muted); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+            #supplierDrawer .sup-file-ops { display: flex; gap: 4px; }
+            #supplierDrawer .sup-file-ops .btn { height: 24px; padding: 0 7px; font-size: 10.5px; }
+            #supplierDrawer .sup-file-remove:hover { color: #b42318; border-color: #e9b7b1; background: #fef3f2; }
+            /* 供应商编辑弹窗字段多，基础 .modal 只有 520px，这里放宽到 760px */
+            .modal.supplier-editor-modal { width: min(760px, calc(100vw - 32px)); }
+          

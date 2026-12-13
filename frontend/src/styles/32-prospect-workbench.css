@@ -1,0 +1,499 @@
+/* 32-prospect-workbench · 原 index.html <style> 块 4（id=tdesign-prospect-workbench） · 顺序由 styles/index.css 维系 */
+
+          /* TDesign web light-theme tokens, scoped to the prospect workspaces. */
+          #lead-finder,
+          #lead-task-detail,
+          #prospect-list {
+            --td-brand-color-1: #f2f3ff;
+            --td-brand-color-2: #d9e1ff;
+            --td-brand-color-3: #b5c7ff;
+            --td-brand-color-6: #366ef4;
+            --td-brand-color-7: #0052d9;
+            --td-brand-color-8: #003cab;
+            --td-brand-color: var(--td-brand-color-7);
+            --td-brand-color-hover: var(--td-brand-color-6);
+            --td-brand-color-focus: var(--td-brand-color-2);
+            --td-brand-color-active: var(--td-brand-color-8);
+            --td-brand-color-light: var(--td-brand-color-1);
+            --td-success-color: #2ba471;
+            --td-success-color-light: #e3f9e9;
+            --td-warning-color: #e37318;
+            --td-warning-color-light: #fff1e9;
+            --td-error-color: #d54941;
+            --td-error-color-light: #fff0ed;
+            --td-bg-color-page: #eee;
+            --td-bg-color-container: #fff;
+            --td-bg-color-container-hover: #f3f3f3;
+            --td-bg-color-container-active: #e8e8e8;
+            --td-bg-color-secondarycontainer: #f3f3f3;
+            --td-bg-color-component: #e8e8e8;
+            --td-text-color-primary: rgba(0, 0, 0, .9);
+            --td-text-color-secondary: rgba(0, 0, 0, .6);
+            --td-text-color-placeholder: rgba(0, 0, 0, .4);
+            --td-text-color-disabled: rgba(0, 0, 0, .26);
+            --td-text-color-anti: #fff;
+            --td-text-color-brand: var(--td-brand-color);
+            --td-border-level-1-color: #e8e8e8;
+            --td-border-level-2-color: #ddd;
+            --td-radius-small: 2px;
+            --td-radius-default: 3px;
+            --td-radius-medium: 6px;
+            --td-radius-large: 9px;
+            --td-shadow-1: 0 1px 10px rgba(0,0,0,.05), 0 4px 5px rgba(0,0,0,.08), 0 2px 4px -1px rgba(0,0,0,.12);
+            --prospect-bg: var(--td-bg-color-page);
+            --prospect-surface: var(--td-bg-color-container);
+            --prospect-subtle: var(--td-bg-color-secondarycontainer);
+            --prospect-ink: var(--td-text-color-primary);
+            --prospect-muted: var(--td-text-color-secondary);
+            --prospect-line: var(--td-border-level-2-color);
+            --prospect-line-soft: var(--td-border-level-1-color);
+            --prospect-brand: var(--td-brand-color);
+            --prospect-success: var(--td-success-color);
+            --prospect-warning: var(--td-warning-color);
+            --prospect-danger: var(--td-error-color);
+            color: var(--td-text-color-primary);
+            background: var(--td-bg-color-page);
+            font-family: "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+          }
+
+          .main:has(#lead-finder.active),
+          .main:has(#lead-task-detail.active),
+          .main:has(#prospect-list.active) { background: var(--td-bg-color-page, #eee); }
+
+          .prospect-custom-dates[hidden],
+          #leadFinderCandidateView[hidden],
+          #leadFinderCleaningView[hidden] { display: none !important; }
+
+          #lead-finder::before,
+          #prospect-list::before { display: none; }
+
+          #lead-finder .btn,
+          #lead-task-detail .btn,
+          #prospect-list .btn {
+            min-height: 32px;
+            padding: 0 16px;
+            border: 1px solid var(--td-border-level-2-color);
+            border-radius: var(--td-radius-default);
+            color: var(--td-text-color-primary);
+            background: var(--td-bg-color-container);
+            box-shadow: none;
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 30px;
+          }
+          #lead-finder .btn:hover,
+          #lead-task-detail .btn:hover,
+          #prospect-list .btn:hover { color: var(--td-brand-color-hover); border-color: var(--td-brand-color-hover); }
+          #lead-finder .btn:active,
+          #lead-task-detail .btn:active,
+          #prospect-list .btn:active { color: var(--td-brand-color-active); border-color: var(--td-brand-color-active); background: var(--td-bg-color-container-active); }
+          #lead-finder .btn.primary,
+          #lead-task-detail .btn.primary,
+          #prospect-list .btn.primary { color: var(--td-text-color-anti); border-color: var(--td-brand-color); background: var(--td-brand-color); }
+          #lead-finder .btn.primary:hover,
+          #lead-task-detail .btn.primary:hover,
+          #prospect-list .btn.primary:hover { color: var(--td-text-color-anti); border-color: var(--td-brand-color-hover); background: var(--td-brand-color-hover); }
+          #lead-finder .btn.primary:active,
+          #lead-task-detail .btn.primary:active,
+          #prospect-list .btn.primary:active { color: var(--td-text-color-anti); border-color: var(--td-brand-color-active); background: var(--td-brand-color-active); }
+          #lead-finder .btn.tiny,
+          #prospect-list .btn.tiny { height: 24px; min-height: 24px; padding: 0 8px; font-size: 12px; line-height: 22px; }
+          #lead-finder .btn:focus-visible,
+          #lead-task-detail .btn:focus-visible,
+          #prospect-list .btn:focus-visible { outline: 2px solid var(--td-brand-color-focus); outline-offset: 1px; }
+
+          #lead-finder input[type="checkbox"],
+          #lead-task-detail input[type="checkbox"],
+          #prospect-list input[type="checkbox"] { accent-color: var(--td-brand-color); }
+
+          .prospect-page-head { align-items: flex-end; margin-bottom: 16px; }
+          .prospect-page-head h1 { margin: 0; color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: 0; }
+          .prospect-page-head p { margin: 4px 0 0; color: var(--td-text-color-secondary); font-size: 14px; line-height: 22px; }
+          .prospect-page-head .head-actions { gap: 8px; }
+
+          #lead-finder .panel,
+          #prospect-list .panel {
+            border: 1px solid var(--td-border-level-2-color);
+            border-radius: var(--td-radius-default);
+            background: var(--td-bg-color-container);
+            box-shadow: none;
+          }
+          #lead-finder .section-head,
+          #prospect-list .section-head { min-height: 32px; margin-bottom: 16px; }
+          #lead-finder .section-head { margin-bottom: 10px; }
+          #lead-finder .section-title .icon,
+          #prospect-list .section-title .icon {
+            width: 32px;
+            height: 32px;
+            border: 0;
+            border-radius: var(--td-radius-default);
+            color: var(--td-brand-color);
+            background: var(--td-brand-color-light);
+          }
+          #lead-finder .section-title h2,
+          #prospect-list .section-title h2 { color: var(--td-text-color-primary); font-size: 16px; font-weight: 600; line-height: 24px; }
+          #lead-finder .section-title p,
+          #prospect-list .section-title p { margin: 2px 0 0; color: var(--td-text-color-secondary); font-size: 12px; font-weight: 400; line-height: 20px; }
+          #lead-finder .badge,
+          #prospect-list .badge { min-height: 22px; padding: 1px 8px; border: 0; border-radius: var(--td-radius-default); font-size: 12px; line-height: 20px; }
+
+          #lead-finder .lead-field label,
+          #lead-finder .lead-goal-field label,
+          #prospect-list .form-field label { margin-bottom: 8px; color: var(--td-text-color-primary); font-size: 14px; font-weight: 400; line-height: 22px; }
+          #lead-finder .lead-field input,
+          #lead-finder .lead-field select,
+          #lead-finder .lead-field textarea,
+          #prospect-list .form-field input,
+          #prospect-list .form-field select,
+          #prospect-list .form-field textarea {
+            min-height: 32px;
+            padding: 5px 12px;
+            border: 1px solid var(--td-border-level-2-color);
+            border-radius: var(--td-radius-default);
+            color: var(--td-text-color-primary);
+            background: var(--td-bg-color-container);
+            font-size: 14px;
+            line-height: 22px;
+          }
+          #lead-finder .lead-field input:focus,
+          #lead-finder .lead-field select:focus,
+          #lead-finder .lead-field textarea:focus,
+          #prospect-list .form-field input:focus,
+          #prospect-list .form-field select:focus,
+          #prospect-list .form-field textarea:focus { border-color: var(--td-brand-color); box-shadow: 0 0 0 2px var(--td-brand-color-focus); outline: 0; }
+
+          .lead-live-overview {
+            position: relative;
+            min-height: 240px;
+            margin-bottom: 16px;
+            overflow: hidden;
+            border: 1px solid var(--td-border-level-2-color);
+            border-radius: var(--td-radius-default);
+            background: var(--td-bg-color-container);
+          }
+          .lead-live-empty { display: grid; min-height: 238px; place-content: center; justify-items: center; padding: 32px; text-align: center; }
+          .lead-live-empty span { color: var(--td-text-color-brand); font-size: 12px; font-weight: 600; line-height: 20px; }
+          .lead-live-empty h2 { margin: 8px 0 4px; color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: 0; }
+          .lead-live-empty p { max-width: 560px; margin: 0; color: var(--td-text-color-secondary); font-size: 14px; line-height: 22px; }
+          .lead-live-console { min-width: 0; }
+          .lead-live-console-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px; padding: 20px 24px 16px; border-bottom: 1px solid var(--td-border-level-1-color); }
+          .lead-live-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+          .lead-live-kicker > span:first-child { color: var(--td-text-color-secondary); font-size: 12px; font-weight: 600; line-height: 20px; }
+          .lead-live-connection { display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: var(--td-radius-default); color: var(--td-text-color-secondary); background: var(--td-bg-color-secondarycontainer); font-size: 12px; line-height: 20px; }
+          .lead-live-connection.is-live { color: var(--td-success-color); background: var(--td-success-color-light); }
+          .lead-live-connection.is-fallback { color: var(--td-warning-color); background: var(--td-warning-color-light); }
+          .lead-live-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+          .lead-live-title-line h2 { min-width: 0; margin: 0; color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: 0; overflow-wrap: anywhere; }
+          .lead-live-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .lead-live-meta span { font-variant-numeric: tabular-nums; }
+          .lead-live-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+          .lead-live-stage { display: grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 24px; padding: 16px 24px; border-bottom: 1px solid var(--td-border-level-1-color); background: var(--td-bg-color-secondarycontainer); }
+          .lead-live-stage-copy { min-width: 0; }
+          .lead-live-stage-copy span { color: var(--td-text-color-secondary); font-size: 12px; font-weight: 400; line-height: 20px; }
+          .lead-live-stage-copy b { display: block; margin-top: 2px; color: var(--td-text-color-primary); font-size: 14px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+          .lead-live-progress { display: grid; align-content: center; gap: 6px; min-width: 0; }
+          .lead-live-progress-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .lead-live-progress-top strong { color: var(--td-text-color-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
+          .lead-live-progress-track { height: 6px; overflow: hidden; border-radius: var(--td-radius-small); background: var(--td-bg-color-component); }
+          .lead-live-progress-track i { display: block; width: var(--p); height: 100%; border-radius: inherit; background: var(--td-brand-color); transition: width .22s ease; }
+          .lead-live-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, .8fr); }
+          .lead-live-metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); min-width: 0; }
+          .lead-live-metric { min-width: 0; padding: 16px; border-right: 1px solid var(--td-border-level-1-color); }
+          .lead-live-metric span { display: block; overflow: hidden; color: var(--td-text-color-secondary); font-size: 12px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+          .lead-live-metric b { display: block; margin-top: 4px; color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; }
+          .lead-live-events { min-width: 0; padding: 12px 16px; background: var(--td-bg-color-secondarycontainer); }
+          .lead-live-events-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--td-text-color-secondary); font-size: 12px; font-weight: 600; line-height: 20px; }
+          .lead-live-event { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--td-border-level-1-color); }
+          .lead-live-event time { color: var(--td-text-color-placeholder); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 20px; }
+          .lead-live-event div { min-width: 0; }
+          .lead-live-event b,
+          .lead-live-event span { display: block; overflow: hidden; font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+          .lead-live-event b { color: var(--td-text-color-primary); font-weight: 600; }
+          .lead-live-event span { color: var(--td-text-color-secondary); }
+
+          #lead-finder .lead-pool-summary,
+          #prospect-list .lead-command-strip { display: grid; min-height: 0; gap: 8px; margin-bottom: 16px; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+          #lead-finder .lead-pool-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
+          #prospect-list .lead-command-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+          #lead-finder .lead-pool-summary .lead-command-item,
+          #prospect-list .lead-command-item { min-height: 56px; padding: 9px 14px; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-container); }
+          #lead-finder .lead-pool-summary .lead-command-item span,
+          #prospect-list .lead-command-item span { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #lead-finder .lead-pool-summary .lead-command-item b,
+          #prospect-list .lead-command-item b { margin-top: 2px; color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; }
+
+          #lead-finder .lead-workbench { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+          #lead-finder .lead-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+          #lead-finder .lead-col-config { display: contents; }
+          #lead-finder .lead-insights-row { margin-top: 12px; }
+          #lead-finder .lead-build-panel,
+          #lead-finder .lead-queue-panel { padding: 16px 18px; }
+          #lead-finder .lead-queue-panel { position: static; }
+          #lead-finder .lead-search-mode { min-height: 40px; padding: 3px; display: inline-flex; gap: 3px; border: 1px solid var(--lf-line-strong); border-radius: 12px; background: var(--lf-surface); }
+          #lead-finder .lead-search-mode button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 9px; color: var(--lf-muted); background: transparent; font-size: 13px; font-weight: 640; cursor: pointer; transition: all .18s ease; }
+          #lead-finder .lead-search-mode button:hover { color: var(--lf-accent); background: var(--lf-accent-soft); }
+          #lead-finder .lead-search-mode button.active { color: var(--lf-accent); background: var(--lf-white); box-shadow: 0 1px 2px rgba(15,23,42,.10); }
+          #lead-finder .lead-advanced-settings { border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-container); }
+          #lead-finder .lead-advanced-settings > summary { padding: 10px 13px; color: var(--td-text-color-primary); background: var(--td-bg-color-secondarycontainer); font-size: 14px; font-weight: 600; line-height: 22px; }
+          #lead-finder .lead-source-box,
+          #lead-finder .lead-schedule-config { border-color: var(--td-border-level-1-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-secondarycontainer); }
+          #lead-finder .lead-source-chips button,
+          #lead-finder .lead-entry-chip { min-height: 28px; border-radius: var(--td-radius-default); font-size: 12px; }
+          #lead-finder .lead-entry-chip.active { color: var(--td-brand-color); border-color: var(--td-brand-color-focus); background: var(--td-brand-color-light); }
+          #lead-finder .lead-job-list { max-height: 720px; gap: 0; overflow: auto; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); }
+          #lead-finder .lead-job-card { margin: 0; padding: 12px; border: 0; border-bottom: 1px solid var(--td-border-level-1-color); border-radius: 0; background: var(--td-bg-color-container); box-shadow: none; }
+          #lead-finder .lead-job-card:last-child { border-bottom: 0; }
+          #lead-finder .lead-job-card:hover { background: var(--td-bg-color-container-hover); }
+          #lead-finder .lead-job-progress { height: 6px; border-radius: var(--td-radius-small); background: var(--td-bg-color-component); }
+          #lead-finder .lead-job-progress i { background: var(--td-brand-color); }
+          #lead-finder .lead-job-metrics { gap: 0; overflow: hidden; border: 1px solid var(--td-border-level-1-color); border-radius: var(--td-radius-default); }
+          #lead-finder .lead-job-metrics > div { min-height: 52px; padding: 8px 12px; border-right: 1px solid var(--td-border-level-1-color); background: var(--td-bg-color-secondarycontainer); }
+          #lead-finder .lead-job-metrics > div:last-child { border-right: 0; }
+          #lead-finder .lead-job-actions { padding-top: 8px; }
+          #lead-finder .lead-job-open-hint { color: var(--td-text-color-brand); }
+          #lead-finder .lead-support-panel { margin-top: 12px; }
+          #lead-finder .lead-support-panel > summary { padding: 14px 20px; color: var(--td-text-color-primary); font-size: 14px; font-weight: 600; }
+
+          #lead-finder .lead-result-layout { margin-top: 12px; }
+          #lead-finder .lead-results-panel { padding: 20px 24px; }
+          .lead-result-view-tabs { position: relative; display: flex; gap: 24px; width: 100%; min-height: 36px; margin: 0 0 12px; padding: 0; border: 0; border-bottom: 1px solid var(--td-border-level-1-color); border-radius: 0; background: transparent; }
+          .lead-result-view-tabs button { position: relative; min-height: 40px; padding: 0 8px; border: 0; color: var(--td-text-color-secondary); background: transparent; font-size: 14px; font-weight: 400; cursor: pointer; }
+          .lead-result-view-tabs button:hover { color: var(--td-brand-color-hover); }
+          .lead-result-view-tabs button.active { color: var(--td-brand-color); background: transparent; box-shadow: none; }
+          .lead-result-view-tabs button.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 3px; background: var(--td-brand-color); content: ""; }
+          .lead-result-view-tabs button span { margin-left: 4px; color: var(--td-error-color); font-variant-numeric: tabular-nums; }
+          #lead-finder .lead-filter-tabs,
+          .lead-cleaning-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0 0 16px; }
+          #lead-finder .lead-filter-tabs button,
+          .lead-cleaning-filters button { min-height: 28px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--td-radius-default); color: var(--td-text-color-secondary); background: var(--td-bg-color-secondarycontainer); font-size: 12px; font-weight: 400; cursor: pointer; }
+          #lead-finder .lead-filter-tabs button:hover,
+          .lead-cleaning-filters button:hover { color: var(--td-brand-color-hover); background: var(--td-brand-color-light); }
+          #lead-finder .lead-filter-tabs button.active,
+          .lead-cleaning-filters button.active { color: var(--td-brand-color); border-color: var(--td-brand-color-focus); background: var(--td-brand-color-light); }
+          #lead-finder .lead-search-mode button:focus-visible,
+          #lead-finder .lead-source-chips button:focus-visible,
+          #lead-finder .lead-entry-chip:focus-visible,
+          .lead-result-view-tabs button:focus-visible,
+          #lead-finder .lead-filter-tabs button:focus-visible,
+          .lead-cleaning-filters button:focus-visible,
+          .prospect-date-presets button:focus-visible,
+          #prospect-list .prospect-tabs button:focus-visible {
+            outline: 0;
+            box-shadow: 0 0 0 2px var(--td-brand-color-focus);
+          }
+          #lead-finder .lead-table-wrap { border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); }
+          #lead-finder .lead-table thead th { padding: 10px 16px; border-bottom: 1px solid var(--td-border-level-2-color); color: var(--td-text-color-placeholder); background: var(--td-bg-color-secondarycontainer); font-size: 12px; font-weight: 400; line-height: 20px; }
+          #lead-finder .lead-table td { padding: 12px 16px; border-bottom: 1px solid var(--td-border-level-1-color); color: var(--td-text-color-primary); font-size: 14px; line-height: 22px; }
+          #lead-finder .lead-table tbody tr:hover td { background: var(--td-bg-color-container-hover); }
+          #lead-finder .lead-pagination,
+          #prospect-list .prospect-pagination { min-height: 48px; padding: 8px 0 0; color: var(--td-text-color-secondary); font-size: 12px; }
+
+          .lead-cleaning-ledger { min-height: 360px; }
+          .lead-cleaning-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 0 0 16px; }
+          .lead-cleaning-head h3 { margin: 0; color: var(--td-text-color-primary); font-size: 16px; font-weight: 600; line-height: 24px; letter-spacing: 0; }
+          .lead-cleaning-head p { max-width: 760px; margin: 4px 0 0; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .lead-cleaning-head > span { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; white-space: nowrap; }
+          .lead-cleaning-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; overflow: visible; border: 0; border-radius: 0; }
+          .lead-cleaning-summary > div { min-width: 0; padding: 12px 16px; border: 1px solid var(--td-border-level-1-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-secondarycontainer); }
+          .lead-cleaning-summary span { display: block; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .lead-cleaning-summary b { display: block; margin-top: 2px; color: var(--td-text-color-primary); font-size: 18px; font-weight: 600; line-height: 26px; font-variant-numeric: tabular-nums; }
+          .lead-cleaning-rows { overflow: hidden; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-container); }
+          .lead-cleaning-row { display: grid; grid-template-columns: minmax(150px, .8fr) minmax(190px, 1fr) 96px minmax(240px, 1.5fr) 142px; align-items: center; gap: 16px; min-height: 72px; padding: 12px 16px; border-bottom: 1px solid var(--td-border-level-1-color); }
+          .lead-cleaning-row:last-child { border-bottom: 0; }
+          .lead-cleaning-row:hover { background: var(--td-bg-color-container-hover); }
+          .lead-cleaning-source,
+          .lead-cleaning-record,
+          .lead-cleaning-reason { min-width: 0; }
+          .lead-cleaning-source b,
+          .lead-cleaning-record b,
+          .lead-cleaning-reason b { display: block; overflow: hidden; color: var(--td-text-color-primary); font-size: 14px; font-weight: 400; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+          .lead-cleaning-source span,
+          .lead-cleaning-record span,
+          .lead-cleaning-reason span { display: block; overflow: hidden; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+          .lead-cleaning-outcome { width: fit-content; min-height: 22px; padding: 1px 8px; border-radius: var(--td-radius-default); color: var(--td-error-color); background: var(--td-error-color-light); font-size: 12px; font-weight: 400; line-height: 20px; }
+          .lead-cleaning-outcome.is-merged { color: var(--td-brand-color); background: var(--td-brand-color-light); }
+          .lead-cleaning-outcome.is-suppressed { color: var(--td-warning-color); background: var(--td-warning-color-light); }
+          .lead-cleaning-time { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; text-align: right; }
+          .lead-cleaning-candidate { margin-top: 4px; padding: 0; border: 0; color: var(--td-text-color-brand); background: transparent; font-size: 12px; line-height: 20px; cursor: pointer; text-align: left; }
+
+          #prospect-list .prospect-list-layout { grid-template-columns: minmax(420px, 460px) minmax(0, 1fr); gap: 16px; align-items: start; }
+          #prospect-list .prospect-list-panel,
+          #prospect-list .prospect-detail-panel { min-width: 0; padding: 20px 24px; }
+          #prospect-list .prospect-detail-panel { position: sticky; top: 0; }
+          .prospect-toolbar-v2 { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; align-items: end; gap: 12px; padding: 16px 16px 8px; border: 1px solid var(--td-border-level-1-color); border-bottom: 0; border-radius: var(--td-radius-default) var(--td-radius-default) 0 0; background: var(--td-bg-color-secondarycontainer); }
+          .prospect-toolbar-v2 label { display: grid; gap: 4px; color: var(--td-text-color-primary); font-size: 12px; font-weight: 400; line-height: 20px; }
+          .prospect-toolbar-v2 input,
+          .prospect-toolbar-v2 select { width: 100%; height: 32px; min-width: 0; padding: 0 12px; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); color: var(--td-text-color-primary); background: var(--td-bg-color-container); font-size: 14px; outline: 0; }
+          .prospect-toolbar-v2 input:focus,
+          .prospect-toolbar-v2 select:focus { border-color: var(--td-brand-color); box-shadow: 0 0 0 2px var(--td-brand-color-focus); }
+          .prospect-total { align-self: end; min-width: 84px; height: 32px; display: grid; place-items: center; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+          .prospect-date-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 0; padding: 8px 16px 16px; border: 1px solid var(--td-border-level-1-color); border-top: 0; border-radius: 0 0 var(--td-radius-default) var(--td-radius-default); background: var(--td-bg-color-secondarycontainer); }
+          .prospect-date-toolbar > span { color: var(--td-text-color-primary); font-size: 12px; font-weight: 400; line-height: 20px; }
+          .prospect-date-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+          .prospect-date-presets button { min-height: 28px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--td-radius-default); color: var(--td-text-color-secondary); background: transparent; font-size: 12px; cursor: pointer; }
+          .prospect-date-presets button:hover { color: var(--td-brand-color-hover); background: var(--td-bg-color-container-hover); }
+          .prospect-date-presets button.active { color: var(--td-brand-color); border-color: var(--td-brand-color-focus); background: var(--td-brand-color-light); }
+          .prospect-custom-dates { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+          .prospect-custom-dates label { display: flex; align-items: center; gap: 4px; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .prospect-custom-dates input { height: 28px; padding: 0 8px; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); color: var(--td-text-color-primary); background: var(--td-bg-color-container); font-size: 12px; }
+          /* 只看决策人/采购人邮箱：CLI 获客的准入口径，列表侧可随时收窄 */
+          .prospect-buyer-toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 28px; padding: 0 12px; border: 1px solid var(--td-border-level-2-color); border-radius: 999px; color: var(--td-text-color-secondary); background: var(--td-bg-color-container); font: inherit; font-size: 12px; cursor: pointer; }
+          .prospect-buyer-toggle::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .35; content: ""; }
+          .prospect-buyer-toggle:hover { color: var(--td-brand-color-hover); border-color: var(--td-brand-color-focus); }
+          .prospect-buyer-toggle.active { color: var(--td-brand-color); border-color: var(--td-brand-color-focus); background: var(--td-brand-color-light); }
+          .prospect-buyer-toggle.active::before { opacity: 1; }
+          #prospect-list .prospect-tabs { display: flex; gap: 20px; min-height: 40px; margin-top: 16px; border-bottom: 1px solid var(--td-border-level-1-color); }
+          #prospect-list .prospect-tabs button { position: relative; min-height: 40px; padding: 0 4px; border: 0; border-radius: 0; color: var(--td-text-color-secondary); background: transparent; font-size: 14px; font-weight: 400; }
+          #prospect-list .prospect-tabs button:hover { color: var(--td-brand-color-hover); }
+          #prospect-list .prospect-tabs button.active { color: var(--td-brand-color); background: transparent; box-shadow: none; }
+          #prospect-list .prospect-tabs button.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 3px; background: var(--td-brand-color); content: ""; }
+          #prospect-list .prospect-bulkbar { min-height: 48px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--td-border-level-1-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-secondarycontainer); }
+          #prospect-list .prospect-bulkbar label,
+          #prospect-list .prospect-bulkbar span { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #prospect-list .prospect-list { gap: 0; margin-top: 12px; overflow: hidden; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); }
+          #prospect-list .prospect-item { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--td-border-level-1-color); border-radius: 0; background: var(--td-bg-color-container); box-shadow: none; }
+          #prospect-list .prospect-item:last-child { border-bottom: 0; }
+          #prospect-list .prospect-item:hover { background: var(--td-bg-color-container-hover); }
+          #prospect-list .prospect-item.active { background: var(--td-brand-color-light); box-shadow: inset 3px 0 0 var(--td-brand-color); }
+          #prospect-list .prospect-item-main { min-width: 0; }
+          #prospect-list .prospect-item-top { align-items: baseline; }
+          #prospect-list .prospect-item-top h3 { overflow: hidden; color: var(--td-text-color-primary); font-size: 14px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+          #prospect-list .prospect-score { color: var(--td-text-color-brand); font-size: 16px; font-weight: 600; line-height: 24px; font-variant-numeric: tabular-nums; }
+          #prospect-list .prospect-item p { margin: 4px 0; overflow: hidden; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+          #prospect-list .prospect-item small { display: block; overflow: hidden; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+          #prospect-list .prospect-qualification-step small { font-size: 12px; line-height: 20px; }
+          .prospect-joined-at { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--td-border-level-1-color); }
+          .prospect-joined-at span,
+          .prospect-joined-at time { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          .prospect-joined-at time { font-variant-numeric: tabular-nums; }
+          #prospect-list .prospect-meta-row { margin-top: 8px; }
+          #prospect-list .prospect-next-action { margin-top: 6px; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #prospect-list .prospect-detail-hero { padding: 20px; border: 1px solid var(--td-brand-color-focus); border-radius: var(--td-radius-default); background: var(--td-brand-color-light); box-shadow: none; }
+          #prospect-list .prospect-detail-hero h2 { color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; }
+          #prospect-list .prospect-detail-hero p { color: var(--td-text-color-secondary); font-size: 14px; line-height: 22px; }
+          #prospect-list .prospect-qualification-panel,
+          #prospect-list .prospect-identity-panel,
+          #prospect-list .prospect-mail-workspace { border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-container); box-shadow: none; }
+          #prospect-list .prospect-qualification-step { border: 1px solid var(--td-border-level-1-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-secondarycontainer); }
+          #prospect-list .prospect-mail-workspace > summary { padding: 14px 16px; color: var(--td-text-color-primary); background: var(--td-bg-color-secondarycontainer); font-size: 14px; font-weight: 600; line-height: 22px; }
+          .prospect-mobile-detail-close { display: none; width: 32px; height: 32px; border: 1px solid var(--td-border-level-2-color); border-radius: var(--td-radius-default); color: var(--td-text-color-secondary); background: var(--td-bg-color-container); font-size: 18px; cursor: pointer; }
+
+          #lead-task-detail { --run-blue: var(--td-brand-color); color: var(--td-text-color-primary); background: var(--td-bg-color-page); }
+          #lead-task-detail .task-run-header,
+          #lead-task-detail .task-run-stage,
+          #lead-task-detail .task-run-acceptance,
+          #lead-task-detail .task-run-deep-mining,
+          #lead-task-detail .task-run-sources,
+          #lead-task-detail .task-run-clean-report,
+          #lead-task-detail .task-run-candidates,
+          #lead-task-detail .task-run-phases,
+          #lead-task-detail .task-run-pane,
+          #lead-task-detail .task-run-strategy { border-color: var(--td-border-level-2-color); border-radius: var(--td-radius-default); background: var(--td-bg-color-container); box-shadow: none; }
+          #lead-task-detail .task-run-title-line h1 { color: var(--td-text-color-primary); font-size: 20px; font-weight: 600; line-height: 28px; }
+          #lead-task-detail .task-run-pane-head h2 { color: var(--td-text-color-primary); font-size: 16px; font-weight: 600; line-height: 24px; }
+          #lead-task-detail .task-run-pane-head p,
+          #lead-task-detail .task-run-meta { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #lead-task-detail .task-run-deep-mining { margin-top: 16px; padding: 20px 24px; border: 1px solid var(--td-border-level-2-color); }
+          #lead-task-detail .task-deep-summary-line { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #lead-task-detail .task-deep-summary-line b { margin-left: 4px; color: var(--td-text-color-primary); font-size: 14px; }
+          #lead-task-detail .task-deep-list { border-top: 1px solid var(--td-border-level-2-color); }
+          #lead-task-detail .task-deep-row { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(160px, .9fr) minmax(210px, 1.15fr) minmax(190px, 1fr); gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--td-border-level-1-color); }
+          #lead-task-detail .task-deep-row > div { min-width: 0; }
+          #lead-task-detail .task-deep-row b,
+          #lead-task-detail .task-deep-row span,
+          #lead-task-detail .task-deep-row small { display: block; overflow-wrap: anywhere; }
+          #lead-task-detail .task-deep-row b { color: var(--td-text-color-primary); font-size: 14px; line-height: 22px; }
+          #lead-task-detail .task-deep-row span,
+          #lead-task-detail .task-deep-row small { color: var(--td-text-color-secondary); font-size: 12px; line-height: 20px; }
+          #lead-task-detail .task-deep-row a { color: var(--td-text-color-brand); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+          #lead-task-detail .task-deep-scores { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+          #lead-task-detail .task-deep-scores span { white-space: nowrap; }
+
+          @media (max-width: 1180px) {
+            .lead-live-body { grid-template-columns: 1fr; }
+            .lead-live-events { border-top: 1px solid var(--td-border-level-1-color); }
+            #lead-finder .lead-workbench { grid-template-columns: 1fr; }
+            #lead-finder .lead-job-list { max-height: 460px; }
+            #prospect-list .prospect-list-layout { grid-template-columns: minmax(370px, 420px) minmax(0, 1fr); }
+          }
+
+          /* 中等宽度：搜客清单双栏过挤，收成单栏（候选详情排在清单下方） */
+          @media (max-width: 1000px) {
+            #prospect-list .prospect-list-layout { grid-template-columns: 1fr; }
+            #prospect-list .prospect-detail-panel { position: static; width: 100%; height: auto; max-height: none; overflow: visible; }
+          }
+
+          @media (max-width: 760px) {
+            .prospect-page-head { align-items: stretch; }
+            .prospect-page-head .head-actions { width: 100%; }
+            .prospect-page-head .head-actions .btn { flex: 1; }
+            .lead-live-overview { height: min(560px, 76vh); }
+            .lead-live-console-head { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+            .lead-live-actions { justify-content: flex-start; }
+            .lead-live-stage { grid-template-columns: 1fr; gap: 12px; padding: 12px 16px; }
+            .lead-live-body { display: block; }
+            .lead-live-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .lead-live-metric { padding: 12px; border-bottom: 1px solid var(--td-border-level-1-color); }
+            .lead-live-metric:nth-child(3n) { border-right: 0; }
+            .lead-live-events { padding: 12px; }
+            #lead-finder .lead-pool-summary,
+            #prospect-list .lead-command-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            #prospect-list .lead-command-item:last-child { grid-column: 1 / -1; }
+            #lead-finder .lead-workbench { gap: 12px; }
+            #lead-finder .lead-build-panel,
+            #lead-finder .lead-queue-panel,
+            #lead-finder .lead-results-panel { padding: 16px; }
+            .lead-cleaning-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .lead-cleaning-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px; }
+            .lead-cleaning-record,
+            .lead-cleaning-reason { grid-column: 1 / -1; }
+            .lead-cleaning-time { grid-column: 2; grid-row: 1; }
+            .lead-cleaning-outcome { grid-column: 2; grid-row: 2; }
+            .lead-cleaning-head { display: grid; gap: 8px; }
+            .lead-cleaning-head > span { white-space: normal; }
+            #lead-task-detail .task-run-deep-mining { padding: 16px; }
+            #lead-task-detail .task-deep-row { grid-template-columns: 1fr; gap: 7px; }
+
+            #prospect-list .prospect-list-layout { grid-template-columns: 1fr; }
+            #prospect-list .prospect-list-panel { padding: 16px; }
+            .prospect-toolbar-v2 { grid-template-columns: minmax(0, 1fr) 126px; padding: 12px 12px 8px; }
+            .prospect-total { grid-column: 1 / -1; justify-self: start; place-items: center start; height: 22px; }
+            .prospect-date-toolbar { align-items: flex-start; padding: 8px 12px 12px; }
+            .prospect-date-toolbar > span { width: 100%; }
+            .prospect-buyer-toggle { width: 100%; margin-left: 0; justify-content: center; }
+            .prospect-custom-dates { width: 100%; margin-left: 0; }
+            .prospect-custom-dates label { flex: 1; }
+            .prospect-custom-dates input { width: 100%; }
+            #prospect-list .prospect-tabs { gap: 14px; overflow-x: auto; }
+            #prospect-list .prospect-tabs button { flex: 0 0 auto; }
+            #prospect-list .prospect-detail-panel {
+              position: fixed;
+              inset: 0;
+              z-index: 120;
+              display: none;
+              width: 100vw;
+              height: 100dvh;
+              padding: 16px;
+              overflow: auto;
+              border: 0;
+              border-radius: 0;
+              background: var(--td-bg-color-container);
+            }
+            #prospect-list .prospect-detail-panel > .section-head {
+              position: sticky;
+              top: -16px;
+              z-index: 1;
+              margin: -16px -16px 16px;
+              padding: 12px 16px;
+              border-bottom: 1px solid var(--td-border-level-1-color);
+              background: rgba(255,255,255,.98);
+            }
+            body.prospect-mobile-detail-open #prospect-list .prospect-detail-panel { display: block; }
+            body.prospect-mobile-detail-open { overflow: hidden; }
+            .prospect-mobile-detail-close { display: grid; place-items: center; }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .lead-live-progress-track i { transition: none; }
+          }
+        

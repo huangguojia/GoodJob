@@ -5,7 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import {
-  activateNavView, backgroundResearchLoading, backgroundResearchProgressNote, backgroundResearchResult,
+  activateNavView, backgroundResearchInlineHost, backgroundResearchLoading, backgroundResearchProgressNote, backgroundResearchResult,
   backgroundResearchStage, backgroundResearchSubject, confirmAction, runBackgroundResearch, state
 } from "../prototype-api";
 import {
@@ -22,7 +22,7 @@ import {
   aiEngineSourceHint, awaitAiEngineJob, cliWaitPanelHtml, effectiveEmailSource, effectiveResearchSource,
   engineSourceSelectHtml, ensureAiEngineSettings, startCliWaitTicker, stopCliWaitTicker
 } from "./ai-engine-settings";
-import { whatsAppWebLink } from "./whatsapp";
+import { openWhatsAppEntry, whatsAppWebLink } from "./whatsapp";
 import { api, toast } from "./ui";
 import { applyAuthedUser } from "./auth";
 import { closeLeadDrawer } from "./leads";
@@ -108,29 +108,15 @@ export async function ensureInstantCommunicationLoaded(force = false) {
 /**
  * 打开与某个联系人（客户 / 线索）的 WhatsApp 对话。
  *
- * 走 web.whatsapp.com 直链，复用浏览器里**已扫码登录的网页版会话**：
- * 不请求插件、不建 socket、不经过 Baileys 通道，因此不受「仅官方通道」开关约束，
- * 也不存在非官方协议登录的封号风险。
+ * 分流交给 openWhatsAppEntry()：
+ * - 本机已绑定 WhatsApp → 直接进 CRM 聊天工作台并打开该会话（站内发消息、留痕）；
+ * - 未绑定 → 先问一句，确认后才用 web.whatsapp.com 直链在新标签页打开。
  *
  * 为什么不用 wa.me：它是 universal 链接，装了 WhatsApp 桌面客户端的机器会被 App
  * 接管，消息落到另一个「关联设备」，而不是使用者已扫码登录的浏览器会话。
- * 与本文件 whatsAppWebLink() 及插件侧同名实现保持一致。
- *
- * 注：旧实现在这里查插件的 /v1/accounts + /v1/conversations 再切到「即刻沟通」的
- * 插件会话，没有 connected 账号时只会提示「WhatsApp 账号当前离线」，点了打不开。
  */
-export async function openWhatsAppForContact(input: { phone: string; displayName: string }) {
-  const phone = normalizeWhatsAppPhone(input.phone);
-  if (!phone) {
-    toast("该联系人没有 WhatsApp 号码", "error");
-    return;
-  }
-  const url = whatsAppWebLink(phone);
-  if (!url) {
-    toast("WhatsApp 号码位数不足，无法打开", "error");
-    return;
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
+export async function openWhatsAppForContact(input: { phone: string; displayName: string; customerId?: string }) {
+  await openWhatsAppEntry({ phone: input.phone, displayName: input.displayName, customerId: input.customerId });
 }
 
 /* 联系通道图标。通用通道（邮箱 / 电话）走 24 网格描边，与全站线性图标同密度。
@@ -157,15 +143,18 @@ function backgroundResearchBack() {
 }
 
 export function renderBackgroundResearch() {
-  const box = qs<HTMLElement>("#aiResearchPage");
+  // 弹窗内展示时不跳页：宿主由 openBackgroundResearchModal 指定，报告模板两处共用
+  const box = backgroundResearchInlineHost || qs<HTMLElement>("#aiResearchPage");
   const subject = backgroundResearchSubject;
   if (!box || !subject) return;
+  // 弹窗里已有「×/关闭」，不重复画返回箭头，避免误以为会跳出弹窗
+  const backButton = backgroundResearchInlineHost ? "" : `<button class="customer-page-back" type="button" data-research-back title="返回" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>`;
   const stages = ["主体识别", "业务挖掘", "贸易信号", "风险核验", "综合结论"];
   if (backgroundResearchLoading) {
     box.innerHTML = `
       <header class="research-header">
         <div class="research-identity">
-          <button class="customer-page-back" type="button" data-research-back title="返回" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>
+          ${backButton}
           <div><h1>${escapeHtml(subject.company)}</h1><span>${subject.entityType === "lead" ? "线索背调" : "客户背调"}</span></div>
         </div>
       </header>
@@ -184,7 +173,7 @@ export function renderBackgroundResearch() {
     box.innerHTML = `
       <header class="research-header">
         <div class="research-identity">
-          <button class="customer-page-back" type="button" data-research-back title="返回" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>
+          ${backButton}
           <div><h1>${escapeHtml(subject.company)}</h1><span>${subject.entityType === "lead" ? "线索背调" : "客户背调"}</span></div>
         </div>
         <div class="research-source-row"><span>背调来源</span>${engineSourceSelectHtml("backgroundResearchSource", "research", effectiveResearchSource())}<small>${escapeHtml(aiEngineSourceHint(effectiveResearchSource()))}</small></div>
@@ -201,7 +190,7 @@ export function renderBackgroundResearch() {
     box.innerHTML = `
       <header class="research-header">
         <div class="research-identity">
-          <button class="customer-page-back" type="button" data-research-back title="返回" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>
+          ${backButton}
           <div><h1>${escapeHtml(report.company)}</h1><span>${report.entityType === "lead" ? "线索背调" : "客户背调"} · ${escapeHtml(formatDateTime(report.completedAt))}</span></div>
         </div>
         <div class="inline-actions">

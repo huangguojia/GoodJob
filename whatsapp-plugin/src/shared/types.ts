@@ -256,7 +256,14 @@ export interface AutomationDelivery {
 
 /** 一条同步明细最终变成了什么。`skipped` 是「有对话但不该写」（纯寒暄 / 已在其他天写过）。 */
 export type FollowupSyncItemKind = "customer" | "lead" | "skipped";
-export type FollowupSyncItemStatus = "written" | "existing" | "skipped" | "failed";
+/**
+ * 一条同步明细的结局。
+ *
+ * `appended` = 用户勾了一个**已经同步过**的会话，这一轮给它**新增**了一条跟进记录
+ * （原记录不动）。它必须和 `written` 分开：`written` 是「今天第一次写」，
+ * `appended` 是「今天第二条」，界面与计数都不能混。
+ */
+export type FollowupSyncItemStatus = "written" | "existing" | "appended" | "skipped" | "failed";
 export type FollowupSyncRunStatus = "running" | "success" | "partial" | "failed";
 /**
  * 这一轮的跟进内容由谁补全（2026-10-15 两段式：同步请求只写基础信息，AI 总结走 CRM 后台）：
@@ -330,6 +337,8 @@ export interface FollowupSyncRunResult {
   leadsCreated: number;
   leadsExisting: number;
   skipped: number;
+  /** 已同步过、又被勾选后新增了一条跟进记录的会话数（客户与线索都算）。 */
+  appended: number;
   ambiguous: number;
   engine: FollowupSyncEngine;
   notificationSent: boolean;

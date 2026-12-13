@@ -8,6 +8,7 @@ import { activateNavView, closeModal, openModal, state as appState } from "../pr
 import { type AiEngineJobView, type BackgroundResearch, type LfindTaskResponse } from "./models";
 import { escapeHtml, qs, qsa } from "./shared";
 import { awaitAiEngineJob, effectiveResearchSource } from "./ai-engine-settings";
+import { cliEnginePayloadField } from "./cli-engine-picker";
 import { api, toast } from "./ui";
 
 // ===========================================================================
@@ -1407,7 +1408,7 @@ async function autoFlowImportExcel(file: File) {
     });
     const created = await api<{ task: { id: string } }>("/api/lead-finder/excel-imports", {
       method: "POST",
-      body: JSON.stringify({ filename: file.name, contentBase64 })
+      body: JSON.stringify({ filename: file.name, contentBase64, ...cliEnginePayloadField() })
     });
     autoFlowLog("start", `Excel「${file.name}」已交给本机 CLI 识别（任务 ${created.task.id.slice(-8)}）`);
     autoFlowWrite();
@@ -2442,7 +2443,9 @@ async function autoFlowRunProspect(token: number) {
         industry: parsed?.industries.join(", ") || "",
         customerType: parsed?.customerType || "*",
         excludeKeywords: parsed?.exclusions.join(", ") || "",
-        limit: state.targetCount || AUTO_FLOW_TARGET_DEFAULT
+        limit: state.targetCount || AUTO_FLOW_TARGET_DEFAULT,
+        // 本轮界面选的执行引擎（空 = 跟随团队设置），只影响这次派单
+        ...cliEnginePayloadField()
       })
     }).catch((error) => {
       // 最常见的是没有在线 Runner（409）：把怎么处理一起说清楚
@@ -2663,7 +2666,7 @@ async function autoFlowRunResearch(token: number) {
           engine?: string;
         }>("/api/ai-background-research", {
           method: "POST",
-          body: JSON.stringify({ entityType: "prospect", entityId: target.id, source })
+          body: JSON.stringify({ entityType: "prospect", entityId: target.id, source, ...cliEnginePayloadField() })
         });
         if (token !== autoFlowRunToken) return;
         let research = first.research;
@@ -2755,7 +2758,7 @@ async function autoFlowGenerateDraft(target: AutoFlowCandidate, goal: string, on
     readiness?: { aiGenerated: boolean; aiError: string };
   }>("/api/development-email/draft", {
     method: "POST",
-    body: JSON.stringify({ entityType: "prospect", entityId: target.id, scenario: "first_touch", goal: goal.trim().slice(0, 1000) })
+    body: JSON.stringify({ entityType: "prospect", entityId: target.id, scenario: "first_touch", goal: goal.trim().slice(0, 1000), ...cliEnginePayloadField() })
   });
   let draft = result.draft;
   let engineNote = result.readiness?.aiGenerated ? "AI 生成" : "模板";

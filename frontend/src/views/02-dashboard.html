@@ -1,0 +1,195 @@
+        <div class="view active dashboard-v2" id="dashboard">
+          <header class="dp-masthead">
+            <div class="dp-calendar" aria-label="今天">
+              <span class="dp-calendar-week" id="dashboardWeekday">--</span>
+              <b class="dp-calendar-day" id="dashboardCurrentDate">--</b>
+              <span class="dp-calendar-month" id="dashboardMonthLabel">--</span>
+            </div>
+            <div class="dp-heading">
+              <p class="dp-eyebrow">GoodJob Workbench · 今日经营</p>
+              <h1>今天，先推进<em>会改变结果</em>的事</h1>
+              <p class="dp-subline">客户、商机、下一步动作 —— 只保留需要今天决策的信号。</p>
+            </div>
+            <div class="dp-masthead-side">
+              <div class="dp-status">
+                <span class="dp-live"><i aria-hidden="true"></i>实时数据</span>
+                <span id="dashboardUpdatedAt">数据加载中</span>
+              </div>
+              <div class="dp-identity">
+                <span>当前账号 <b id="scopeUser">登录后加载</b></span>
+                <span class="dp-sr-only" id="scopeText">登录后按账号权限读取</span>
+              </div>
+              <div class="dp-head-actions">
+                <span class="dp-scope-label">数据范围</span>
+                <span class="scope-tag" id="businessScopeTag">本人业务</span>
+                <span class="scope-tag personal" id="todoScopeTag">本人待办</span>
+                <button class="btn manager-only" id="morningViewButton" type="button">晨会视图</button>
+              </div>
+            </div>
+          </header>
+
+          <div class="dp-rates" id="dashboardExchangeTicker" aria-label="今日参考汇率" aria-live="polite">
+            <div class="dashboard-ticker-segment"><span class="dashboard-ticker-label">今日参考汇率</span><span class="dashboard-rate-empty">正在读取</span></div>
+          </div>
+
+          <section class="panel morning-panel dp-panel dp-morning" id="morningPanel">
+            <div class="section-head">
+              <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M4.2 4.2l2.1 2.1"/><path d="M17.7 17.7l2.1 2.1"/><path d="M3 12h3"/><path d="M18 12h3"/><circle cx="12" cy="12" r="4"/></svg></span><h2>晨会指挥带</h2></div>
+              <span class="dp-panel-note" id="morningSubtitle">今日晨会同步：风险、成交、协同和下一步动作。</span>
+            </div>
+            <div class="morning-grid">
+              <div class="morning-card"><span>优先级结论</span><b id="morningConclusion">加载中</b></div>
+              <div class="morning-card"><span>高风险金额</span><b id="morningRisk">--</b></div>
+              <div class="morning-card"><span>待协同</span><b id="morningCollab">--</b></div>
+              <div class="morning-card"><span>今日动作</span><b id="morningAction">--</b></div>
+            </div>
+          </section>
+
+          <section class="panel section focus-panel dp-panel dp-focus">
+            <div class="dp-focus-head">
+              <span class="dp-index">今日判断</span>
+              <div class="focus-top">
+                <div class="dashboard-period-tabs" aria-label="工作台统计周期">
+                  <button type="button" class="active" data-dashboard-period="today" aria-pressed="true">今日</button>
+                  <button type="button" data-dashboard-period="week" aria-pressed="false">本周</button>
+                  <button type="button" data-dashboard-period="month" aria-pressed="false">本月</button>
+                </div>
+              </div>
+            </div>
+            <div class="dp-focus-body">
+              <div class="dp-focus-main">
+                <div class="focus-title">
+                  <h2>正在生成经营建议</h2>
+                  <p></p>
+                </div>
+                <div class="briefing-why">
+                  <div><b>判断依据</b><span id="briefingBasis">依据待办、客户风险和商机阶段生成。</span></div>
+                  <div><b>建议动作</b><span id="briefingAction">先处理高优先级待办，再推进金额最高的商机。</span></div>
+                  <div><b>业务影响</b><span id="briefingImpact">--</span></div>
+                </div>
+              </div>
+              <div class="focus-metrics">
+                <div class="focus-metric"><span>高风险金额</span><b>--</b><small>数据加载中</small></div>
+                <div class="focus-metric"><span>高优先级待办</span><b>--</b><small>数据加载中</small></div>
+                <div class="focus-metric"><span>预计成交金额</span><b>--</b><small>数据加载中</small></div>
+                <div class="focus-metric"><span>新增线索</span><b>--</b><small>数据加载中</small></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel section dp-panel dp-targets-territory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;padding:18px 20px;">
+            <div id="dashboardSalesTargetsCard" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="section-head" style="margin-bottom:0;">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><h2>业绩目标达成</h2></div>
+                <button class="btn" id="editSalesTargetsButton" type="button">设置目标</button>
+              </div>
+              <div id="dashboardSalesTargetsBody" style="display:flex;flex-direction:column;gap:10px;"><div class="todo-history-empty">业绩目标加载中</div></div>
+            </div>
+            <div id="dashboardTerritoryCard" style="display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--border,#e5e7eb);padding-left:18px;">
+              <div class="section-head" style="margin-bottom:0;">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M5 3v18"/><path d="M5 4h12l-2.5 4.5L17 13H5"/></svg></span><h2>全球市场插旗</h2></div>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn" id="toggleDashboardGlobeButton" type="button">收起地图</button>
+                  <button class="btn" id="openCustomerMapFromDashboard" type="button">全屏 3D 地图</button>
+                </div>
+              </div>
+              <div id="dashboardWorldMapWrap" style="position:relative;height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--border,#e5e7eb);background:#d8e9ef;">
+                <div id="dashboardWorldMapHost" style="width:100%;height:100%;"></div>
+                <div id="dashboardWorldMapHint" style="position:absolute;left:10px;bottom:10px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.92);font-size:11px;color:#0f172a;box-shadow:0 2px 8px rgba(15,23,42,.12);">拖拽旋转地球 · 点击旗帜查看占领国家</div>
+              </div>
+              <div id="dashboardTerritoryBody" style="display:flex;flex-direction:column;gap:10px;"><div class="todo-history-empty">市场插旗数据加载中</div></div>
+            </div>
+          </section>
+
+          <div class="dp-grid">
+            <section class="panel section dp-panel dp-funnel lead-funnel-panel">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 5h18"/><path d="M6 10h12"/><path d="M9 15h6"/><path d="M11 20h2"/></svg></span><h2>线索漏斗</h2></div>
+                <span class="lead-funnel-live">实时</span>
+              </div>
+              <div class="lead-funnel" id="dashboardLeadFunnel" aria-live="polite"></div>
+            </section>
+
+            <section class="panel section dp-panel dp-tasks dashboard-task-panel">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M12 8v5l3 3"/><circle cx="12" cy="12" r="10"/></svg></span><h2>跟进优先级队列</h2><span class="dp-scope" data-business-scope>业务范围</span></div>
+                <button class="btn" id="batchPriorityButton">批量生成跟进待办</button>
+              </div>
+              <div class="task-list"><div class="todo-history-empty">跟进任务加载中</div></div>
+              <div class="dp-tasks-foot"><span>分数 = 成交金额 + 阶段进度 + 风险敞口</span><span>按分数从高到低</span></div>
+            </section>
+
+            <section class="panel section dp-panel dp-tender tender-daily-panel" id="tenderDailyPanel">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 7.7l5.4-.8L12 2Z"/><path d="M5 21h14"/></svg></span><h2>海外竞标日报</h2></div>
+                <div class="head-actions">
+                  <span class="badge amber" id="tenderDailyStatus">待查询</span>
+                  <button class="btn" id="tenderDailyRefreshButton">开始查询</button>
+                </div>
+              </div>
+              <p class="tender-daily-sub" id="tenderDailySummary">点「开始查询」才会调用本机 CLI 检索；不点不会消耗积分，同一天的结果全团队共享。</p>
+              <div id="tenderDailyBody" class="tender-daily-body"><div class="todo-history-empty">竞标日报加载中</div></div>
+            </section>
+          </div>
+
+          <div class="dashboard-footer-note dp-footer"><span>GOODJOB / OPERATING SYSTEM</span><span>数据每 60 秒自动刷新 · 最后更新见页头</span></div>
+        </div>
+        <div class="view todo-view" id="todo">
+          <div class="page-head todo-page-head">
+            <div class="todo-heading">
+              <p class="dashboard-kicker">PERSONAL OPERATING QUEUE</p>
+              <h1>待办中心</h1>
+              <p class="sub">把每个下一步动作排好，今天只处理真正重要的事。</p>
+            </div>
+            <div class="head-actions">
+              <span class="todo-live-state"><i></i>实时同步</span>
+              <button class="btn" data-todo-open-dashboard type="button">回到工作台</button>
+            </div>
+          </div>
+
+          <div class="todo-board">
+            <section class="panel section">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M9 11l2 2 4-4"/><path d="M21 12a9 9 0 1 1-9-9"/></svg></span><div><h2>我的行动清单 <span class="scope-tag personal">本人待办</span></h2></div></div>
+                <div class="head-actions"><button class="btn">批量完成</button><button class="btn primary">新增待办</button></div>
+              </div>
+              <div class="todo-toolbar">
+                <label class="quick-add">
+                  <svg width="14" height="14" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+                  <input placeholder="快速新增：例如 明天 10 点跟进重点客户报价" />
+                </label>
+                <div class="todo-filters">
+                  <span class="todo-chip active">今天 --</span><span class="todo-chip">逾期 --</span><span class="todo-chip">我负责 --</span><span class="todo-chip">客户跟进</span><span class="todo-chip">历史清单 --</span><span class="todo-chip" data-todo-filter="maintenance">自动维护 --</span>
+                </div>
+              </div>
+              <div class="todo-list"><div class="todo-history-empty">待办数据加载中</div></div>
+              <details class="todo-history">
+                <summary class="todo-history-head">
+                  <div><h3>历史清单</h3></div>
+                  <div class="history-stats"><b id="todo-history-count">0 条</b><b id="todo-history-amount">$0k</b></div>
+                </summary>
+                <div class="todo-history-list">
+                  <div class="todo-history-empty">暂无隔天历史待办</div>
+                </div>
+              </details>
+            </section>
+
+            <aside class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17V9"/><path d="M13 17V5"/><path d="M18 17v-6"/></svg></span><div><h2>行动节奏</h2></div></div></div>
+              <div class="todo-insights">
+                <div class="todo-score">
+                  <div class="todo-score-card"><span>今日待办</span><b>--</b></div>
+                  <div class="todo-score-card"><span>已逾期</span><b style="color:var(--rose)">--</b></div>
+                  <div class="todo-score-card"><span>完成率</span><b>--</b></div>
+                  <div class="todo-score-card"><span>高影响</span><b>--</b></div>
+                </div>
+                <table class="mini-table">
+                  <thead><tr><th>类型</th><th>数量</th><th>风险</th></tr></thead>
+                  <tbody><tr><td colspan="3">数据加载中</td></tr></tbody>
+                </table>
+                <div class="todo-calendar"><div class="todo-day">加载中</div></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+

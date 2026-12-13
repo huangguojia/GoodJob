@@ -12,10 +12,11 @@ import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions,
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
+import { resolveInitialAdmin } from "../initial-admin.js";
 
 /**
- * 手机号归一化：只保留 E.164 里用得到的部分（`+` 与国家码/号码），中国大陆号码统一成 11 位。
- * 登录允许「邮箱或手机号」，比对前先过这一层。
+ * 手机号归一化：登录判重要用（`+86 138…` 与 `138…` 必须是同一个人）。
+ * 原先复用内测模块的实现，但它与内测无关，这里复制一份，保证公开版与私库行为一致。
  */
 function normalizePhone(raw: string): string {
   const digits = String(raw || "").replace(/[^\d+]/gu, "");
@@ -31,7 +32,7 @@ function normalizePhone(raw: string): string {
 
 const loginSchema = z.object({
   /**
-   * 登录标识：邮箱或手机号。部分账号只用手机号登记（`users.email` 是占位值），
+   * 登录标识：邮箱或手机号。内测允许手机号注册（`users.email` 是个占位值），
    * 所以这里不能再用 `.email()` 卡死；格式在下面按「含 @ 就校验邮箱」分流。
    */
   email: z.string().trim().min(3).max(180),
@@ -90,7 +91,7 @@ function mfaSetupActor(token: string) {
 type StoreUser = NonNullable<ReturnType<typeof findLoginUser>>;
 
 /**
- * 凭据校验通过后的统一收尾：账号有效期 → 运维 MFA → 下发会话。
+ * 凭据校验通过后的统一收尾：内测可用性 → 账号有效期 → 运维 MFA → 下发会话。
  * 密码登录与本机一键登录共用，避免两条链路在这些校验上分叉。
  */
 async function finishCredentialLogin(res: Response, user: StoreUser, client?: "web" | "plugin") {
@@ -120,12 +121,9 @@ async function finishCredentialLogin(res: Response, user: StoreUser, client?: "w
 /**
  * 本机一键登录的账号口径。
  *
- * 只服务「单机自用」：账号密码由服务端内置（可用 GOODJOB_LOCAL_LOGIN_EMAIL /
- * GOODJOB_LOCAL_LOGIN_PASSWORD 覆盖），浏览器不需要、也拿不到明文密码。
+ * 凭据只来自服务器文件（`initial-admin.json`，可用 GOODJOB_INITIAL_ADMIN_FILE 指定），
+ * 浏览器既不需要、也拿不到明文口令——接口只回答「能不能一键登录、用哪个账号」。
  */
-const LOCAL_LOGIN_DEFAULT_EMAIL = "admin@goodjob.com";
-const LOCAL_LOGIN_DEFAULT_PASSWORD = "goodjob123";
-
 function requestFromLoopback(req: Request) {
   const address = String(req.socket?.remoteAddress || req.ip || "").replace(/^::ffff:/u, "").trim().toLowerCase();
   return address === "127.0.0.1" || address === "::1" || address === "localhost";
@@ -138,11 +136,12 @@ function localLoginContext(req: Request) {
   // 生产档位一律关闭：这套能力只给本机个人版/开发版用，不能跟着代码发到公网部署上。
   if (!["personal", "development"].includes(profile)) return null;
   if (!requestFromLoopback(req)) return null;
-  const email = process.env.GOODJOB_LOCAL_LOGIN_EMAIL?.trim().toLowerCase() || LOCAL_LOGIN_DEFAULT_EMAIL;
-  const password = process.env.GOODJOB_LOCAL_LOGIN_PASSWORD || LOCAL_LOGIN_DEFAULT_PASSWORD;
-  const user = findLoginUser(email);
+  const file = resolveInitialAdmin({ create: false });
+  const credential = file.credential;
+  if (!credential?.password) return null;
+  const user = findLoginUser(credential.email);
   if (!user) return null;
-  return { email, password, user };
+  return { email: credential.email, password: credential.password, user };
 }
 
 export function registerAuthRoutes(app: Express) {
@@ -165,13 +164,20 @@ export function registerAuthRoutes(app: Express) {
 
   /**
    * 本机一键登录（个人版 / 开发版，仅本机回环请求）。
-   * GET 只回答「能不能用、用哪个账号」，不返回密码；密码始终留在服务端。
+   *
+   * GET 只回答「能不能用、用哪个账号」——**不再回传口令**。口令只存在服务器文件里，
+   * 浏览器拿不到就不会出现在页面、截图、日志或插件缓存里；需要登录时由 POST 在
+   * 服务端比对，前端只拿到会话。
    */
   app.get("/api/auth/local-login", asyncRoute(async (req, res) => {
     const context = localLoginContext(req);
     res.setHeader("Cache-Control", "no-store");
     res.json(context
-      ? { enabled: true, email: context.email, autoLogin: process.env.GOODJOB_LOCAL_AUTOLOGIN === "true" }
+      ? {
+        enabled: true,
+        email: context.email,
+        autoLogin: process.env.GOODJOB_LOCAL_AUTOLOGIN === "true"
+      }
       : { enabled: false });
   }));
 

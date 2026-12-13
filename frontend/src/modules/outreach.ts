@@ -57,6 +57,8 @@ interface OutreachBatchItemView {
   letterNote?: string;
 }
 
+import { outreachBadgeTone } from "./outreach-tone";
+
 export interface OutreachBatchView {
   id: string;
   status: string;
@@ -1087,9 +1089,6 @@ let outreachJourneyDetailLoading = false;
 let outreachJourneyDetailError = "";
 
 /** badge() 的 gray 对应无 tone 类（.badge.gray 不存在） */
-export function outreachBadgeTone(tone: string) {
-  return tone === "gray" ? "" : tone;
-}
 
 function outreachJourneyKey(item: { entityType: string; entityId: string }) {
   return `${item.entityType}:${item.entityId}`;
@@ -2181,3 +2180,6 @@ export function bindOutreachBatchesEvents() {
     }
   };
 }
+
+// 再导出：客户详情等处仍从 outreach 取该函数
+export { outreachBadgeTone } from "./outreach-tone";

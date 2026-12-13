@@ -17,6 +17,7 @@ import { ORD_STATUS_META, type OrdStatus, openOrderDetail, ordIdentity } from ".
 let editingKnowledgeAssetId: string | null = null;
 
 export function renderKnowledge(assets: KnowledgeAsset[] = state.knowledgeAssets) {
+  bindKnowledgeBatchAndWaSync();
   const all = assets;
   const filtered = knowledgeFilteredAssets(all);
   if (!state.selectedKnowledgeAssetId && filtered[0]) state.selectedKnowledgeAssetId = filtered[0].id;
@@ -64,14 +65,19 @@ function renderKnowledgeDetail(asset: KnowledgeAsset | null) {
     return;
   }
   const canManage = hasIamCapability("training.manage");
-  panel.innerHTML = `<div class="file-detail-head"><div><span>${escapeHtml(knowledgeSourceText(asset.sourceType))} · ${escapeHtml(knowledgeAssetTypeText(asset.fileType))}</span><h2>${escapeHtml(asset.title)}</h2></div><span class="file-status ${asset.status === "published" ? "published" : ""}">${escapeHtml(knowledgeStatusText(asset.status))}</span></div>
+  const advantages = asset.productAdvantages || [];
+  const hasCopyableSalesCopy = Boolean(advantages.length || asset.mediaDescription || asset.salesUsageGuide);
+  panel.innerHTML = `<div class="file-detail-head"><div><span>${escapeHtml(knowledgeSourceText(asset.sourceType))} · ${escapeHtml(knowledgeAssetTypeText(asset.fileType))}${asset.productModel ? ` · 型号 ${escapeHtml(asset.productModel)}` : ""}</span><h2>${escapeHtml(asset.title)}</h2></div><span class="file-status ${asset.status === "published" ? "published" : ""}">${escapeHtml(knowledgeStatusText(asset.status))}</span></div>
     <p class="file-detail-description">${escapeHtml(asset.description || "暂无资料说明")}</p>
-    <dl class="file-detail-facts"><div><dt>版本</dt><dd>${escapeHtml(asset.version || "v1")}</dd></div><div><dt>维护人</dt><dd>${escapeHtml(ownerName(asset.ownerId))}</dd></div><div><dt>访问次数</dt><dd>${asset.accessCount || 0}</dd></div><div><dt>最后更新</dt><dd>${escapeHtml(formatDateTime(asset.updatedAt || asset.createdAt || ""))}</dd></div>${asset.sourceType === "baidu_share" ? `<div><dt>提取码</dt><dd>${escapeHtml(asset.shareCode || "未设置")}</dd></div>` : ""}</dl>
+    ${advantages.length ? `<div class="file-detail-structured"><b>产品优势</b><div class="file-detail-tags">${advantages.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></div>` : ""}
+    ${asset.mediaDescription ? `<div class="file-detail-structured"><b>照片 / 视频解释</b><p class="file-detail-description">${escapeHtml(asset.mediaDescription)}</p></div>` : ""}
+    ${asset.salesUsageGuide ? `<div class="file-detail-structured"><b>销售使用说明</b><p class="file-detail-description">${escapeHtml(asset.salesUsageGuide)}</p></div>` : ""}
+    <dl class="file-detail-facts"><div><dt>版本</dt><dd>${escapeHtml(asset.version || "v1")}</dd></div><div><dt>维护人</dt><dd>${escapeHtml(ownerName(asset.ownerId))}</dd></div><div><dt>访问次数</dt><dd>${asset.accessCount || 0}</dd></div><div><dt>最后更新</dt><dd>${escapeHtml(formatDateTime(asset.updatedAt || asset.createdAt || ""))}</dd></div>${asset.productModel ? `<div><dt>产品型号</dt><dd>${escapeHtml(asset.productModel)}</dd></div>` : ""}${asset.sourceType === "baidu_share" ? `<div><dt>提取码</dt><dd>${escapeHtml(asset.shareCode || "未设置")}</dd></div>` : ""}</dl>
     <div class="file-detail-tags">${(asset.tags || []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("") || "<span>暂无标签</span>"}</div>
     <div class="file-detail-linked"><b>关联订单</b>${asset.linkedOrders?.length
       ? `<div class="file-linked-orders">${asset.linkedOrders.map((order) => `<button type="button" class="file-linked-order" data-knowledge-order="${escapeHtml(order.id)}"><b>${escapeHtml(ordIdentity(order).primary)}</b><span>${escapeHtml(ORD_STATUS_META[order.status as OrdStatus]?.label || order.status)}</span></button>`).join("")}</div>`
       : `<span class="file-linked-empty">还没有订单引用这份资料</span>`}</div>
-    <div class="file-detail-actions"><button class="btn primary" id="openKnowledgeAssetButton" type="button">打开资料</button>${canManage || asset.ownerId === state.user?.id ? `<button class="btn" id="editKnowledgeAssetButton" type="button">编辑</button><button class="btn" id="publishKnowledgeAssetButton" type="button" ${asset.status === "published" ? "disabled" : ""}>${asset.status === "published" ? "已发布" : "发布资料"}</button><button class="btn danger" id="deleteKnowledgeAssetButton" type="button">删除</button>` : ""}</div>`;
+    <div class="file-detail-actions"><button class="btn primary" id="openKnowledgeAssetButton" type="button">打开资料</button>${hasCopyableSalesCopy ? `<button class="btn" id="copyKnowledgePitchButton" type="button">复制优势与解释</button>` : ""}${canManage || asset.ownerId === state.user?.id ? `<button class="btn" id="editKnowledgeAssetButton" type="button">编辑</button><button class="btn" id="publishKnowledgeAssetButton" type="button" ${asset.status === "published" ? "disabled" : ""}>${asset.status === "published" ? "已发布" : "发布资料"}</button><button class="btn danger" id="deleteKnowledgeAssetButton" type="button">删除</button>` : ""}</div>`;
   qsa<HTMLElement>("[data-knowledge-order]", panel).forEach((node) =>
     node.addEventListener("click", () => {
       const orderId = node.dataset.knowledgeOrder || "";
@@ -79,6 +85,18 @@ function renderKnowledgeDetail(asset: KnowledgeAsset | null) {
     })
   );
   qs<HTMLButtonElement>("#openKnowledgeAssetButton")?.addEventListener("click", () => void openKnowledgeAsset(asset));
+  qs<HTMLButtonElement>("#copyKnowledgePitchButton")?.addEventListener("click", () => {
+    const lines = [
+      asset.title ? `【${asset.title}${asset.productModel ? ` / ${asset.productModel}` : ""}】` : "",
+      advantages.length ? `产品优势：\n${advantages.map((item, idx) => `${idx + 1}. ${item}`).join("\n")}` : "",
+      asset.mediaDescription ? `素材说明：\n${asset.mediaDescription}` : "",
+      asset.salesUsageGuide ? `使用建议：\n${asset.salesUsageGuide}` : ""
+    ].filter(Boolean).join("\n\n");
+    void navigator.clipboard?.writeText(lines).then(
+      () => toast("已复制产品优势与素材解释，可直接发送给客户"),
+      () => toast("复制失败，请手动选中复制", "error")
+    );
+  });
   qs<HTMLButtonElement>("#editKnowledgeAssetButton")?.addEventListener("click", () => openKnowledgeModal(asset.id));
   qs<HTMLButtonElement>("#publishKnowledgeAssetButton")?.addEventListener("click", () => void publishAsset(asset.id));
   qs<HTMLButtonElement>("#deleteKnowledgeAssetButton")?.addEventListener("click", () => void deleteKnowledgeAsset(asset.id));
@@ -112,7 +130,11 @@ export function openKnowledgeModal(assetId?: string) {
       <div class="form-field full"><label>资料 URL</label><input id="assetSourceUrlInput" value="${escapeHtml(asset?.sourceUrl || "")}" placeholder="https://pan.baidu.com/s/... 或其他 HTTPS 地址"><div class="file-source-note">只保存链接，不在服务器下载文件。百度网盘分享链接可填写提取码。</div></div>
       <div class="form-field"><label>百度提取码</label><input id="assetShareCodeInput" value="${escapeHtml(asset?.shareCode || "")}" maxlength="64" placeholder="百度链接可填写"></div>
       <div class="form-field"><label>文件格式</label><select id="assetFileTypeInput">${["pdf","word","excel","image","video","archive","link","other"].map((type) => `<option value="${type}" ${asset?.fileType === type ? "selected" : ""}>${knowledgeAssetTypeText(type)}</option>`).join("")}</select></div>
-      <div class="form-field full"><label>资料说明</label><textarea id="assetDescriptionInput" rows="3" placeholder="说明适用产品、客户场景或版本变更">${escapeHtml(asset?.description || "")}</textarea></div>
+      <div class="form-field"><label>关联产品型号</label><input id="assetProductModelInput" value="${escapeHtml(asset?.productModel || "")}" maxlength="120" placeholder="例如：S400-IP68 / LT-200"></div>
+      <div class="form-field full"><label>产品优势（每行或逗号分隔多条）</label><textarea id="assetProductAdvantagesInput" rows="2" placeholder="例如：IP68 防水防尘&#10;0.02% 高精度传感&#10;304 不锈钢一体成型">${escapeHtml((asset?.productAdvantages || []).join("\n"))}</textarea></div>
+      <div class="form-field full"><label>照片 / 视频独立解释</label><textarea id="assetMediaDescriptionInput" rows="3" placeholder="描述该素材展示的结构、功能、技术细节或应用场景（每个文件独立填写）">${escapeHtml(asset?.mediaDescription || "")}</textarea></div>
+      <div class="form-field full"><label>销售使用说明</label><textarea id="assetSalesUsageGuideInput" rows="3" placeholder="说明适合什么客户、在哪个销售阶段发送、建议如何向客户介绍及配套话术">${escapeHtml(asset?.salesUsageGuide || "")}</textarea></div>
+      <div class="form-field full"><label>资料说明</label><textarea id="assetDescriptionInput" rows="2" placeholder="补充版本变更或内部备注">${escapeHtml(asset?.description || "")}</textarea></div>
       <div class="form-field full"><label>标签</label><input id="assetTagsInput" value="${escapeHtml((asset?.tags || []).join(","))}" placeholder="产品参数, CE, 报价"></div>
     </div>
   `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveAssetButton">${asset ? "保存修改" : "保存资料"}</button>`);
@@ -128,7 +150,24 @@ async function saveAsset() {
     return;
   }
   try {
-    const payload = { title, category: qs<HTMLInputElement>("#assetCategoryInput")?.value.trim() || "产品知识", version: qs<HTMLInputElement>("#assetVersionInput")?.value.trim() || "v1", sourceUrl, shareCode: qs<HTMLInputElement>("#assetShareCodeInput")?.value.trim() || "", fileType: qs<HTMLSelectElement>("#assetFileTypeInput")?.value || "other", description: qs<HTMLTextAreaElement>("#assetDescriptionInput")?.value.trim() || "", tags: (qs<HTMLInputElement>("#assetTagsInput")?.value || "").split(",").map((tag) => tag.trim()).filter(Boolean) };
+    const productAdvantages = (qs<HTMLTextAreaElement>("#assetProductAdvantagesInput")?.value || "")
+      .split(/[\n,，]+/u)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const payload = {
+      title,
+      category: qs<HTMLInputElement>("#assetCategoryInput")?.value.trim() || "产品知识",
+      version: qs<HTMLInputElement>("#assetVersionInput")?.value.trim() || "v1",
+      sourceUrl,
+      shareCode: qs<HTMLInputElement>("#assetShareCodeInput")?.value.trim() || "",
+      fileType: qs<HTMLSelectElement>("#assetFileTypeInput")?.value || "other",
+      productModel: qs<HTMLInputElement>("#assetProductModelInput")?.value.trim() || "",
+      productAdvantages,
+      mediaDescription: qs<HTMLTextAreaElement>("#assetMediaDescriptionInput")?.value.trim() || "",
+      salesUsageGuide: qs<HTMLTextAreaElement>("#assetSalesUsageGuideInput")?.value.trim() || "",
+      description: qs<HTMLTextAreaElement>("#assetDescriptionInput")?.value.trim() || "",
+      tags: (qs<HTMLInputElement>("#assetTagsInput")?.value || "").split(",").map((tag) => tag.trim()).filter(Boolean)
+    };
     const result = await api<{ asset: KnowledgeAsset }>(editingKnowledgeAssetId ? `/api/knowledge/assets/${editingKnowledgeAssetId}` : "/api/knowledge/assets", { method: editingKnowledgeAssetId ? "PATCH" : "POST", body: JSON.stringify(payload) });
     if (editingKnowledgeAssetId) {
       const target = state.knowledgeAssets.find((item) => item.id === editingKnowledgeAssetId);
@@ -190,4 +229,197 @@ export async function refreshKnowledgeAssets(showToast = false) {
   } catch (error) {
     toast(error instanceof Error ? error.message : "文件中心刷新失败", "error");
   }
+}
+
+let knowledgeExtrasBound = false;
+
+export function bindKnowledgeBatchAndWaSync() {
+  if (knowledgeExtrasBound) return;
+  knowledgeExtrasBound = true;
+  qs<HTMLButtonElement>("#knowledgeBatchAddButton")?.addEventListener("click", openKnowledgeBatchModal);
+  const drawer = qs<HTMLElement>("#waKnowledgeDrawer");
+  qs<HTMLButtonElement>("#waKnowledgeToggleBtn")?.addEventListener("click", () => {
+    if (!drawer) return;
+    const kbTabBtn = qs<HTMLButtonElement>('[data-gg-side-tab="kb"]');
+    const kbPane = qs<HTMLElement>("#ggWaSideKb");
+    if (drawer.hidden) {
+      drawer.hidden = false;
+      kbTabBtn?.click();
+      renderWaKnowledgeDrawerList();
+      return;
+    }
+    if (kbPane && (kbPane.hidden || kbPane.style.display === "none")) {
+      kbTabBtn?.click();
+      renderWaKnowledgeDrawerList();
+      return;
+    }
+    drawer.hidden = true;
+  });
+  qs<HTMLButtonElement>("#waKnowledgeCloseBtn")?.addEventListener("click", () => {
+    if (!drawer) return;
+    // 窄屏浮层：只是取消浮层（右栏本来就该隐藏），别把 hidden 挂在 flex 元素上
+    if (drawer.classList.contains("is-floating")) {
+      drawer.classList.remove("is-floating");
+      return;
+    }
+    drawer.hidden = true;
+  });
+  qs<HTMLInputElement>("#waKnowledgeSearchInput")?.addEventListener("input", renderWaKnowledgeDrawerList);
+}
+
+export function renderWaKnowledgeDrawerList() {
+  const box = qs<HTMLElement>("#waKnowledgeList");
+  if (!box) return;
+  const q = (qs<HTMLInputElement>("#waKnowledgeSearchInput")?.value || "").trim().toLowerCase();
+  const list = state.knowledgeAssets.filter((item) => {
+    if (!q) return true;
+    const hay = `${item.title} ${item.productModel || ""} ${(item.productAdvantages || []).join(" ")} ${item.mediaDescription || ""} ${item.salesUsageGuide || ""}`.toLowerCase();
+    return hay.includes(q);
+  }).slice(0, 12);
+  if (!list.length) {
+    box.innerHTML = `<div class="todo-history-empty" style="padding:8px 0;">暂无匹配的知识库素材</div>`;
+    return;
+  }
+  box.innerHTML = list.map((item) => `
+    <div style="padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;font-size:12px;display:flex;flex-direction:column;gap:4px;">
+      <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+        <b>${escapeHtml(item.title)}</b>
+        ${item.productModel ? `<span class="badge blue">${escapeHtml(item.productModel)}</span>` : ""}
+      </div>
+      ${item.productAdvantages?.length ? `<div style="color:#0f766e;">优势：${escapeHtml(item.productAdvantages.join("；"))}</div>` : ""}
+      ${item.mediaDescription ? `<div style="color:var(--ink,#0f172a);">解释：${escapeHtml(item.mediaDescription)}</div>` : ""}
+      ${item.salesUsageGuide ? `<div style="color:var(--muted,#64748b);">指引：${escapeHtml(item.salesUsageGuide)}</div>` : ""}
+      <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+        <button class="btn primary" type="button" data-wa-kb-insert="${escapeHtml(item.id)}">填入发送框</button>
+        <button class="btn" type="button" data-wa-kb-copy="${escapeHtml(item.id)}">复制话术</button>
+      </div>
+    </div>
+  `).join("");
+  const buildKbText = (asset: KnowledgeAsset) => [
+    asset.productModel ? `【型号】${asset.productModel}` : `【资料】${asset.title}`,
+    asset.productAdvantages?.length ? `【核心优势】\n- ${asset.productAdvantages.join("\n- ")}` : "",
+    asset.mediaDescription ? `【图文/视频说明】\n${asset.mediaDescription}` : "",
+    asset.sourceUrl ? `【查看链接】${asset.sourceUrl}` : ""
+  ].filter(Boolean).join("\n");
+  qsa<HTMLButtonElement>("[data-wa-kb-insert]", box).forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const asset = state.knowledgeAssets.find((a) => a.id === btn.dataset.waKbInsert);
+      const composer = qs<HTMLTextAreaElement>("#ggWaComposerInput");
+      if (!asset || !composer) return;
+      const text = buildKbText(asset);
+      composer.value = composer.value.trim() ? `${composer.value.trim()}\n\n${text}` : text;
+      composer.focus();
+      toast("已填入 WhatsApp 发送框");
+    });
+  });
+  qsa<HTMLButtonElement>("[data-wa-kb-copy]", box).forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const asset = state.knowledgeAssets.find((a) => a.id === btn.dataset.waKbCopy);
+      if (!asset) return;
+      const parts = buildKbText(asset);
+      try {
+        await navigator.clipboard.writeText(parts);
+        toast("素材优势与解释已复制，可直接粘贴到 WhatsApp 发送");
+      } catch {
+        toast("复制失败，请手动复制", "error");
+      }
+    });
+  });
+}
+
+function openKnowledgeBatchModal() {
+  const rowHtml = (idx: number, title = "") => `
+    <div data-kb-batch-row style="padding:10px;border:1px solid var(--border,#e5e7eb);border-radius:8px;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
+        <strong>独立素材 #${idx + 1}（独立填写解释，不共用备注）</strong>
+        <button class="btn" type="button" data-kb-batch-remove>移除</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-field"><label>素材名称</label><input data-f="title" value="${escapeHtml(title)}" placeholder="例如：LT-9000 伺服模块特写.jpg"></div>
+        <div class="form-field"><label>产品型号</label><input data-f="productModel" placeholder="LT-9000"></div>
+        <div class="form-field full"><label>资料链接 (https://)</label><input data-f="sourceUrl" placeholder="https://..."></div>
+        <div class="form-field full"><label>产品优势（换行或逗号分隔多条）</label><input data-f="advantages" placeholder="全伺服±0.5mm精度，5分钟免工具换型"></div>
+        <div class="form-field full"><label>本文件独立图片/视频解释（必填）</label><textarea data-f="mediaDescription" rows="2" placeholder="描述本张图/本段视频展示的结构、功能或应用场景"></textarea></div>
+        <div class="form-field full"><label>销售使用说明</label><input data-f="salesUsageGuide" placeholder="适合首次报价后发给欧洲客户"></div>
+      </div>
+    </div>`;
+
+  openModal("多文件批量录入素材（每文件独立解释）", `
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+      <input type="file" id="kbBatchFilePicker" multiple style="font-size:12px;">
+      <button class="btn" type="button" id="kbBatchAddRowBtn" style="margin-left:auto;">+ 新增一行素材</button>
+    </div>
+    <div id="kbBatchRows" style="max-height:420px;overflow:auto;">${rowHtml(0)}${rowHtml(1)}</div>
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="kbBatchSubmitBtn">批量保存素材</button>`);
+
+  const container = qs<HTMLElement>("#kbBatchRows");
+  const bindRemovers = () => {
+    qsa<HTMLButtonElement>("[data-kb-batch-remove]", container || undefined).forEach((btn) => {
+      btn.onclick = () => {
+        if (qsa("[data-kb-batch-row]", container || undefined).length <= 1) return;
+        btn.closest("[data-kb-batch-row]")?.remove();
+      };
+    });
+  };
+  bindRemovers();
+
+  qs<HTMLButtonElement>("#kbBatchAddRowBtn")?.addEventListener("click", () => {
+    if (!container) return;
+    const count = qsa("[data-kb-batch-row]", container).length;
+    container.insertAdjacentHTML("beforeend", rowHtml(count));
+    bindRemovers();
+  });
+
+  qs<HTMLInputElement>("#kbBatchFilePicker")?.addEventListener("change", (event) => {
+    const files = Array.from((event.currentTarget as HTMLInputElement).files || []);
+    if (!files.length || !container) return;
+    container.innerHTML = files.map((file, idx) => rowHtml(idx, file.name)).join("");
+    bindRemovers();
+  });
+
+  qs<HTMLButtonElement>("#kbBatchSubmitBtn")?.addEventListener("click", async () => {
+    const rows = qsa<HTMLElement>("[data-kb-batch-row]", container || undefined);
+    const items = rows.map((row) => {
+      const val = (f: string) => row.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-f="${f}"]`)?.value.trim() || "";
+      return {
+        title: val("title"),
+        productModel: val("productModel"),
+        sourceUrl: val("sourceUrl"),
+        productAdvantages: val("advantages").split(/[\n,，;；]+/).map((s) => s.trim()).filter(Boolean),
+        mediaDescription: val("mediaDescription"),
+        salesUsageGuide: val("salesUsageGuide")
+      };
+    }).filter((item) => item.title || item.sourceUrl);
+
+    if (!items.length) {
+      toast("请至少填写一条素材信息", "error");
+      return;
+    }
+    const missingDesc = items.findIndex((item) => !item.mediaDescription);
+    if (missingDesc >= 0) {
+      toast(`第 ${missingDesc + 1} 条素材必须填写独立的图片/视频解释`, "error");
+      return;
+    }
+    let created = 0;
+    for (const item of items) {
+      if (!item.sourceUrl) continue;
+      const res = await api<{ asset: KnowledgeAsset }>("/api/knowledge/assets", {
+        method: "POST",
+        body: JSON.stringify({
+          title: item.title || "未命名素材",
+          category: "产品素材",
+          sourceUrl: item.sourceUrl,
+          productModel: item.productModel,
+          productAdvantages: item.productAdvantages,
+          mediaDescription: item.mediaDescription,
+          salesUsageGuide: item.salesUsageGuide
+        })
+      });
+      state.knowledgeAssets.unshift(res.asset);
+      created += 1;
+    }
+    closeModal();
+    renderKnowledge();
+    toast(`已批量保存 ${created} 条独立素材档案`);
+  });
 }

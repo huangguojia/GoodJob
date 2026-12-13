@@ -1,0 +1,52 @@
+/* 59-peers · 原 index.html <style> 块 31 · 顺序由 styles/index.css 维系 */
+
+            /* ===== 同行管理：与「未成交客户」同构的列表 + 右侧详情抽屉 ===== */
+            #peers .peer-filter-row { grid-template-columns: minmax(220px, 1fr) 150px 150px auto; }
+            /* 窄屏收起成单列：必须写在这个 style 块里，否则会被上面那条同优先级的规则盖掉 */
+            @media (max-width: 900px) {
+              #peers .peer-filter-row { grid-template-columns: 1fr; }
+            }
+            #peers .peer-summary { margin-bottom: 12px; }
+            #peers .peer-summary-complement { color: var(--green); }
+            #peers .peer-summary-rival { color: var(--rose); }
+            #peers .peer-summary-referral { color: var(--brand); }
+            #peers .company { gap: 11px; min-width: 210px; }
+            #peers .company div { min-width: 0; }
+            #peers .company span:not(.flag) { color: #7a8497; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #peers .customer-name {
+              display: block; max-width: 100%; height: auto; padding: 0; overflow: hidden;
+              border: 0; background: none; color: var(--brand);
+              font-size: 13px; font-weight: 700; line-height: 1.35; text-align: left;
+              text-overflow: ellipsis; white-space: nowrap;
+            }
+            #peers .customer-name:hover { text-decoration: underline; }
+            #peers .customer-name.is-rival { color: var(--rose); }
+            #peers .customer-name.is-complement { color: var(--green); }
+            #peers .peer-relation-cell { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+            #peers .peer-industry-cell { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; color: var(--muted); font-size: 12px; }
+            #peers .peer-contact-cell { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; max-width: 250px; }
+            #peers .peer-contact-cell a { color: #1570ef; text-decoration: none; overflow-wrap: anywhere; }
+            #peers .peer-contact-cell a:hover { text-decoration: underline; }
+            #peers .peer-contact-cell span { overflow-wrap: anywhere; }
+            #peers .peer-contact-sep { color: #c3cddd; }
+            #peers .peer-mobile-meta { display: flex; flex-wrap: wrap; gap: 5px; }
+            #peers .peer-mobile-meta i { padding: 3px 6px; border-radius: 5px; color: #52617a; background: #f1f4f9; font-size: 10px; font-style: normal; }
+            #peerDrawer .drawer-head { align-items: flex-start; }
+            #peerDrawer .peer-drawer-relations { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+            #peerDrawer .peer-drawer-block { margin-top: 14px; }
+            #peerDrawer .peer-drawer-block h3 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+            #peerDrawer .peer-drawer-text { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-3); color: var(--muted); font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+            #peerDrawer .peer-drawer-actions { margin-top: 16px; }
+            #peers .peer-relation-option { display: inline-flex; align-items: center; gap: 6px; }
+            /* 同行共享池：工具栏 / 共享来源徽标 / 已共享行 */
+            #peers .peer-share-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+            #peers .peer-share-toolbar .filter { margin-right: auto; color: var(--muted); font-size: 12px; }
+            /* .btn 自带 display:flex 会压掉 hidden 属性，必须显式关掉 */
+            #peers .peer-share-toolbar .btn[hidden], #peers .peer-share-toolbar .filter[hidden] { display: none; }
+            #peers .peer-shared-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: rgba(29,78,216,.10); color: #1d4ed8; font-size: 10px; line-height: 16px; white-space: nowrap; }
+            #peers .peer-shared-meta { display: grid; gap: 1px; margin-top: 3px; color: #7a8497; font-size: 10.5px; line-height: 1.5; }
+            #peers .peer-shared-meta b { color: #1d4ed8; font-weight: 600; }
+            #peers .peer-shared-reason { color: #52617a; }
+            #peers tr.is-shared td { background: rgba(29,78,216,.02); }
+            #peers .peer-adopt-btn { white-space: nowrap; }
+          

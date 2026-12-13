@@ -1,0 +1,121 @@
+<script>
+    const navButtons = [...document.querySelectorAll(".nav button")];
+    const views = [...document.querySelectorAll(".view")];
+    const viewLabels = {
+      dashboard: "工作台",
+      todo: "待办中心",
+      "lead-finder": "搜客",
+      "ai-agent": "AI Agent",
+      "integration-center": "集成中心",
+      "prospect-list": "搜客清单",
+      customers: "客户",
+      whatsapp: "即刻沟通",
+      pipeline: "商机",
+      reminders: "跟进提醒",
+      "plan-growth": "计划任务",
+      documents: "单据平台",
+      commission: "提成对账",
+      reports: "报表",
+      knowledge: "资料维护",
+      exam: "在线考试",
+      "question-bank": "题库维护",
+      wecom: "企业微信",
+      "daily-reports": "团队日报",
+      inbox: "消息通知",
+      tools: "小工具",
+      competitors: "竞争公司",
+      cases: "成功案例",
+      problems: "问题清单",
+      memos: "备忘录",
+      imports: "导入导出",
+      "database-maintenance": "数据库维护",
+      "ai-config": "AI配置",
+      settings: "系统设置",
+      profile: "个人设置"
+    };
+    let openTabs = ["dashboard"];
+    let tabHistory = ["dashboard"];
+    function activateView(id) {
+      if (!document.getElementById(id)) id = "dashboard";
+      if (document.body.dataset.role === "sales" && id === "settings") id = "dashboard";
+      if (["sales", "manager"].includes(document.body.dataset.role || "") && id === "database-maintenance") id = "dashboard";
+      if (!openTabs.includes(id)) openTabs.push(id);
+      tabHistory = [id, ...tabHistory.filter((item) => item !== id && openTabs.includes(item))];
+      navButtons.forEach((button) => button.classList.toggle("active", button.dataset.view === id));
+      views.forEach((view) => view.classList.toggle("active", view.id === id));
+      renderTopbarForView(id);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function closeTab(id) {
+      if (id === "dashboard") return;
+      openTabs = openTabs.filter((item) => item !== id);
+      tabHistory = tabHistory.filter((item) => item !== id && openTabs.includes(item));
+      const activeId = document.querySelector(".view.active")?.id || "dashboard";
+      if (activeId === id) activateView(tabHistory[0] || "dashboard");
+      else renderOpenTabs(activeId);
+    }
+
+    function renderOpenTabs(activeId) {
+      const wrap = document.getElementById("topOpenTabs");
+      if (!wrap) return;
+      if (!openTabs.includes("dashboard")) openTabs.unshift("dashboard");
+      wrap.innerHTML = openTabs.map((id) => {
+        const label = viewLabels[id] || id;
+        const active = id === activeId ? " active" : "";
+        const close = id === "dashboard" ? "" : `<span class="top-tab-close" data-close-tab="${id}" aria-label="关闭${label}">×</span>`;
+        return `<button type="button" class="top-tab${active}" data-tab-view="${id}" title="${label}"><span class="top-tab-label">${label}</span>${close}</button>`;
+      }).join("");
+      wrap.querySelectorAll("[data-tab-view]").forEach((button) => {
+        button.addEventListener("click", () => activateView(button.dataset.tabView || "dashboard"));
+      });
+      wrap.querySelectorAll("[data-close-tab]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          closeTab(button.dataset.closeTab || "dashboard");
+        });
+      });
+      wrap.querySelector(".top-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    function openSecondaryDropdownForView(id) {
+      const activeButton = document.querySelector(`.sidebar button[data-view="${CSS.escape(id)}"]`);
+      const section = activeButton && activeButton.closest(".nav-section");
+      if (section) section.open = true;
+    }
+
+    function renderTopbarForView(id) {
+      const searchWrap = document.getElementById("topSearchWrap");
+      const searchInput = document.getElementById("topSearchInput");
+      const context = document.getElementById("topActionContext");
+      const primaryButton = document.getElementById("topPrimaryAction");
+      const primaryText = primaryButton && primaryButton.querySelector("span");
+      const isCustomerView = id === "customers";
+
+      searchWrap && searchWrap.classList.remove("is-hidden");
+      context && context.classList.toggle("is-hidden", !isCustomerView);
+      if (searchInput) {
+        // 非客户视图不放占位提示：这一格是全局命令入口（回车直达模块），
+        // 常驻的「全局搜索 / 输入模块名后回车跳转」反而像一句说明贴在输入框里。
+        searchInput.placeholder = isCustomerView ? "搜索客户、联系人、国家或产品" : "";
+      }
+      if (primaryButton) primaryButton.hidden = !isCustomerView;
+      if (primaryText && isCustomerView) primaryText.textContent = "新增客户";
+      openSecondaryDropdownForView(id);
+      renderOpenTabs(id);
+    }
+
+    navButtons.forEach((button) => {
+      button.addEventListener("click", () => activateView(button.dataset.view));
+    });
+
+    document.querySelectorAll("[data-top-view]").forEach((button) => {
+      button.addEventListener("click", () => activateView(button.dataset.topView));
+    });
+
+    // 顶栏全局搜索的键盘交互统一由 prototype-api.ts 负责（防重复绑定改坏收起时序）：
+    // 那个版本还会处理 Esc / ⌘K / 未匹配提示 / 失焦收起，这里再绑一次会在它之前把输入框清空，
+    // 导致它读到空值走「未匹配」分支 —— 表现就是回车后搜索框不收起。
+
+    renderTopbarForView("dashboard");
+  </script>

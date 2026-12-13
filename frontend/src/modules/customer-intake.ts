@@ -408,7 +408,7 @@ function customerIntakeFallbackDiagnosis(error: unknown): CustomerIntakeIssue {
     code: "cli_failed",
     title: "本机 CLI 不可用",
     detail: message,
-    command: "cd ~/Desktop/GoodJob_private/goodjob-runner && node dist/cli.js start"
+    command: "cd ~/Desktop/GoodJob/GoodJob_private/goodjob-runner && node dist/cli.js start"
   };
 }
 
@@ -441,7 +441,7 @@ async function runCustomerIntakeAnalysis(fileIds: string[], onProgress: (text: s
         code: "cli_timeout",
         title: "识别超时",
         detail: `任务已等待 ${customerIntakeSeconds(Math.round(CUSTOMER_INTAKE_POLL_TIMEOUT_MS / 1000))} 仍未结束。`,
-        command: "确认本机 Runner 在运行（cd ~/Desktop/GoodJob_private/goodjob-runner && node dist/cli.js start），或换更小的文件重试"
+        command: "确认本机 Runner 在运行（cd ~/Desktop/GoodJob/GoodJob_private/goodjob-runner && node dist/cli.js start），或换更小的文件重试"
       }
     );
   }

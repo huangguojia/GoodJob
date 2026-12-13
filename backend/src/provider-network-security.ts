@@ -53,6 +53,27 @@ export function isPrivateNetworkAddress(address: string) {
   return true;
 }
 
+/**
+ * 仅识别本机回环地址：127.0.0.0/8、::1、localhost。
+ * 用于放行本机推理网关（如 Magpie / Ollama），**不**放开 10.x、192.168.x、172.16-31 等其它私网，
+ * 避免把「允许本机服务」变成内网横向访问通道。
+ */
+export function isLoopbackHostname(hostname: string) {
+  const normalized = normalizeNetworkHostname(hostname);
+  if (!normalized) return false;
+  if (normalized === "localhost") return true;
+  const family = isIP(normalized);
+  if (family === 4) return normalized.split(".")[0] === "127";
+  if (family === 6) {
+    if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true;
+    if (normalized.startsWith("::ffff:")) {
+      const mapped = normalized.slice("::ffff:".length);
+      return isIP(mapped) === 4 && mapped.split(".")[0] === "127";
+    }
+  }
+  return false;
+}
+
 export function isForbiddenNetworkHostname(hostname: string) {
   const normalized = normalizeNetworkHostname(hostname);
   if (!normalized) return true;

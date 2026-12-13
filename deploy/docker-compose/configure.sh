@@ -66,16 +66,6 @@ fi
 install -d -m 0700 "$SECRETS_DIR" "$STATE_DIR" "$BACKUP_DIR"
 printf '%s' "$INITIAL_ADMIN_PASSWORD" > "$SECRETS_DIR/initial_admin_password"
 unset INITIAL_ADMIN_PASSWORD
-{
-  printf '序号\t管理员名称\t登录邮箱\t团队编号\t初始密码\n'
-  for sequence in $(seq 1 50); do
-    number="$(printf '%02d' "$sequence")"
-    team_number="$(printf '%03d' "$sequence")"
-    password="$(openssl rand -hex 24)"
-    printf '%s\tGoodJob Admin %s\tbeta-admin-%s@goodjob-crm.com\tbeta-%s\t%s\n' \
-      "$sequence" "$number" "$number" "$team_number" "$password"
-  done
-} > "$SECRETS_DIR/admin_credentials.tsv"
 openssl rand -hex 32 > "$SECRETS_DIR/mysql_password"
 openssl rand -hex 32 > "$SECRETS_DIR/mysql_root_password"
 openssl rand -hex 32 > "$SECRETS_DIR/postgres_password"

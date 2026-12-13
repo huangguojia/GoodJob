@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
+import { readSystemProxy } from "./antigravity-adapter.js";
 import type { ClaimedTask, TaskEventInput } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -61,21 +62,25 @@ export interface MuseExecutionResult {
 
 export const MUSE_DEFAULT_MODEL = "muse-spark-1.3";
 const MUSE_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+/** `muse exec --reasoning-effort` 的全量取值（CLI --help 原文：none|minimal|low|medium|high|xhigh|max|ultra） */
+export const MUSE_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
 
 /** 与 Codex 适配器同源的档位标记前缀 */
 const MUSE_PROFILE_PREFIX = "[[gj-cli-options";
 
 export interface MuseCliProfile {
   model: string;
+  /** 思考档位；空串 = 不传 --reasoning-effort，跟随 muse 自己的默认（high） */
+  effort: string;
 }
 
 /**
- * 解析提示词首行的 `[[gj-cli-options {"model":"..."}]]` 标记。
- * 只认 model；effort / maxTurns / disallowedTools 对 Muse 无意义，直接丢弃。
+ * 解析提示词首行的 `[[gj-cli-options {"model":"...","effort":"..."}]]` 标记。
+ * 只认 model / effort；maxTurns / disallowedTools 对 Muse 无意义，直接丢弃。
  * 标记行一定从正文里剥掉（只剥标记本身，同一行后面的正文保留）。
  */
 export function parseMuseCliProfile(prompt: string): { prompt: string; profile: MuseCliProfile } {
-  const profile: MuseCliProfile = { model: "" };
+  const profile: MuseCliProfile = { model: "", effort: "" };
   if (!prompt.startsWith(MUSE_PROFILE_PREFIX)) return { prompt, profile };
   const lineEnd = prompt.indexOf("\n");
   const header = lineEnd === -1 ? prompt : prompt.slice(0, lineEnd);
@@ -89,10 +94,13 @@ export function parseMuseCliProfile(prompt: string): { prompt: string; profile: 
   if (start >= 0 && end > start) {
     try {
       const parsed = JSON.parse(header.slice(start, end + 1)) as unknown;
-      const model = parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? String((parsed as Record<string, unknown>).model || "").trim()
-        : "";
+      const fields = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : {};
+      const model = String(fields.model || "").trim();
       if (MUSE_MODEL_PATTERN.test(model)) profile.model = model;
+      const effort = String(fields.effort || "").trim().toLowerCase();
+      if ((MUSE_EFFORTS as readonly string[]).includes(effort)) profile.effort = effort;
     } catch {
       // 标记损坏：按没有标记处理，正文照常执行
     }
@@ -135,10 +143,12 @@ export function resolveMuseBinary(configured = process.env.GOODJOB_MUSE_BIN || "
 export function museProcessEnvironment(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const path = String(process.env.PATH || "").split(delimiter).filter(Boolean);
   const withLocalBin = [...new Set([join(homedir(), ".local", "bin"), ...path])].join(delimiter);
-  const proxy = String(process.env.GOODJOB_MUSE_PROXY || "").trim();
-  const proxyEnv: Record<string, string> = proxy
-    ? { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, all_proxy: proxy }
-    : {};
+  // 代理优先级：GOODJOB_MUSE_PROXY > macOS 系统代理 > 继承的环境变量。
+  // Runner 由 launchd 拉起，环境里没有任何代理变量；而 muse 必须能到 api.meta.ai。
+  const explicit = String(process.env.GOODJOB_MUSE_PROXY || "").trim();
+  const proxyEnv: Record<string, string> = explicit
+    ? { HTTP_PROXY: explicit, HTTPS_PROXY: explicit, ALL_PROXY: explicit, http_proxy: explicit, https_proxy: explicit, all_proxy: explicit }
+    : readSystemProxy();
   return {
     ...process.env,
     ...proxyEnv,
@@ -173,7 +183,7 @@ export async function detectMuseExecFlags(binary = resolveMuseBinary(), ttlMs = 
 export interface MuseExecArgsInput {
   profile: MuseCliProfile;
   flags: Set<string>;
-  executionMode: "read_only" | "workspace_write";
+  executionMode: "read_only" | "workspace_write" | "trusted";
   promptFile?: string;
   prompt?: string;
 }
@@ -192,6 +202,10 @@ export function buildMuseExecArgs(input: MuseExecArgsInput): string[] {
   // 调研类任务要出网（搜客户官网、招标公告）；写文件类任务不需要，保持默认 proxy-only
   if (input.executionMode === "read_only" && flags.has("--sandbox-network")) args.push("--sandbox-network", "unrestricted");
   if (profile.model && flags.has("--model")) args.push("--model", profile.model);
+  // 档位：旧版本 CLI 没有这个开关时静默跳过（探测结果决定），绝不因为档位把任务打死
+  if (profile.effort && (flags.has("--reasoning-effort") || flags.has("--effort"))) {
+    args.push("--reasoning-effort", profile.effort);
+  }
   if (input.promptFile && flags.has("--prompt-file")) {
     args.push("--prompt-file", input.promptFile);
   } else if (input.prompt !== undefined) {

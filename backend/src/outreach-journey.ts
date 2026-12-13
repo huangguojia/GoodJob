@@ -746,6 +746,29 @@ export class MysqlBackgroundResearchRepository {
     );
     return rows.map(rowToRecord);
   }
+
+  /**
+   * 一次取回「这批实体的各自最新一条背调」。
+   *
+   * 线索列表一屏 10~50 条，逐条调 list(..., 1) 就是同样次数的查询（N+1）；
+   * 这里一条 IN 查询按 created_at DESC 取回，再在内存里留每个实体的首条，
+   * 语义与 list(entityId, 1) 完全一致。
+   */
+  async latestForEntities(teamId: string, entityType: string, entityIds: string[]) {
+    const latest = new Map<string, BackgroundResearchRecord>();
+    const ids = Array.from(new Set(entityIds.filter(Boolean))).slice(0, 500);
+    if (!ids.length) return latest;
+    const [rows] = await this.pool.query<BackgroundResearchRow[]>(
+      `SELECT * FROM background_research_records
+        WHERE team_id = ? AND entity_type = ? AND entity_id IN (?)
+        ORDER BY created_at DESC`,
+      [teamId, entityType, ids]
+    );
+    for (const record of rows.map(rowToRecord)) {
+      if (!latest.has(record.entityId)) latest.set(record.entityId, record);
+    }
+    return latest;
+  }
 }
 
 let backgroundResearchRepository: MysqlBackgroundResearchRepository | null = null;

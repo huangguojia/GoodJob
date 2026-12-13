@@ -101,6 +101,11 @@ export interface ProviderNetworkPolicy {
   maxResponseBytes?: number;
   truncateResponse?: boolean;
   timeoutMs?: number;
+  /**
+   * 允许回环地址使用 http 协议与非 443 端口（仅本机推理网关使用）。
+   * 开启后依然只对 127.0.0.0/8、::1、localhost 生效，其它地址仍按公网 HTTPS 规则校验。
+   */
+  allowLoopbackHttp?: boolean;
 }
 
 export interface ProviderExecutionContext {

@@ -1,0 +1,146 @@
+/* 31-database-maintenance · 原 index.html <style> 块 3（id=database-maintenance-styles） · 顺序由 styles/index.css 维系 */
+
+          #database-maintenance .is-hidden { display: none !important; }
+          .database-maintenance-head { margin-bottom: 12px; }
+          .database-status-strip {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            min-height: 76px;
+            margin-bottom: 14px;
+            border: 1px solid #dfe5ef;
+            border-radius: 8px;
+            background: var(--surface);
+            box-shadow: 0 4px 14px rgba(30,45,78,.04);
+          }
+          .database-status-strip > div { min-width: 0; padding: 14px 18px; border-right: 1px solid #e7ebf2; }
+          .database-status-strip > div:last-child { border-right: 0; }
+          .database-status-strip span,
+          .database-status-strip b,
+          .database-status-strip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .database-status-strip span { color: #7a879b; font-size: 10px; }
+          .database-status-strip b { margin-top: 5px; color: #1b273f; font-size: 15px; }
+          .database-status-strip small { margin-top: 3px; color: #8793a6; font-size: 10px; }
+
+          .database-workspace {
+            display: grid;
+            grid-template-columns: 400px minmax(0, 1fr);
+            min-height: clamp(520px, calc(100vh - 270px), 760px);
+            overflow: hidden;
+            border: 1px solid #dfe5ef;
+            border-radius: 8px;
+            background: var(--surface);
+            box-shadow: 0 8px 26px rgba(30,45,78,.055);
+          }
+          .database-operation-pane { display: flex; min-width: 0; padding: 18px; border-right: 1px solid #dfe5ef; flex-direction: column; }
+          .database-mode-switch { display: grid; grid-template-columns: 1fr 1fr; width: 280px; height: 36px; padding: 3px; border: 1px solid #dfe5ef; border-radius: 7px; background: #f2f5f9; }
+          .database-mode-switch button { border: 0; border-radius: 5px; color: #66758c; background: transparent; font: inherit; font-size: 11px; font-weight: 750; cursor: pointer; }
+          .database-mode-switch button.active { color: #274bbd; background: var(--surface); box-shadow: 0 1px 5px rgba(34,55,96,.12); }
+          .database-operation-content { display: grid; gap: 14px; margin-top: 22px; }
+          .database-file-picker { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 96px; padding: 16px; border: 1px dashed #b8c5d8; border-radius: 8px; color: #1b273f; background: var(--surface-2); text-align: left; cursor: pointer; }
+          .database-file-picker:hover { border-color: #6e84bc; background: #f4f7fd; }
+          .database-file-picker b,
+          .database-file-picker small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .database-file-picker b { font-size: 13px; }
+          .database-file-picker small { margin-top: 5px; color: #7a879b; font-size: 10px; }
+          .database-file-picker em { color: #0f766e; font-size: 11px; font-style: normal; font-weight: 800; }
+          .database-operation-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 7px; color: #0f766e; background: #eaf0ff; }
+          .database-operation-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+          .database-control-field { display: grid; gap: 7px; color: #6e7b90; font-size: 10px; }
+          .database-control-field input,
+          .database-control-field select { width: 100%; height: 38px; }
+          .database-token-field { margin-top: auto; padding-top: 20px; }
+          .database-file-summary,
+          .database-backup-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid #e7ebf2; }
+          .database-file-summary span,
+          .database-backup-facts span { min-width: 0; padding: 11px 7px; color: #7a879b; font-size: 9px; text-align: center; }
+          .database-file-summary b,
+          .database-backup-facts b { display: block; margin-top: 5px; overflow: hidden; color: #26344d; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+          .database-backup-facts { grid-template-columns: 1fr 1fr; }
+          .database-backup-policy { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 13px; min-height: 96px; padding: 16px; border: 1px solid #dfe5ef; border-radius: 8px; background: var(--surface-2); }
+          .database-backup-policy.is-blocked { color: #68758a; background: #f4f5f7; }
+          .database-backup-policy.is-blocked .database-operation-icon { color: #7f8997; background: #e7e9ed; }
+          .database-backup-policy b,
+          .database-backup-policy small { display: block; }
+          .database-backup-policy b { font-size: 13px; }
+          .database-backup-policy small { margin-top: 6px; color: #7a879b; font-size: 10px; line-height: 1.55; }
+          .database-operation-actions { display: flex; gap: 9px; margin-top: 14px; }
+          .database-operation-actions .btn { min-height: 38px; }
+
+          .database-execution-pane { display: flex; min-width: 0; flex-direction: column; }
+          .database-execution-head { display: flex; min-height: 90px; padding: 18px 20px; align-items: flex-start; justify-content: space-between; gap: 18px; border-bottom: 1px solid #e7ebf2; }
+          .database-execution-head span,
+          .database-execution-head small { color: #7a879b; font-size: 10px; }
+          .database-execution-head h2 { margin: 5px 0 4px; color: #1b273f; font-size: 17px; letter-spacing: 0; }
+          .database-run-status { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; height: 28px; padding: 0 10px; border-radius: 6px; color: #65738a; background: #f0f2f5; font-size: 10px; font-weight: 800; }
+          .database-run-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+          .database-run-status.is-running { color: #0f766e; background: #eaf0ff; }
+          .database-run-status.is-running i { animation: database-status-pulse 1.2s ease-in-out infinite; }
+          .database-run-status.is-completed { color: #118557; background: #e8f7f0; }
+          .database-run-status.is-failed { color: #c84141; background: var(--rose-tint); }
+          .database-run-status.is-cancelled { color: #6e7887; background: #eff1f4; }
+          @keyframes database-status-pulse { 50% { opacity: .25; transform: scale(.75); } }
+          .database-total-progress { padding: 14px 20px 16px; border-bottom: 1px solid #e7ebf2; }
+          .database-total-progress > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: #6f7c90; font-size: 10px; }
+          .database-total-progress b { color: #26344d; }
+          .database-progress-track { height: 7px; margin-top: 8px; overflow: hidden; border-radius: 4px; background: var(--surface-3); }
+          .database-progress-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: #0f766e; transition: width .25s ease; }
+          .database-progress-track.is-indeterminate i { width: 35% !important; animation: database-progress-indeterminate 1.4s linear infinite; }
+          @keyframes database-progress-indeterminate { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
+          .database-execution-body { display: grid; grid-template-rows: minmax(220px, 1fr) minmax(242px, .8fr); min-height: 0; flex: 1; }
+          .database-table-progress,
+          .database-stream-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+          .database-table-progress { border-bottom: 1px solid #dfe5ef; }
+          .database-section-title { display: flex; min-height: 42px; padding: 0 16px; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #edf0f5; }
+          .database-section-title b { color: #26344d; font-size: 11px; }
+          .database-section-title > span { color: #7a879b; font-size: 10px; }
+          .database-section-title > div { display: flex; gap: 10px; }
+          .database-section-title button { padding: 0; border: 0; color: #69778d; background: transparent; font: inherit; font-size: 9px; cursor: pointer; }
+          .database-section-title button:hover { color: #0f766e; }
+          .database-table-head,
+          .database-table-row { display: grid; grid-template-columns: minmax(140px, 1.4fr) 74px 72px 72px 68px 68px 58px; align-items: center; gap: 8px; padding: 0 14px; }
+          .database-table-head { min-height: 34px; color: #8a95a6; background: #fafbfc; font-size: 9px; }
+          .database-table-list { min-height: 0; overflow: auto; }
+          .database-table-row { position: relative; min-height: 44px; border-bottom: 1px solid #edf0f5; color: #647289; font-size: 9px; font-variant-numeric: tabular-nums; }
+          .database-table-row.is-current { background: #f3f7ff; }
+          .database-table-row.is-current::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: #0f766e; content: ""; }
+          .database-table-row b { overflow: hidden; color: #25334c; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+          .database-table-row span:not(:first-child) { text-align: right; }
+          .database-table-state { display: inline-flex; justify-self: start; align-items: center; gap: 5px; color: #66758c; }
+          .database-table-state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+          .database-table-state.is-running { color: #0f766e; }
+          .database-table-state.is-completed { color: #118557; }
+          .database-table-state.is-failed { color: #c84141; }
+          .database-stream { min-height: 0; padding: 10px 14px 14px; overflow: auto; color: #d9e2f1; background: #172033; font: 10px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; flex: 1; user-select: text; }
+          .database-stream-line { display: grid; grid-template-columns: 58px 72px minmax(0, 1fr); gap: 9px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.035); }
+          .database-stream-line time { color: #7e8da6; }
+          .database-stream-line em { overflow: hidden; color: #8fa8ff; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+          .database-stream-line.is-success em { color: #66d6a6; }
+          .database-stream-line.is-warning em { color: #f1c86b; }
+          .database-stream-line.is-error em { color: #ff8585; }
+          .database-stream-empty { display: grid; min-height: 150px; place-items: center; color: #738099; text-align: center; }
+          .database-history { margin-top: 14px; overflow: hidden; border: 1px solid #dfe5ef; border-radius: 8px; background: var(--surface); }
+          .database-history .section-head { padding: 0 16px; }
+          .database-history td { vertical-align: middle; }
+          .database-history-actions { display: flex; gap: 6px; justify-content: flex-end; }
+          .database-history-actions .btn { min-height: 30px; padding-inline: 9px; }
+          .database-history-actions .btn.danger { color: #c84141; border-color: #efcaca; background: var(--surface); }
+
+          @media (max-width: 1365px) and (min-width: 1181px) {
+            .database-workspace { grid-template-columns: 360px minmax(0, 1fr); gap: 0; }
+          }
+          @media (max-width: 1180px) {
+            .database-workspace { grid-template-columns: 1fr; min-height: 0; overflow: visible; }
+            .database-operation-pane { border-right: 0; border-bottom: 1px solid #dfe5ef; }
+            .database-token-field { margin-top: 0; }
+            .database-execution-pane { min-height: 620px; }
+          }
+          @media (min-width: 1680px) {
+            .database-workspace { grid-template-columns: clamp(420px, 30%, 520px) minmax(0, 1fr); }
+            .database-execution-body { grid-template: minmax(0, 1fr) / minmax(560px, 1.15fr) minmax(390px, .85fr); }
+            .database-table-progress { border-right: 1px solid #dfe5ef; border-bottom: 0; }
+          }
+          @media (max-height: 760px) and (min-width: 1181px) {
+            .database-workspace { min-height: 610px; }
+            .database-execution-body { grid-template-rows: minmax(190px, 1fr) minmax(242px, .75fr); }
+          }
+        

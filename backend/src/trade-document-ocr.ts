@@ -3,6 +3,7 @@ import { aiHttpErrorMessage, extractJsonObject, readAiJson } from "./ai-model-ru
 import type { AiModelConfig, TradeDocument, TradeDocumentImportEvidence, TradeDocumentImportDraft, TradeDocumentItem } from "./types.js";
 import { parseTradeDocumentText, type ParsedTradeDocumentSource } from "./trade-document-import.js";
 import { createProviderHttpClient } from "./provider-http-client.js";
+import { trackCompute } from "./ai-compute.js";
 
 const OCR_TIMEOUT_MS = 120_000;
 const MAX_TEXT = 4_000;
@@ -118,7 +119,7 @@ export async function recognizeConfiguredTradeDocument(input: {
   const { dataUrl, mime, fileName, provider, aiConfig } = input;
   if (!provider.enabled || provider.provider === "none") {
     if (!aiConfig?.enabled || !aiConfig.apiKey || !aiConfig.baseUrl || !aiConfig.model) throw new Error("未配置可用的 AI 视觉模型，请先在 AI 配置中启用支持图片识别的模型");
-    const parsed = await recognizeTradeDocument(dataUrl, mime, fileName, aiConfig);
+    const parsed = await trackCompute(aiConfig, (effective) => recognizeTradeDocument(dataUrl, mime, fileName, effective));
     parsed.warnings.unshift("识别来源：当前 AI 视觉模型（未配置外部 OCR）");
     return parsed;
   }
@@ -144,7 +145,7 @@ export async function recognizeConfiguredTradeDocument(input: {
     parsed.warnings.unshift("识别来源：百度 OCR 文字识别");
     if (hasUsableStructure(parsed) || !aiConfig?.enabled || !aiConfig.apiKey || !aiConfig.baseUrl || !aiConfig.model) return parsed;
     try {
-      const enriched = await recognizeTradeDocument(dataUrl, mime, fileName, aiConfig);
+      const enriched = await trackCompute(aiConfig, (effective) => recognizeTradeDocument(dataUrl, mime, fileName, effective));
       enriched.warnings.unshift("百度 OCR 结构不足，已自动切换当前 AI 视觉模型复核");
       return enriched;
     } catch (fallbackError) {
@@ -155,7 +156,7 @@ export async function recognizeConfiguredTradeDocument(input: {
     if (!aiConfig?.enabled || !aiConfig.apiKey || !aiConfig.baseUrl || !aiConfig.model) {
       throw new Error(`百度 OCR 调用失败：${providerError instanceof Error ? providerError.message : "未知错误"}；且未配置 AI 视觉模型兜底`);
     }
-    const parsed = await recognizeTradeDocument(dataUrl, mime, fileName, aiConfig);
+    const parsed = await trackCompute(aiConfig, (effective) => recognizeTradeDocument(dataUrl, mime, fileName, effective));
     parsed.warnings.unshift(`百度 OCR 不可用，已自动回落 AI 视觉模型：${providerError instanceof Error ? providerError.message : "未知错误"}`);
     return parsed;
   }

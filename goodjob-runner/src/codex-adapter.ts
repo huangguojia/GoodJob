@@ -1,14 +1,20 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { delimiter, dirname, join } from "node:path";
 import { existsSync, realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
+import { promisify } from "node:util";
 import { homedir } from "node:os";
 import readline from "node:readline";
 import type { ClaimedTask, TaskEventInput } from "./types.js";
 
+const execFileAsync = promisify(execFile);
 const MAX_RESULT_BYTES = 200_000;
 const MAX_EVENT_OUTPUT = 700;
-const CHATGPT_CODEX_BINARY = "/Applications/ChatGPT.app/Contents/Resources/codex";
+/** 2026-12 起 ChatGPT 桌面端把自带 codex 改名成 codex-cli；两个名字都要认 */
+const CHATGPT_CODEX_BINARIES = [
+  "/Applications/ChatGPT.app/Contents/Resources/codex",
+  "/Applications/ChatGPT.app/Contents/Resources/codex-cli"
+];
 
 export interface CodexExecutionOptions {
   allowedWorkspaces: string[];
@@ -74,9 +80,22 @@ export function codexCodeModeHost(binary: string) {
 }
 
 export function resolveCodexBinary(configured = process.env.GOODJOB_CODEX_BIN || "codex") {
+  // 配了路径就以它为准（哪怕不存在，也要如实报错，而不是偷偷跑另一个 codex）——
+  // 但裸名字 "codex" 例外：它是「从 PATH 里找」的意思，不是一条真实路径。
+  if (configured !== "codex" && existsSync(configured)) return configured;
   if (codexCodeModeHost(configured)) return configured;
-  if (process.platform === "darwin" && existsSync(CHATGPT_CODEX_BINARY) && codexCodeModeHost(CHATGPT_CODEX_BINARY)) {
-    return CHATGPT_CODEX_BINARY;
+  // ChatGPT 桌面端自带的 Codex：2026-12 的版本把二进制从 `codex` 改名成 `codex-cli`，
+  // 老路径还留着当兜底，两个都试一遍，避免应用一升级整机 CLI 改卷全挂。
+  if (process.platform === "darwin") {
+    for (const candidate of CHATGPT_CODEX_BINARIES) {
+      if (existsSync(candidate) && codexCodeModeHost(candidate)) return candidate;
+    }
+  }
+  // 最后按 PATH 找（brew / npm 装的 codex），找不到才把原值交回调用方报错
+  for (const directory of String(process.env.PATH || "").split(delimiter)) {
+    if (!directory) continue;
+    const candidate = join(directory, "codex");
+    if (existsSync(candidate)) return candidate;
   }
   return configured;
 }
@@ -215,6 +234,31 @@ function eventSummary(event: Record<string, unknown>): (TaskEventInput & { threa
   return null;
 }
 
+/**
+ * `--approve-for-me` 在 codex-cli 0.144 起被移除（改为 `-a/--ask-for-approval`）。
+ * 传了它，整单任务会在启动瞬间失败（"unexpected argument"），所以按实际 `--help`
+ * 输出判断能不能传；判断不了就当不支持 —— 少一个开关，任务照跑。
+ */
+const approveForMeSupport = new Map<string, boolean>();
+
+async function codexSupportsApproveForMe(binary: string, prefix: string[] = []) {
+  const key = [binary, ...prefix].join(" ");
+  const cached = approveForMeSupport.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    const { stdout, stderr } = await execFileAsync(binary, [...prefix, "--help"], {
+      timeout: 3_000,
+      env: executionEnvironment()
+    });
+    const supported = `${stdout}${stderr}`.includes("--approve-for-me");
+    approveForMeSupport.set(key, supported);
+    return supported;
+  } catch {
+    approveForMeSupport.set(key, false);
+    return false;
+  }
+}
+
 export async function executeCodexTask(task: ClaimedTask, options: CodexExecutionOptions): Promise<CodexExecutionResult> {
   if (task.adapter !== "codex") throw new Error("Runner 只允许执行 Codex 适配器任务");
   const workspace = await realpath(task.workspace);
@@ -225,11 +269,12 @@ export async function executeCodexTask(task: ClaimedTask, options: CodexExecutio
   // CRM 写在首行的模型 / 思考档位标记：翻译成 Codex 参数，并从提示词里剥掉
   const { prompt: taskBody, profile } = parseCodexCliProfile(task.prompt);
   const profileArgs = codexProfileArgs(profile);
+  const approveFlag = await codexSupportsApproveForMe(binary, options.codexArgumentPrefix || []) ? ["--approve-for-me"] : [];
   const args = [
     ...(options.codexArgumentPrefix || []),
     ...(options.browserMcpUrl ? ["-c", `mcp_servers.goodjob_browser.url=${JSON.stringify(options.browserMcpUrl)}`] : []),
     ...profileArgs.config,
-    "--approve-for-me",
+    ...approveFlag,
     "exec", ...profileArgs.exec, "-C", workspace,
     "--sandbox", task.executionMode === "workspace_write" ? "workspace-write" : "read-only",
     "--skip-git-repo-check", "--json", "--color", "never", "--ephemeral", "-"

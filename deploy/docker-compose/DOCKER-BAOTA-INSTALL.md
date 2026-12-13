@@ -46,14 +46,12 @@ crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_goodjobcrm/gate
 
 仓库是公开的，服务器端**不需要执行 `docker login`**。
 
-首次全新安装会创建 1 个超级管理员和 50 个团队管理员：
+首次全新安装会创建超级管理员：
 
 ```text
 超级管理员：使用 ./configure.sh 时填写的邮箱和密码
-50 个团队管理员凭据：/opt/goodjobcrm/shared/secrets/admin_credentials.tsv
 ```
 
-50 个团队管理员账号为 `beta-admin-01@goodjob-crm.com` 到 `beta-admin-50@goodjob-crm.com`，分别对应 `beta-001` 到 `beta-050` 团队。密码由服务器首次配置时随机生成，不写入镜像、SVN 或部署包。首次登录后立即修改密码；已有数据库更新时，脚本只会补齐缺失账号，不会覆盖已有密码。
 
 ## 2. 安装前检查
 
@@ -150,7 +148,7 @@ export GOODJOB_ALLOW_LOW_MEMORY=true
 ./install.sh
 ```
 
-安装脚本会拉取三个 `1.7.2` 镜像、创建 GoodJob 专属网络和数据卷、启动 MySQL 8.4、执行幂等迁移、创建首次超级管理员和 50 个团队管理员、启动三个应用容器并检查健康状态。
+安装脚本会拉取三个 `1.7.2` 镜像、创建 GoodJob 专属网络和数据卷、启动 MySQL 8.4、执行幂等迁移、创建首次超级管理员、启动三个应用容器并检查健康状态。
 
 查看状态：
 
@@ -270,11 +268,6 @@ https://crm.nanmianyun.com
 ```text
 使用 `./configure.sh` 中填写的邮箱和密码
 
-50 个团队管理员的账号密码：
-
-```bash
-column -t -s $'\t' /opt/goodjobcrm/shared/secrets/admin_credentials.tsv
-```
 ```
 
 如果浏览器仍显示旧页面，Mac 使用 `Command + Shift + R`，Windows 使用 `Ctrl + F5`。
@@ -445,7 +438,7 @@ curl -I http://127.0.0.1:4188/assets/index-CA-XoN24.js
 
 ### 登录提示账号或密码错误
 
-`INITIAL_ADMIN_EMAIL` 和初始密码只对空数据库首次初始化生效，50 个团队管理员凭据只在服务器首次配置时生成并保存。更新镜像不会覆盖已有用户或密码。不要删除数据卷；先检查 `/opt/goodjobcrm/shared/secrets/admin_credentials.tsv`，再使用已知管理员修改密码。
+`INITIAL_ADMIN_EMAIL` 和初始密码只对空数据库首次初始化生效。更新镜像不会覆盖已有用户或密码。不要删除数据卷；用已知管理员账号登录后再修改密码。
 
 ### 4188 无法从公网访问
 

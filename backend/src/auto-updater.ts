@@ -80,6 +80,10 @@ function getAppDir() {
   return process.env.GOODJOB_APP_DIR?.trim() || path.resolve(process.cwd(), "..");
 }
 
+export function getAppVersion() {
+  return process.env.GOODJOB_DESKTOP_VERSION?.trim() || getVersion();
+}
+
 function getVersion() {
   try {
     const packagePath = path.join(getAppDir(), "package.json");
@@ -267,6 +271,7 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
 }
 
 export async function applyUpdate(): Promise<{ success: boolean; message: string }> {
+  if (process.env.GOODJOB_DESKTOP === "1") return { success: false, message: "桌面版请使用菜单「检查更新」升级" };
   if (process.platform !== "win32") return { success: false, message: "一键热更新目前只在 Windows 便携版启用" };
   const mirror = getMirrorUrl();
   if (!mirror) return { success: false, message: "镜像源未配置" };

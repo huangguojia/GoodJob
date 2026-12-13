@@ -17,7 +17,21 @@ import { badge, currentDateTimeText, escapeHtml, money, qs, qsa } from "./shared
 import { customerContactIcon, openDevelopmentEmail, openWhatsAppForContact, researchButtonIcon } from "./development-email";
 import { launchCustomerContact } from "./ai-engine-settings";
 import { whatsAppEntryAttrs, whatsAppEntryClass, whatsAppEntryHref, whatsAppWebLink } from "./whatsapp";
-import { type OutreachJourneyView, openOutreachCustomerJourney, outreachBadgeTone } from "./outreach";
+import type { OutreachJourneyView } from "./outreach";
+import { outreachBadgeTone } from "./outreach-tone";
+import { loadOutreach } from "./view-chunks";
+
+/**
+ * 打开客户的发信旅程页。
+ *
+ * 该页在 outreach 包（约 90 KB）里，改为按需加载后用一个同名本地包装保持所有调用点不变：
+ * 调用方看到的签名与行为一致，只是首次点击时先拉一次包。
+ */
+function openOutreachCustomerJourney(
+  ...args: Parameters<typeof import("./outreach").openOutreachCustomerJourney>
+): void {
+  void loadOutreach().then((m) => m.openOutreachCustomerJourney(...args));
+}
 import { api, setButtonPending, toast } from "./ui";
 import { customerDocumentName, customerGradeHtml, customerGradeLabel, customerGradeValue } from "./leads";
 import { dealEventLabel, dealMoney, formatDateTime } from "./deals";
@@ -376,19 +390,19 @@ export function renderCustomerDetailPage(customer?: Customer) {
   qs<HTMLButtonElement>("[data-customer-page-back]", box)?.addEventListener("click", () => activateNavView("customers"));
   qsa<HTMLButtonElement>("[data-customer-page-edit]", box).forEach((button) => button.addEventListener("click", () => openCustomerModal(current)));
   qs<HTMLButtonElement>("[data-customer-page-whatsapp]", box)?.addEventListener("click", () => {
-    void openWhatsAppForContact({ phone: contacts.whatsapp, displayName: current.contact || current.company });
+    void openWhatsAppForContact({ phone: contacts.whatsapp, displayName: current.contact || current.company, customerId: current.id });
   });
   qs<HTMLButtonElement>("[data-customer-page-release]", box)?.addEventListener("click", () => openCustomerReleaseModal(current));
   qs<HTMLButtonElement>("[data-customer-page-research]", box)?.addEventListener("click", () => openBackgroundResearch("customer", current.id, current.company, "customer-detail"));
   qs<HTMLButtonElement>("[data-customer-page-email]", box)?.addEventListener("click", () => openDevelopmentEmail("customer", current.id, current.company, "customer-detail", customerContactDetails(current).whatsapp));
   qs<HTMLButtonElement>("[data-customer-page-journey]", box)?.addEventListener("click", () =>
-    void openOutreachCustomerJourney("customer", current.id, current.company, "customer-detail"));
+    openOutreachCustomerJourney("customer", current.id, current.company, "customer-detail"));
   qsa<HTMLButtonElement>("[data-customer-page-follow]", box).forEach((button) => button.addEventListener("click", () => addFollowRecord(current)));
   qsa<HTMLButtonElement>("[data-activity-transcript]", box).forEach((button) => button.addEventListener("click", () =>
     void openWhatsappTranscriptModal(button.dataset.activityTranscript || "", button.dataset.activityName || "客户")));
   qs<HTMLButtonElement>("[data-customer-page-pipeline]", box)?.addEventListener("click", () => activateNavView("pipeline"));
   qsa<HTMLButtonElement>("[data-cust-email-journey]", box).forEach((button) => button.addEventListener("click", () =>
-    void openOutreachCustomerJourney("customer", current.id, current.company, "customer-detail")));
+    openOutreachCustomerJourney("customer", current.id, current.company, "customer-detail")))
   qsa<HTMLButtonElement>("[data-customer-contact]", box).forEach((button) => {
     button.addEventListener("click", () => launchCustomerContact(current, button.dataset.customerContact as "email" | "phone" | "whatsapp" | "wechat"));
   });
@@ -414,7 +428,7 @@ async function loadCustomerDevEmailHistory(customer: Customer) {
       <div class="customer-page-section-head"><div><h2>开发信历史</h2><p>发出去的每一封开发信与客户的反馈记录</p></div><button class="btn" type="button" data-cust-email-journey>查看完整过程</button></div>
       <div class="communication-insight-empty compact"><b>暂无法读取开发信历史</b><span>${escapeHtml(message)}</span></div>`;
     qs<HTMLButtonElement>("[data-cust-email-journey]", box)?.addEventListener("click", () =>
-      void openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-detail"));
+      openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-detail"));
   }
 }
 
@@ -466,7 +480,7 @@ function renderCustomerDevEmailHistory(box: HTMLElement, customer: Customer, vie
     </div>
     ${bodyHtml}`;
   qs<HTMLButtonElement>("[data-cust-email-journey]", box)?.addEventListener("click", () =>
-    void openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-detail"));
+    openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-detail"));
   qs<HTMLButtonElement>("[data-cust-email-write]", box)?.addEventListener("click", () =>
     openDevelopmentEmail("customer", customer.id, customer.company, "customer-detail"));
 }
@@ -972,7 +986,7 @@ export function renderCustomerDrawer(customer?: Customer) {
   qs("#customerDrawerClose", drawer)?.addEventListener("click", closeCustomerDrawer);
   qs<HTMLButtonElement>("[data-open-customer-page]", drawer)?.addEventListener("click", () => openCustomerDetailPage(customer));
   qs<HTMLButtonElement>("[data-customer-whatsapp-drawer]", drawer)?.addEventListener("click", () => {
-    void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company });
+    void openWhatsAppForContact({ phone: customerContactDetails(customer).whatsapp, displayName: customer.contact || customer.company, customerId: customer.id });
   });
   qs<HTMLButtonElement>("[data-customer-release-drawer]", drawer)?.addEventListener("click", () => openCustomerReleaseModal(customer));
   qs<HTMLButtonElement>("[data-customer-research]", drawer)?.addEventListener("click", () => openBackgroundResearch("customer", customer.id, customer.company, "customers"));
@@ -984,7 +998,7 @@ export function renderCustomerDrawer(customer?: Customer) {
   });
   qs<HTMLButtonElement>("[data-add-follow]", drawer)?.addEventListener("click", () => addFollowRecord(customer));
   qs<HTMLButtonElement>("[data-customer-journey-drawer]", drawer)?.addEventListener("click", () =>
-    void openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-drawer"));
+    openOutreachCustomerJourney("customer", customer.id, customer.company, "customer-drawer"));
   qsa<HTMLButtonElement>("[data-edit-customer-drawer]", drawer).forEach((button) => {
     button.addEventListener("click", () => openCustomerModal(customer));
   });

@@ -16,6 +16,34 @@ export function ecNiceMax(value: number): number {
   return 10 * base;
 }
 
+/**
+ * 最小"整"步长（1/2/2.5/5/10 × 10^n）。
+ *
+ * 为什么不用 ecNiceMax 直接当量程：它对 214 会给出 500，五等分后刻度是
+ * 0/125/250/375/500 —— 既浪费一半高度，刻度也不是人看的数。
+ * 先算步长再乘回格数，214 就变成 0/50/100/150/200/250。
+ */
+function ecNiceStep(raw: number): number {
+  if (raw <= 1) return 1;
+  const base = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    if (m * base >= raw) return m * base;
+  }
+  return 10 * base;
+}
+
+/** 纵轴格数（区间数）。格数固定 5，刻度才稳定可读 */
+const EC_GRID_STEPS = 5;
+
+/** 量程：步长 × 格数，保证每个刻度都是整数 */
+export function ecAxisMax(dataMax: number): { max: number; step: number } {
+  const top = Math.max(1, dataMax);
+  let step = ecNiceStep(top / EC_GRID_STEPS);
+  if (!Number.isInteger(step)) step *= 2; // 2.5 → 5，避免出现 2.5 / 7.5 这种刻度
+  if (step < 1) step = 1;
+  return { max: step * EC_GRID_STEPS, step };
+}
+
 export function ecLineChart(opts: {
   points: Array<{ label: string; values: number[]; tips: string[] }>;
   series: Array<{ color: string; area?: boolean }>;
@@ -38,12 +66,14 @@ export function ecLineChart(opts: {
   const n = points.length;
   if (!n) return "";
   const dataMax = Math.max(1, ...points.flatMap((p) => p.values));
-  const yMax = yMaxOverride && yMaxOverride >= dataMax ? yMaxOverride : ecNiceMax(dataMax);
+  const axis = ecAxisMax(dataMax);
+  const yMax = yMaxOverride && yMaxOverride >= dataMax ? yMaxOverride : axis.max;
+  const fmtTick = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
   const x = (i: number) => L + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
   const y = (v: number) => T + plotH - (v / yMax) * plotH;
-  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+  const gridLines = Array.from({ length: EC_GRID_STEPS + 1 }, (_, k) => k / EC_GRID_STEPS).map((f) => {
     const gy = T + plotH - f * plotH;
-    return `<line x1="${L}" y1="${gy}" x2="${W - R}" y2="${gy}" stroke="${gridColor}" stroke-width="1"/><text x="${L - 7}" y="${gy + 3}" font-size="10" fill="${labelColor}" text-anchor="end">${Math.round(yMax * f)}</text>`;
+    return `<line x1="${L}" y1="${gy}" x2="${W - R}" y2="${gy}" stroke="${gridColor}" stroke-width="1"/><text x="${L - 7}" y="${gy + 3}" font-size="10" fill="${labelColor}" text-anchor="end">${fmtTick(yMax * f)}</text>`;
   }).join("");
   const labelIdx = [...new Set(Array.from({ length: 6 }, (_, k) => Math.round((k * (n - 1)) / 5)))];
   const xLabels = labelIdx.map((i) => `<text x="${x(i)}" y="${height - 8}" font-size="11" fill="${labelColor}" text-anchor="middle">${points[i].label}</text>`).join("");

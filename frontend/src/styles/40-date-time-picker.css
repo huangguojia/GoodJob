@@ -1,0 +1,233 @@
+/* 40-date-time-picker · 原 index.html <style> 块 12（id=date-time-picker-styles） · 顺序由 styles/index.css 维系 */
+
+    /* 「下次跟进」日期时间选择器。
+       触发器要长得和旁边 .form-field input 一模一样（32px 高、1px 线、6px 圆角），
+       弹出的月历用品牌色渐变做选中态，其余留白靠 --surface-* 三层灰过渡。 */
+    .dtp-field { position: relative; }
+
+    .dtp-trigger {
+      width: 100%;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .16s var(--ease-out), box-shadow .16s var(--ease-out), background .16s var(--ease-out);
+    }
+    .dtp-trigger:hover { border-color: #cfdad7; background: var(--surface-2); }
+    .dtp-trigger:focus-visible,
+    .dtp-trigger.is-open {
+      outline: 0;
+      border-color: rgba(15, 118, 110, .48);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, .1);
+    }
+    .dtp-trigger-icon { flex: none; color: var(--brand); }
+    .dtp-trigger-text {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+    .dtp-trigger.is-empty .dtp-trigger-text { color: var(--muted); }
+    .dtp-trigger > svg:last-child { flex: none; color: var(--muted); transform: rotate(90deg); }
+    .dtp-trigger.is-open > svg:last-child { transform: rotate(-90deg); color: var(--brand); }
+
+    .dtp-pop {
+      position: fixed;
+      z-index: 180;
+      width: 322px;
+      padding: 12px 12px 10px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 24px 64px rgba(16, 33, 31, .18), 0 2px 6px rgba(16, 33, 31, .06);
+      font-size: 13px;
+      color: var(--text);
+      user-select: none;
+      animation: dtpIn .18s var(--ease-expo);
+    }
+    @keyframes dtpIn {
+      from { opacity: 0; transform: translateY(-6px) scale(.985); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (max-width: 380px) { .dtp-pop { width: calc(100vw - 20px); } }
+
+    .dtp-head { display: flex; align-items: center; gap: 6px; }
+    .dtp-title { flex: 1; display: grid; gap: 1px; text-align: center; }
+    .dtp-title b { color: var(--ink); font-size: 14px; letter-spacing: .01em; }
+    .dtp-sub {
+      max-width: 190px;
+      margin: 0 auto;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+    .dtp-nav {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background .14s var(--ease-out), color .14s var(--ease-out), border-color .14s var(--ease-out);
+    }
+    .dtp-nav:hover { background: var(--surface-3); color: var(--ink); border-color: #cfdad7; }
+
+    .dtp-quick { display: flex; gap: 5px; margin: 10px 0 8px; }
+    .dtp-chip {
+      flex: 1;
+      height: 24px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: color .14s var(--ease-out), border-color .14s var(--ease-out), background .14s var(--ease-out);
+    }
+    .dtp-chip:hover {
+      color: var(--brand);
+      border-color: var(--brand-ring);
+      background: var(--brand-tint);
+    }
+    .dtp-chip.is-active {
+      color: var(--brand);
+      border-color: var(--brand-ring);
+      background: var(--brand-tint);
+      font-weight: 700;
+    }
+
+    .dtp-week { display: grid; grid-template-columns: repeat(7, 1fr); padding: 2px 0 4px; }
+    .dtp-week span { text-align: center; color: var(--muted); font-size: 11px; font-weight: 700; }
+
+    .dtp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+    .dtp-cell {
+      position: relative;
+      height: 34px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: background .14s var(--ease-out), color .14s var(--ease-out);
+    }
+    .dtp-cell:hover { background: var(--surface-3); }
+    .dtp-cell:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--brand-ring); }
+    .dtp-cell.is-outside { color: #c6d0cd; }
+    .dtp-cell.is-past { color: #a9b6b3; }
+    .dtp-cell.is-today::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--brand);
+      transform: translateX(-50%);
+    }
+    .dtp-cell.is-selected,
+    .dtp-cell.is-selected:hover {
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 6px 16px var(--brand-ring);
+    }
+    .dtp-cell.is-selected::after { background: rgba(255, 255, 255, .9); }
+
+    .dtp-time {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-2);
+    }
+    .dtp-time-label { flex: none; color: var(--muted); font-size: 11.5px; font-weight: 700; }
+    .dtp-select-wrap { display: flex; align-items: center; gap: 3px; }
+    .dtp-select-wrap i { font-style: normal; color: var(--muted); }
+    .dtp-select {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 26px;
+      padding: 0 20px 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236a7975' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.6L6 8.1l3.5-3.5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 5px center;
+      background-size: 10px;
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .dtp-select:focus-visible { outline: 0; border-color: rgba(15, 118, 110, .48); box-shadow: 0 0 0 3px rgba(15, 118, 110, .12); }
+
+    .dtp-now {
+      margin-left: auto;
+      height: 24px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: color .14s var(--ease-out), border-color .14s var(--ease-out), background .14s var(--ease-out);
+    }
+    .dtp-now:hover {
+      color: var(--brand);
+      border-color: var(--brand-ring);
+      background: var(--brand-tint);
+    }
+
+    .dtp-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--line-soft);
+    }
+    .dtp-foot-spacer { flex: 1; }
+    .dtp-link {
+      padding: 4px 2px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: color .14s var(--ease-out);
+    }
+    .dtp-link:hover { color: var(--brand); }
+    .dtp-clear:hover { color: var(--rose); }
+    .dtp-foot .btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+  

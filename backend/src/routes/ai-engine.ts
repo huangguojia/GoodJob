@@ -7,7 +7,7 @@
 import type { Express } from "express";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
-import { AI_ENGINE_ADAPTERS, AI_ENGINE_CLI_EFFORTS, AI_ENGINE_CLI_MODELS, AI_ENGINE_CODEX_EFFORTS, AI_ENGINE_CODEX_MODELS, AI_ENGINE_MUSE_MODELS, EMAIL_ENGINE_SOURCES, readTeamAiEngineSettings, RESEARCH_ENGINE_SOURCES, sanitizeTeamAiEngineSettings, writeTeamAiEngineSettings } from "../ai-engine-settings.js";
+import { AI_ENGINE_ADAPTERS, AI_ENGINE_ANTIGRAVITY_EFFORTS, AI_ENGINE_ANTIGRAVITY_MODELS, AI_ENGINE_CLI_EFFORTS, AI_ENGINE_CLI_MODELS, AI_ENGINE_CODEX_EFFORTS, AI_ENGINE_CODEX_MODELS, AI_ENGINE_MUSE_EFFORTS, AI_ENGINE_MUSE_MODELS, EMAIL_ENGINE_SOURCES, readTeamAiEngineSettings, RESEARCH_ENGINE_SOURCES, sanitizeTeamAiEngineSettings, writeTeamAiEngineSettings } from "../ai-engine-settings.js";
 import { buildAcquisitionCliPrompt, buildTenderDailyCliPrompt, collectReportedTenderLines, type TenderDailyReport } from "../ai-engine-prompts.js";
 import { type AiEngineJob } from "../ai-engine-jobs.js";
 import { listEngineRunners, waitForEngineCliTask } from "../ai-engine-service.js";
@@ -51,7 +51,9 @@ const aiAcquisitionRequestSchema = z.object({
   customerType: z.string().trim().max(200).optional().default(""),
   excludeKeywords: z.string().trim().max(200).optional().default(""),
   limit: z.coerce.number().int().min(1).max(30).optional().default(8),
-  runnerId: z.string().trim().max(80).optional().default("")
+  runnerId: z.string().trim().max(80).optional().default(""),
+  /** 本次获客临时指定的 CLI（搜客 / 自动流界面下拉）；省略 = 跟随团队首选 */
+  adapter: z.string().trim().max(40).optional().default("")
 });
 
 // ---------------------------------------------------------------------------
@@ -123,6 +125,7 @@ export function registerAiEngineRoutes(app: Express) {
         limit: body.limit
       }),
       runnerId: body.runnerId || undefined,
+      adapter: body.adapter || undefined,
       waitMs: engineRequestWaitMs()
     });
     if (result.pending) {
@@ -184,6 +187,7 @@ export function registerAiEngineRoutes(app: Express) {
       request: { skeleton: outcome.skeleton },
       prompt: outcome.prompt,
       runnerId: body.runnerId,
+      adapter: body.adapter,
       // 与获客口径一致：请求内只等 10 秒（任务创建 + 前几秒执行），到点 202 交前端轮询，
       // 等待动画点按钮即亮，不再让 HTTP 请求挂住背调页面 75 秒。
       waitMs: engineRequestWaitMs()
@@ -304,11 +308,16 @@ export function registerAiEngineRoutes(app: Express) {
       // Codex 的模型 / 档位单独一份：两个 CLI 的模型命名互不相通
       codexModels: AI_ENGINE_CODEX_MODELS,
       codexEfforts: AI_ENGINE_CODEX_EFFORTS,
-      // Muse Code（Meta）的模型：muse-spark-1.3 / muse-wonder-1.0
+      // Muse Code（Meta）的模型与档位：模型 muse-spark-1.3 / muse-wonder-1.0；档位八档（含 none / ultra）
       museModels: AI_ENGINE_MUSE_MODELS,
+      museEfforts: AI_ENGINE_MUSE_EFFORTS,
+      // Antigravity CLI（agy）的模型与档位：模型随账号套餐变化，这里只给建议清单
+      antigravityModels: AI_ENGINE_ANTIGRAVITY_MODELS,
+      antigravityEfforts: AI_ENGINE_ANTIGRAVITY_EFFORTS,
       // 首选 CLI 不可用时会自动改用另一个，所以「能执行」= 任一 CLI 在线可用
       cliReady: runners.some((runner) => runner.online
-        && (runner.capabilities.includes("workbuddy") || runner.capabilities.includes("codex") || runner.capabilities.includes("muse"))),
+        && (runner.capabilities.includes("workbuddy") || runner.capabilities.includes("codex")
+          || runner.capabilities.includes("muse") || runner.capabilities.includes("antigravity"))),
       // 每个 CLI 当前是否有在线 Runner 可用：设置页据此提示「两个都配了可选 / 只配了一个会自动用它」
       adapterAvailability: Object.fromEntries(AI_ENGINE_ADAPTERS.map((adapter) => [
         adapter,
@@ -325,15 +334,19 @@ export function registerAiEngineRoutes(app: Express) {
     const body = z.object({
       researchSource: z.enum(["crm", "ai", "cli"]).optional(),
       emailSource: z.enum(["template", "ai", "cli"]).optional(),
-      cliAdapter: z.enum(["workbuddy", "codex", "muse"]).optional(),
+      cliAdapter: z.enum(["workbuddy", "codex", "muse", "antigravity"]).optional(),
       // 空串 = 跟随 CLI 默认；非白名单值由 sanitizeTeamAiEngineSettings 回落到旧值
       cliModel: z.string().trim().max(60).optional(),
       cliEffort: z.string().trim().max(20).optional(),
       // Codex 模型：空串 = 跟随本机 ~/.codex/config.toml；非法字符由 sanitize 回落到旧值
       codexModel: z.string().trim().max(64).optional(),
       codexEffort: z.string().trim().max(20).optional(),
-      // Muse 模型：空串 = 跟随 Muse 账号默认；非法字符由 sanitize 回落到旧值
+      // Muse 模型 / 档位：空串 = 跟随 Muse 账号默认；非法值由 sanitize 回落到旧值
       museModel: z.string().trim().max(64).optional(),
+      museEffort: z.string().trim().max(20).optional(),
+      // Antigravity 模型 / 档位：必须有，否则前端提交时 .strict() 直接 400（2026-12-01 修）
+      antigravityModel: z.string().trim().max(64).optional(),
+      antigravityEffort: z.string().trim().max(20).optional(),
       cliWorkspace: z.string().trim().max(1000).optional(),
       cliTimeoutSeconds: z.number().int().min(60).max(86_400).optional(),
       runnerId: z.string().trim().max(80).optional()

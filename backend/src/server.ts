@@ -24,11 +24,15 @@ import { registerIamRoutes } from "./routes/iam.js";
 import { registerCustomersRoutes } from "./routes/customers.js";
 import { registerAiEngineRoutes } from "./routes/ai-engine.js";
 import { registerLeadsRoutes } from "./routes/leads.js";
+import { registerLeadSyncRoutes } from "./routes/lead-sync.js";
+import { registerLeadTouchRoutes } from "./routes/lead-touch.js";
+import { registerLeadReplyRoutes } from "./routes/lead-reply.js";
 import { registerLeadAdsRoutes } from "./routes/lead-ads.js";
 import { registerCommissionRoutes } from "./routes/commission.js";
 import { registerKbRoutes } from "./routes/kb.js";
 import { registerExchangeRoutes } from "./routes/exchange.js";
 import { registerKnowledgeExamsRoutes } from "./routes/knowledge-exams.js";
+import { registerExamRunnerGrantRoutes } from "./routes/exam-runner-grants.js";
 import { registerTradeDocumentsRoutes } from "./routes/trade-documents.js";
 import { registerPackagingPlanRoutes } from "./routes/packaging-plans.js";
 import { registerToolsRoutes } from "./routes/tools.js";
@@ -41,6 +45,12 @@ import { registerProspectingRoutes } from "./routes/prospecting.js";
 import { registerReportsRoutes } from "./routes/reports.js";
 import { registerNotifyRoutes } from "./routes/notify.js";
 import { registerSocialRoutes } from "./routes/social.js";
+import { registerDouyinRoutes } from "./routes/douyin.js";
+import { registerCrmCapabilityHub } from "./capabilities/crm-capability-hub.js";
+import { registerAutoReplyRoutes } from "./routes/auto-reply.js";
+import { startAutoReplyWorker } from "./auto-reply-service.js";
+import { registerAiComputeRoutes } from "./routes/ai-compute.js";
+import { loadComputePreferences, loadComputeState } from "./ai-compute.js";
 
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);
@@ -54,13 +64,18 @@ registerIamRoutes(app);
 registerCustomersRoutes(app);
 registerAiEngineRoutes(app);
 registerLeadsRoutes(app);
+registerLeadSyncRoutes(app);
+registerLeadTouchRoutes(app);
+registerLeadReplyRoutes(app);
 registerLeadAdsRoutes(app);
 registerNotifyRoutes(app);
 registerSocialRoutes(app);
+registerDouyinRoutes(app);
 registerCommissionRoutes(app);
 registerKbRoutes(app);
 registerExchangeRoutes(app);
 registerKnowledgeExamsRoutes(app);
+registerExamRunnerGrantRoutes(app);
 registerTradeDocumentsRoutes(app);
 registerPackagingPlanRoutes(app);
 registerToolsRoutes(app);
@@ -71,6 +86,11 @@ registerFilesRoutes(app);
 registerLeadFinderRoutes(app);
 registerProspectingRoutes(app);
 registerReportsRoutes(app);
+// 独立 CRM 能力开放中心：自动自省所有 CRM 路由并开放，与 Bot 完全解耦
+registerCrmCapabilityHub(app);
+// 自动回复 Bot：客户来消息且业务员没接时替先回一条（模型不通就停，绝不发模板）
+registerAutoReplyRoutes(app);
+registerAiComputeRoutes(app);
 
 registerSwagger(app);
 
@@ -110,7 +130,29 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 if (process.env.NODE_ENV !== "test") {
+  // WhatsApp Web 桥接跑在本进程里（puppeteer + whatsapp-web.js）。浏览器 target 被回收时，
+  // 库内部（Client.js 的 HTTPResponse.text 等）会抛 TargetCloseError 而没人 catch，
+  // Node 24 默认把「未捕获的 Promise 拒绝」当致命错误直接退进程 ——
+  // 于是一次会话断开升级成「整个 CRM 后端崩溃 → launchd 拉起 → 重试 → 再崩」的死循环
+  // （实测 runs=107 次、233 条崩溃记录，界面上就是永远「正在启动本地消息通道」）。
+  // 这类错误只否掉那一条浏览器会话，不该带走整个业务流程，因此降级为警告并继续运行。
+  const BROWSER_GONE = /TargetCloseError|Target closed|Session closed|Protocol error|Execution context was destroyed|detached Frame|Cannot find context with specified id/i;
+  process.on("unhandledRejection", (reason) => {
+    const msg = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
+    if (BROWSER_GONE.test(msg)) {
+      console.warn(`[guard] 浏览器会话已关闭，忽略该 Promise 拒绝，进程继续运行：${msg}`);
+      return;
+    }
+    // 其它未捕获拒绝同样不退出进程：桌面端宁可留一条错误日志，也不能让用户正在做的业务中断。
+    console.error("[guard] 未捕获的 Promise 拒绝（进程继续运行）：", reason);
+  });
+
   void startServer();
+  // 兜底巡检：进程重启 / 扫码重连丢了定时器时，65 秒内把漏掉的会话补上
+  startAutoReplyWorker();
+  void loadComputePreferences();
+  // 算力健康统计落盘在 app_settings；启动时读回，否则重启后「24 小时成功率」归零
+  void loadComputeState();
 }
 
 export {

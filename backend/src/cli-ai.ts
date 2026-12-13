@@ -1,9 +1,10 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, mkdirSync } from "node:fs";
 import { homedir, platform as osPlatform } from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import {
+  AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT,
   AI_ENGINE_CODEX_MODEL_DEFAULT,
   AI_ENGINE_MUSE_MODEL_DEFAULT,
   aiEngineFallbackAdapters,
@@ -239,23 +240,198 @@ export function resolveMuseCliBinary(extraPath = ""): string {
 }
 
 /**
+ * 读 macOS 系统代理（`scutil --proxy`）并转成 `HTTP(S)_PROXY` 片段。
+ *
+ * 为什么需要：后端由 launchd 拉起，环境里**没有**任何代理变量；而 muse（Meta）与
+ * agy（Google）都在境外。muse 认这两个环境变量，所以派生子进程时补上。
+ * 非 macOS / 没配系统代理 / 读取失败一律返回空对象，调用方保持继承来的环境。
+ */
+let systemProxyEnvCache: { env: Record<string, string>; at: number } | null = null;
+function readSystemProxyEnv(ttlMs = 60_000): Record<string, string> {
+  if (osPlatform() !== "darwin") return {};
+  const now = Date.now();
+  if (systemProxyEnvCache && now - systemProxyEnvCache.at < ttlMs) return systemProxyEnvCache.env;
+  let env: Record<string, string> = {};
+  try {
+    const output = execFileSync("scutil", ["--proxy"], { timeout: 2_000, encoding: "utf8" });
+    const flag = (key: string) => new RegExp(`^\\s*${key}\\s*:\\s*1\\s*$`, "mu").test(output);
+    const value = (key: string) => output.match(new RegExp(`^\\s*${key}\\s*:\\s*(\\S+)\\s*$`, "mu"))?.[1] || "";
+    const https = flag("HTTPSEnable") && value("HTTPSProxy") && value("HTTPSPort")
+      ? `http://${value("HTTPSProxy")}:${value("HTTPSPort")}`
+      : "";
+    const http = flag("HTTPEnable") && value("HTTPProxy") && value("HTTPPort")
+      ? `http://${value("HTTPProxy")}:${value("HTTPPort")}`
+      : "";
+    const base = https || http;
+    if (base) {
+      env = {
+        HTTP_PROXY: http || base,
+        HTTPS_PROXY: https || base,
+        http_proxy: http || base,
+        https_proxy: https || base,
+        ALL_PROXY: base,
+        all_proxy: base
+      };
+    }
+  } catch {
+    env = {};
+  }
+  systemProxyEnvCache = { env, at: now };
+  return env;
+}
+
+/**
  * Muse 子进程环境：保留代理（国内访问 api.meta.ai 必需）、关掉 Contributor mode（客户资料不进训练集）、
  * PATH 补 ~/.local/bin（launchd 启动的后端 PATH 很短）。
  */
 function museCliEnvironment(): NodeJS.ProcessEnv {
   const proxy = String(process.env.GOODJOB_MUSE_PROXY || "").trim();
+  const proxyEnv = proxy
+    ? { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, all_proxy: proxy }
+    : readSystemProxyEnv();
   return {
     ...process.env,
-    ...(proxy ? { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, all_proxy: proxy } : {}),
+    ...proxyEnv,
     PATH: [...new Set([path.join(homedir(), ".local", "bin"), ...String(process.env.PATH || "").split(path.delimiter)])].join(path.delimiter),
     NO_COLOR: "1",
     MUSE_CONTRIBUTOR_MODE: process.env.MUSE_CONTRIBUTOR_MODE ?? "0"
   };
 }
 
-/** 这台机器上某个 CLI 是否装着（能解析到一个真实存在的可执行文件） */
-export function directCliAvailable(adapter: AiEngineAdapter): boolean {
-  const binary = adapter === "codex" ? resolveCodexCliBinary() : adapter === "muse" ? resolveMuseCliBinary() : resolveCliBinary();
+/**
+ * 直连通道的 Antigravity CLI 环境。
+ *
+ * 与 Runner 侧同一条硬约束：agy 是 Go 程序，只认环境变量、不读 macOS 系统代理。
+ * 这里比 Runner 侧简化——不主动读 scutil（后端进程通常从终端启动，已继承代理），
+ * 但支持 GOODJOB_ANTIGRAVITY_PROXY 显式指定。
+ */
+function antigravityCliEnvironment(): NodeJS.ProcessEnv {
+  const proxy = String(process.env.GOODJOB_ANTIGRAVITY_PROXY || "").trim();
+  return {
+    ...process.env,
+    ...(proxy ? { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy } : {}),
+    PATH: [...new Set([path.join(homedir(), ".local", "bin"), ...String(process.env.PATH || "").split(path.delimiter)])].join(path.delimiter),
+    NO_COLOR: "1",
+    TERM: "dumb"
+  };
+}
+
+export function resolveAntigravityCliBinary(extraPath = ""): string {
+  const explicit = extraPath.trim() || String(process.env.GOODJOB_ANTIGRAVITY_BIN || "").trim();
+  if (explicit && existsSync(explicit)) return explicit;
+  for (const candidate of [
+    path.join(homedir(), ".local", "bin", "agy"),
+    "/opt/homebrew/bin/agy",
+    "/usr/local/bin/agy"
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  for (const directory of String(process.env.PATH || "").split(path.delimiter)) {
+    if (!directory) continue;
+    const candidate = path.join(directory, "agy");
+    if (existsSync(candidate)) return candidate;
+  }
+  return "agy";
+}
+
+/**
+ * 直连跑一次 agy 总结任务。
+ * 用 `--output-format json`（不开 stream-json：直连只关心最终一段文本，事件流没有消费者）。
+ * 只读语义：不传 --dangerously-skip-permissions，agy 会自动拒绝需要授权的工具。
+ */
+async function runAntigravitySummary(
+  prompt: string,
+  options: { timeoutMs: number; binary?: string; model?: string; effort?: string }
+): Promise<CliSummaryResult> {
+  const binary = resolveAntigravityCliBinary(options.binary ?? "");
+  if (binary.includes(path.sep) && !existsSync(binary)) {
+    throw new Error(`本机 Antigravity CLI 不存在（${binary}；安装：curl -fsSL https://antigravity.google/cli/install.sh | bash）`);
+  }
+  const args = ["-p", prompt, "--output-format", "json"];
+  const model = String(options.model || "").trim();
+  const effort = String(options.effort || "").trim();
+  if (model) args.push("--model", model);
+  if (effort) args.push("--effort", effort);
+
+  const started = Date.now();
+  const child = spawn(binary, args, {
+    cwd: ensureWorkspace(),
+    shell: false,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: antigravityCliEnvironment()
+  });
+
+  const lines: string[] = [];
+  let stderr = "";
+  const output = readline.createInterface({ input: child.stdout });
+  output.on("line", (line) => { if (lines.length < 5_000) lines.push(line); });
+  child.stderr.on("data", (chunk: Buffer) => { stderr = `${stderr}${chunk.toString("utf8")}`.slice(0, 8_000); });
+
+  let timedOut = false;
+  const kill = (): void => {
+    if (child.exitCode !== null) return;
+    child.kill("SIGTERM");
+    const force = setTimeout(() => { if (child.exitCode === null) child.kill("SIGKILL"); }, 3_000);
+    force.unref();
+  };
+  const timeout = setTimeout(() => { timedOut = true; kill(); }, options.timeoutMs);
+  timeout.unref();
+
+  const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: Error }>((resolve) => {
+    child.once("error", (error) => resolve({ code: null, signal: null, error }));
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  clearTimeout(timeout);
+  output.close();
+
+  if (timedOut) throw new Error(`本机 Antigravity 执行超过 ${Math.round(options.timeoutMs / 1_000)} 秒，已停止`);
+  if (exit.error) {
+    if ((exit.error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`本机 Antigravity CLI 不存在（未找到可执行文件 ${binary}；安装后直接运行 agy 完成 Google 授权）`);
+    }
+    throw new Error(`本机 Antigravity CLI 无法启动（${binary}）：${exit.error.message}`);
+  }
+
+  // 输出可能是单行 JSON（--output-format json），也可能混着非 JSON 提示行
+  let response = "";
+  let status = "";
+  let failure = "";
+  let denied: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      if (typeof parsed.response === "string") response = parsed.response;
+      if (typeof parsed.status === "string") status = parsed.status;
+      if (typeof parsed.error === "string") failure = parsed.error;
+      if (Array.isArray(parsed.denied_actions) && parsed.denied_actions.length) {
+        denied = parsed.denied_actions.map((item) => String((item as Record<string, unknown>).action || "unknown"));
+      }
+    } catch {
+      // 不是结果行，忽略
+    }
+  }
+  if (failure || (status && status !== "SUCCESS")) {
+    throw new Error(redact(failure || stderr.trim() || `本机 Antigravity 执行失败（状态 ${status}）`));
+  }
+  if (!response.trim()) {
+    if (denied.length) {
+      throw new Error(redact(`Antigravity 只读模式自动拒绝了写操作（${denied.join("、")}），未产生结果`));
+    }
+    throw new Error(redact(stderr.trim() || "本机 Antigravity 没有返回任何内容（常见原因：agy 未登录或代理不通，先在终端执行 agy models 自查）"));
+  }
+  if (exit.code !== 0) {
+    throw new Error(redact(stderr.trim() || `本机 Antigravity 退出码 ${exit.code ?? exit.signal ?? "未知"}`));
+  }
+  return { text: response.trim(), model: model || "agy 账号默认模型", durationMs: Date.now() - started };
+}
+
+/** 这台机器上某个 CLI 是否装着（能解析到一个真实存在的可执行文件） */export function directCliAvailable(adapter: AiEngineAdapter): boolean {
+  const binary = adapter === "codex" ? resolveCodexCliBinary()
+    : adapter === "muse" ? resolveMuseCliBinary()
+      : adapter === "antigravity" ? resolveAntigravityCliBinary()
+        : resolveCliBinary();
   return binary.includes(path.sep) && existsSync(binary);
 }
 
@@ -420,15 +596,17 @@ export function parseMuseStream(lines: string[]): ParsedCliStream {
 /** Muse Code 版的轻量总结：`muse exec --json "<prompt>"`，一次一答，不走 Runner。 */
 async function runMuseSummary(
   prompt: string,
-  options: { timeoutMs: number; binary?: string; model?: string }
+  options: { timeoutMs: number; binary?: string; model?: string; effort?: string }
 ): Promise<CliSummaryResult> {
   const binary = resolveMuseCliBinary(options.binary ?? "");
   if (binary.includes(path.sep) && !existsSync(binary)) {
     throw new Error(`本机 Muse Code 不存在（${binary}；安装：curl -fsSL https://dev.meta.ai/install.sh | bash）`);
   }
   const model = String(options.model || "").trim();
+  const effort = String(options.effort || "").trim().toLowerCase();
   const args = ["exec", "--json"];
   if (model) args.push("--model", model);
+  if (effort) args.push("--reasoning-effort", effort);
   args.push(prompt);
 
   const started = Date.now();
@@ -499,15 +677,29 @@ export async function runCliSummary(prompt: string, options: CliSummaryOptions =
   let codexModel = AI_ENGINE_CODEX_MODEL_DEFAULT;
   let codexEffort = "";
   let museModel = AI_ENGINE_MUSE_MODEL_DEFAULT;
+  let museEffort = "";
+  let antigravityModel = AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT;
+  let antigravityEffort = "";
   if (!options.adapter && options.teamId) {
     const settings = await readTeamAiEngineSettings(options.teamId);
     adapter = resolveDirectCliAdapter(settings.cliAdapter);
     codexModel = settings.codexModel ?? AI_ENGINE_CODEX_MODEL_DEFAULT;
     codexEffort = settings.codexEffort ?? "";
     museModel = settings.museModel ?? AI_ENGINE_MUSE_MODEL_DEFAULT;
+    museEffort = settings.museEffort ?? "";
+    antigravityModel = settings.antigravityModel ?? AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT;
+    antigravityEffort = settings.antigravityEffort ?? "";
   }
   if (adapter === "muse") {
-    return runMuseSummary(prompt, { timeoutMs, binary: options.binary, model: museModel });
+    return runMuseSummary(prompt, { timeoutMs, binary: options.binary, model: museModel, effort: museEffort });
+  }
+  if (adapter === "antigravity") {
+    return runAntigravitySummary(prompt, {
+      timeoutMs,
+      binary: options.binary,
+      model: antigravityModel,
+      effort: antigravityEffort
+    });
   }
   if (adapter === "codex") {
     // 总结类任务讲究快：没配思考档位时用 low

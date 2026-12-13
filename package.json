@@ -14,6 +14,7 @@
     "db:migrate:dev": "node scripts/run-with-profile.mjs development npm run db:migrate:mysql --workspace backend",
     "db:profiles:provision": "node scripts/provision-local-databases.mjs",
     "db:profiles:status": "node scripts/database-profile-status.mjs",
+    "exam:review": "node scripts/exam-review.mjs",
     "test:mysql": "node scripts/run-with-profile.mjs test npm run test:mysql:suite --workspace backend",
     "svn:check-database": "node scripts/check-database-safety.mjs",
     "build": "npm run build --workspace @goodjob/integration-connector-sdk && npm run build --workspace backend && npm run build --workspace frontend && npm run build --workspace integration-worker && npm run build --workspace @goodjob/local-runner && npm --prefix whatsapp-plugin run build",

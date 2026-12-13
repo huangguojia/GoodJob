@@ -1,0 +1,109 @@
+/* 43-lead-ads · 原 index.html <style> 块 15 · 顺序由 styles/index.css 维系 */
+
+            /* ===== 表单线索 · 视觉升级（沿用全局设计令牌，不新增品牌色） ===== */
+            #lead-ads .la-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; }
+            #lead-ads .la-head-text { min-width: 0; }
+            #lead-ads .la-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 7px; color: var(--brand); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+            #lead-ads .la-eyebrow::before { content: ""; width: 20px; height: 2px; border-radius: 999px; background: currentColor; opacity: .5; }
+            #lead-ads h1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; font-size: 26px; letter-spacing: -.02em; }
+            #lead-ads .la-status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+            #lead-ads .la-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .5; }
+            #lead-ads .la-status.is-on { color: var(--green); border-color: color-mix(in srgb, var(--green) 22%, var(--line)); background: var(--green-tint); }
+            #lead-ads .la-status.is-on i { opacity: 1; background: var(--green); animation: laPulse 2.4s ease-in-out infinite; }
+            #lead-ads .la-sub { max-width: 68ch; margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.62; }
+            @keyframes laPulse { 0%,100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 16%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--green) 4%, transparent); } }
+
+            /* 概览带：一条卡片四格，用分隔线而不是四张同质小卡 */
+            #lead-ads .la-meter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; overflow: hidden; }
+            #lead-ads .la-meter-cell { position: relative; min-width: 0; padding: 15px 18px 14px; border-left: 1px solid var(--line-soft); }
+            #lead-ads .la-meter-cell:first-child { border-left: 0; }
+            #lead-ads .la-meter-cell.is-primary { padding-left: 22px; }
+            #lead-ads .la-meter-cell.is-primary::before { content: ""; position: absolute; left: 10px; top: 16px; bottom: 16px; width: 3px; border-radius: 999px; background: var(--brand); }
+            #lead-ads .la-meter-label { display: block; color: var(--muted); font-size: 11px; font-weight: 600; }
+            #lead-ads .la-meter-value { display: block; margin-top: 6px; color: var(--ink); font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+            #lead-ads .la-meter-value i { margin-left: 3px; color: var(--muted); font-size: 11px; font-style: normal; font-weight: 600; }
+            #lead-ads .la-meter-cell.is-time .la-meter-value { font-size: 16px; letter-spacing: 0; }
+            #lead-ads .la-meter-cell.is-state .la-meter-value { display: inline-flex; align-items: center; gap: 7px; font-size: 18px; }
+            #lead-ads .la-meter-cell.is-state .la-meter-value::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+            #lead-ads .la-meter-cell.is-state.is-on .la-meter-value { color: var(--green); }
+            #lead-ads .la-meter-cell.is-state.is-on .la-meter-value::before { background: var(--green); }
+            #lead-ads .la-meter-cell small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+            #lead-ads .la-loading { grid-column: 1 / -1; padding: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+
+            #lead-ads .la-card { margin-bottom: 18px; }
+            #lead-ads .la-card .section-head { margin-bottom: 16px; }
+            #lead-ads .la-note { color: var(--muted); font-size: 11px; }
+
+            /* 配置字段：每项一张浅底瓦片，URL 行内嵌方法标记与复制动作 */
+            #lead-ads .la-config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+            #lead-ads .la-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 13px 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--surface-2); }
+            #lead-ads .la-field.is-wide { grid-column: 1 / -1; }
+            #lead-ads .la-field.is-token { border-color: color-mix(in srgb, var(--brand) 20%, var(--line)); background: color-mix(in srgb, var(--brand) 4%, #fff); }
+            #lead-ads .la-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); font-size: 12px; font-weight: 700; }
+            #lead-ads .la-label em { padding: 2px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 10px; font-style: normal; font-weight: 600; }
+            #lead-ads .la-field.is-token .la-label em { background: var(--brand-tint); color: var(--brand); }
+            #lead-ads .la-hint { color: var(--muted); font-size: 11px; line-height: 1.55; }
+            #lead-ads .la-input { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 6px 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-xs); transition: border-color .16s var(--ease-out), box-shadow .16s var(--ease-out); }
+            #lead-ads .la-input:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #lead-ads .la-input code { flex: 1 1 auto; min-width: 0; color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+            #lead-ads .la-input code.la-token-value { color: var(--brand-strong); letter-spacing: .01em; }
+            #lead-ads .la-method { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px; background: var(--brand-tint); color: var(--brand); font-family: var(--font-sans); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+            #lead-ads .la-copy { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 11px; font-weight: 600; cursor: pointer; transition: background .16s var(--ease-out), color .16s var(--ease-out); }
+            #lead-ads .la-copy:hover { background: var(--surface-3); color: var(--ink); }
+            #lead-ads .la-copy:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+            #lead-ads .la-copy.is-copied { background: var(--green-tint); color: var(--green); }
+            #lead-ads .la-copy svg { width: 13px; height: 13px; }
+            #lead-ads select { width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-family: var(--font-sans); font-size: 12px; }
+            #lead-ads .la-field.is-inline { flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; }
+            #lead-ads .la-field.is-inline .la-label { flex: 0 0 auto; }
+            #lead-ads .la-field.is-inline select { flex: 1 1 320px; width: auto; max-width: 520px; }
+            #lead-ads .la-field.is-inline .la-hint { flex: 0 1 auto; margin-left: auto; text-align: right; }
+            #lead-ads select:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+            #lead-ads .la-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line-soft); }
+            #lead-ads .la-actions .btn { height: 32px; }
+
+            /* 列表 */
+            #lead-ads .la-count { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: middle; }
+            #lead-ads .table-wrap { border-radius: 10px; }
+            #lead-ads table { min-width: 780px; }
+            #lead-ads th { padding: 10px 14px; background: var(--surface-2); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
+            #lead-ads td { padding: 12px 14px; }
+            #lead-ads tbody tr:last-child td { border-bottom: 0; }
+            #lead-ads tbody tr:hover td { background: color-mix(in srgb, var(--brand) 4%, #fff); }
+            #lead-ads th:nth-child(1), #lead-ads td:nth-child(1) { width: 116px; white-space: nowrap; }
+            #lead-ads th:nth-child(2), #lead-ads td:nth-child(2) { width: 26%; }
+            #lead-ads th:nth-child(3), #lead-ads td:nth-child(3) { width: 116px; }
+            #lead-ads th:nth-child(4), #lead-ads td:nth-child(4) { width: 220px; }
+            #lead-ads th:nth-child(5), #lead-ads td:nth-child(5) { width: 84px; white-space: nowrap; }
+            #lead-ads th:nth-child(6), #lead-ads td:nth-child(6) { width: 156px; }
+            #lead-ads th:nth-child(7), #lead-ads td:nth-child(7) { width: 96px; white-space: nowrap; }
+            #lead-ads .la-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+            #lead-ads .la-company { display: flex; align-items: center; gap: 9px; min-width: 0; }
+            #lead-ads .la-avatar { flex: 0 0 auto; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--brand-tint); color: var(--brand); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+            #lead-ads .la-company b { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+            #lead-ads .la-mail { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+            #lead-ads .la-campaign { display: inline-block; max-width: 100%; overflow: hidden; padding: 3px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface-2); color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+            #lead-ads .la-dash { color: var(--muted); opacity: .65; }
+            #lead-ads .la-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 46px 20px; text-align: center; }
+            #lead-ads .la-empty-icon { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 2px; border-radius: 14px; background: var(--brand-tint); color: var(--brand); }
+            #lead-ads .la-empty-icon svg { width: 22px; height: 22px; }
+            #lead-ads .la-empty b { color: var(--ink); font-size: 13px; font-weight: 600; }
+            #lead-ads .la-empty small { max-width: 42ch; color: var(--muted); font-size: 12px; line-height: 1.6; }
+            #lead-ads tbody tr > td { animation: laRowIn .32s var(--ease-out, cubic-bezier(.22,1,.36,1)) backwards; animation-delay: calc(min(var(--la-i, 0), 8) * 35ms); }
+            @keyframes laRowIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+            @media (max-width: 1100px) {
+              #lead-ads .la-meter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+              #lead-ads .la-meter-cell:nth-child(3) { border-left: 0; }
+              #lead-ads .la-meter-cell:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
+              /* 两列时地址会被迫折行，单列让 URL 保持一行可读 */
+              #lead-ads .la-config { grid-template-columns: minmax(0, 1fr); }
+            }
+            @media (max-width: 860px) {
+              #lead-ads .la-meter { grid-template-columns: minmax(0, 1fr); }
+              #lead-ads .la-meter-cell { border-left: 0; }
+              #lead-ads .la-meter-cell + .la-meter-cell { border-top: 1px solid var(--line-soft); }
+              #lead-ads h1 { font-size: 23px; }
+            }
+            @media (prefers-reduced-motion: reduce) { #lead-ads tbody tr > td, #lead-ads .la-status.is-on i { animation: none; } }
+          

@@ -119,10 +119,63 @@ const mapColors = {
   marketMedium: "#76b39f",
   marketHigh: "#4b917c",
   marketPoint: "#237b68",
+  wonLow: "#e6c373",
+  wonMedium: "#d49a3a",
+  wonHigh: "#b45309",
   won: "#c4872d",
   selected: "#d9aa50",
   atmosphere: "#8db7c6"
 };
+
+export type SalesFlagShape = "pennant" | "triangle" | "swallowtail" | "diamond" | "banner";
+
+const SALES_FLAG_PALETTE: Array<{ color: string; shape: SalesFlagShape; label: string }> = [
+  { color: "#0f766e", shape: "pennant", label: "松石旗" },
+  { color: "#b45309", shape: "triangle", label: "琥珀旗" },
+  { color: "#2563eb", shape: "swallowtail", label: "钴蓝旗" },
+  { color: "#be123c", shape: "diamond", label: "绯红旗" },
+  { color: "#7c3aed", shape: "banner", label: "紫罗兰旗" },
+  { color: "#0369a1", shape: "pennant", label: "靛青旗" },
+  { color: "#15803d", shape: "triangle", label: "森绿旗" },
+  { color: "#c2410c", shape: "swallowtail", label: "焦糖旗" }
+];
+
+export function ownerFlagStyle(ownerName: string) {
+  const key = (ownerName || "未分配").trim();
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  }
+  return SALES_FLAG_PALETTE[Math.abs(hash) % SALES_FLAG_PALETTE.length];
+}
+
+export function renderSalesFlagSvg(ownerName: string, size = 16) {
+  const { color, shape } = ownerFlagStyle(ownerName);
+  const flagPath = shape === "triangle"
+    ? `<polygon points="6,3 20,8 6,13" fill="${color}"/>`
+    : shape === "swallowtail"
+      ? `<polygon points="6,3 20,3 16,8 20,13 6,13" fill="${color}"/>`
+      : shape === "diamond"
+        ? `<polygon points="6,8 13,3 20,8 13,13" fill="${color}"/>`
+        : shape === "banner"
+          ? `<rect x="6" y="3" width="13" height="9" rx="2" fill="${color}"/>`
+          : `<path d="M6 3h13l-2.5 5L19 13H6z" fill="${color}"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;vertical-align:middle;"><path d="M5 2v20" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>${flagPath}</svg>`;
+}
+
+function dominantWonOwner(customers: CustomerMapRecord[]) {
+  const counts = new Map<string, { owner: string; deals: number; amount: number }>();
+  for (const customer of customers) {
+    if (!customer.hasWonDeal && !(customer.wonDealCount && customer.wonDealCount > 0)) continue;
+    const owner = (customer.ownerName || "未分配").trim();
+    const entry = counts.get(owner) || { owner, deals: 0, amount: 0 };
+    entry.deals += Math.max(1, Number(customer.wonDealCount || 1));
+    entry.amount += Number(customer.amount || 0);
+    counts.set(owner, entry);
+  }
+  const ranked = Array.from(counts.values()).sort((a, b) => b.deals - a.deals || b.amount - a.amount);
+  return ranked[0] || null;
+}
 
 function numericCountryCode(rawCountry: string) {
   const country = rawCountry.trim();
@@ -203,20 +256,42 @@ export function createCustomerMap(options: CustomerMapOptions): CustomerMapContr
     .pointAltitude((item) => 0.035 + Math.min((item as CountryPoint).customers.length, 12) * 0.004)
     .pointRadius((item) => 0.19 + Math.min((item as CountryPoint).customers.length, 12) * 0.018)
     .pointResolution(18)
-    .pointColor((item) => (item as CountryPoint).customers.some((customer) => customer.hasWonDeal) ? mapColors.won : mapColors.marketPoint)
+    .pointColor((item) => {
+      const winner = dominantWonOwner((item as CountryPoint).customers);
+      return winner ? ownerFlagStyle(winner.owner).color : mapColors.marketPoint;
+    })
     .pointLabel((item) => {
       const point = item as CountryPoint;
-      return labelNode(point.name, `${point.customers.length} 家客户`);
+      const winner = dominantWonOwner(point.customers);
+      const detail = winner
+        ? `${point.customers.length} 家客户 · 主力插旗：${winner.owner}（${winner.deals} 单）`
+        : `${point.customers.length} 家客户`;
+      return labelNode(point.name, detail);
     })
     .htmlElementsData(countryLabelPoints)
-    .htmlLat((item) => (item as CountryLabelPoint).lat)
-    .htmlLng((item) => (item as CountryLabelPoint).lng)
-    .htmlAltitude(0.018)
+    .htmlLat((item) => (item as { lat: number }).lat)
+    .htmlLng((item) => (item as { lng: number }).lng)
+    .htmlAltitude((item) => ((item as { kind?: string }).kind === "flag" ? 0.065 : 0.018))
     .htmlTransitionDuration(0)
     .htmlElement((item) => {
+      const data = item as CountryLabelPoint & { kind?: string; ownerName?: string; wonCount?: number; countryId?: string };
+      if (data.kind === "flag" && data.ownerName) {
+        const pin = document.createElement("button");
+        pin.type = "button";
+        pin.className = "customer-map-flag-pin";
+        pin.title = `${data.name} · ${data.ownerName} 已成交 ${data.wonCount || 1} 单`;
+        pin.style.cssText = "display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:999px;border:1px solid rgba(15,23,42,.16);background:rgba(255,255,255,.94);color:#0f172a;font-size:11px;font-weight:600;box-shadow:0 3px 10px rgba(15,23,42,.18);cursor:pointer;pointer-events:auto;white-space:nowrap;transform:translate(-50%,-100%);";
+        pin.innerHTML = `${renderSalesFlagSvg(data.ownerName, 14)}<span>${data.ownerName}${data.wonCount && data.wonCount > 1 ? ` ×${data.wonCount}` : ""}</span>`;
+        pin.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const featureItem = featureById.get(data.countryId || data.id);
+          if (featureItem) selectCountry(featureItem);
+        });
+        return pin;
+      }
       const node = document.createElement("div");
       node.className = "customer-map-country-label";
-      node.textContent = (item as CountryLabelPoint).name;
+      node.textContent = data.name;
       return node;
     })
     .polygonLabel((item) => {
@@ -263,7 +338,12 @@ export function createCustomerMap(options: CustomerMapOptions): CustomerMapContr
     const id = countryId(item);
     if (id === selectedCountryId) return mapColors.selected;
     if (id === hoveredCountryId) return customersByCountry.has(id) ? "rgba(89, 229, 184, .72)" : "rgba(255, 255, 255, .16)";
-    const count = customersByCountry.get(id)?.length || 0;
+    const group = customersByCountry.get(id) || [];
+    const wonCount = group.filter((c) => c.hasWonDeal || (c.wonDealCount && c.wonDealCount > 0)).length;
+    if (wonCount >= 5) return mapColors.wonHigh;
+    if (wonCount >= 2) return mapColors.wonMedium;
+    if (wonCount >= 1) return mapColors.wonLow;
+    const count = group.length;
     if (count >= 8) return mapColors.marketHigh;
     if (count >= 4) return mapColors.marketMedium;
     if (count > 0) return mapColors.marketLow;
@@ -324,6 +404,23 @@ export function createCustomerMap(options: CustomerMapOptions): CustomerMapContr
       };
     });
     globe.pointsData(points);
+    const flagPins = points
+      .map((point) => {
+        const winner = dominantWonOwner(point.customers);
+        if (!winner) return null;
+        return {
+          id: `flag_${point.id}`,
+          countryId: point.id,
+          name: point.name,
+          lat: point.lat,
+          lng: point.lng,
+          kind: "flag",
+          ownerName: winner.owner,
+          wonCount: winner.deals
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    globe.htmlElementsData([...countryLabelPoints, ...flagPins]);
     if (selectedCountryId) {
       const selected = featureById.get(selectedCountryId);
       if (!selected || !customersByCountry.has(selectedCountryId)) {

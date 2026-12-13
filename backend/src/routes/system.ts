@@ -15,7 +15,7 @@ import { assertMysqlDataImportToken, beginMysqlDataImport, cancelMysqlDataImport
 import { beginDatabaseBackup, cancelDatabaseBackup, databaseBackupDownload, deleteDatabaseBackup, getDatabaseBackupJob, listDatabaseBackupJobs, mysqlLocalBackupConfig } from "../database-backup.js";
 import { getStore } from "../store.js";
 import { getTodayExchangeRates } from "../exchange-rates.js";
-import { applyUpdate, checkForUpdate, getLastCheckResult, getMirrorConfig, getUpdateProgress, setMirrorUrl } from "../auto-updater.js";
+import { applyUpdate, checkForUpdate, getAppVersion, getLastCheckResult, getMirrorConfig, getUpdateProgress, setMirrorUrl } from "../auto-updater.js";
 import {
   activeProspectWorkerService,
   asyncRoute,
@@ -59,6 +59,19 @@ function publicTradeDocumentOcrProvider(config: TradeDocumentOcrProviderConfig) 
 }
 
 export function registerSystemRoutes(app: Express) {
+  // 公开：桌面客户端连接服务器前做版本兼容检查（不含任何敏感信息）
+  app.get("/api/system/version", (_req, res) => {
+    res.json({
+      version: getAppVersion(),
+      minClientVersion: process.env.GOODJOB_MIN_CLIENT_VERSION?.trim() || "0.0.0",
+      edition: process.env.GOODJOB_EDITION?.trim() || "server",
+      // 单机版只监听 127.0.0.1：把出厂默认账号告诉登录页，方便首次使用（改密后此提示仍是出厂值）
+      ...(process.env.GOODJOB_DESKTOP === "1" && process.env.GOODJOB_DEFAULT_LOGIN_EMAIL
+        ? { defaultLogin: { email: process.env.GOODJOB_DEFAULT_LOGIN_EMAIL, password: process.env.GOODJOB_DEFAULT_LOGIN_PASSWORD || "" } }
+        : {})
+    });
+  });
+
   app.get("/api/health", (_req, res) => {
     const workerStatus = activeProspectWorkerService?.status();
     const queueStatus = workerStatus?.queue;

@@ -429,8 +429,213 @@ export function renderCompetitors(competitors: Competitor[]) {
   qs("#competitor-total-count")!.textContent = String(competitors.length);
   qs("#competitor-high-count")!.textContent = String(competitors.filter((item) => item.threatLevel === "high").length);
   qs("#competitor-segment-count")!.textContent = String(new Set(competitors.map((item) => item.segment).filter(Boolean)).size);
-  qs("#competitor-strategy-count")!.textContent = String(competitors.filter((item) => item.ourStrategy).length);
+  const strategyEl = qs("#competitor-strategy-count");
+  if (strategyEl) strategyEl.textContent = String(competitors.filter((item) => item.ourStrategy).length);
   renderCompetitorDetail(sorted.find((item) => item.id === state.selectedCompetitorId) || sorted[0]);
+  ensureCompetitorIntelControls();
+  void loadCompetitorAlerts();
+}
+
+let competitorIntelControlsBound = false;
+
+type CompetitorAlertItem = {
+  id: string;
+  competitorId: string;
+  company: string;
+  type: string;
+  severity: "critical" | "high" | "medium" | "low";
+  triggerDetail: string;
+  suggestedAction: string;
+  updatedAt: string;
+};
+
+function populatePainPointSelectors() {
+  const customerSelect = qs<HTMLSelectElement>("#painPointCustomerSelect");
+  const dealSelect = qs<HTMLSelectElement>("#painPointDealSelect");
+  if (customerSelect) {
+    const prev = customerSelect.value;
+    customerSelect.innerHTML = `<option value="">不指定客户</option>${state.customers.slice(0, 120).map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.company)}${c.country ? ` · ${escapeHtml(c.country)}` : ""}</option>`).join("")}`;
+    if (prev) customerSelect.value = prev;
+  }
+  if (dealSelect) {
+    const prev = dealSelect.value;
+    dealSelect.innerHTML = `<option value="">不指定商机</option>${state.deals.slice(0, 120).map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title)}（${escapeHtml(d.stage)}）</option>`).join("")}`;
+    if (prev) dealSelect.value = prev;
+  }
+}
+
+function ensureCompetitorIntelControls() {
+  populatePainPointSelectors();
+  if (competitorIntelControlsBound) return;
+  competitorIntelControlsBound = true;
+  qs<HTMLButtonElement>("#competitorRefreshAlertsButton")?.addEventListener("click", () => void loadCompetitorAlerts());
+  qs<HTMLButtonElement>("#competitorEditButton")?.addEventListener("click", () => {
+    const current = state.competitors.find((item) => item.id === state.selectedCompetitorId);
+    if (current) openCompetitorModal(current);
+  });
+  qs<HTMLButtonElement>("#competitorNineDimButton")?.addEventListener("click", () => void runCompetitorNineDimAnalysis());
+  qs<HTMLButtonElement>("#runPainPointAnalysisButton")?.addEventListener("click", () => void runCustomerPainPointAnalysis());
+}
+
+async function loadCompetitorAlerts() {
+  const body = qs<HTMLElement>("#competitorAlertsBody");
+  if (!body || !state.user) return;
+  try {
+    const data = await api<{ summary: { total: number; highRisk: number; byType: Record<string, number> }; alerts: CompetitorAlertItem[] }>("/api/competitors/alerts");
+    const countEl = qs<HTMLElement>("#competitor-alert-count");
+    if (countEl) countEl.textContent = String(data.summary.total);
+    const metaEl = qs<HTMLElement>("#competitorAlertsMeta");
+    if (metaEl) {
+      metaEl.textContent = data.summary.total
+        ? `当前 ${data.summary.total} 条预警（高危 ${data.summary.highRisk} 条）`
+        : "当前暂无竞品危险预警，情报库状态健康";
+    }
+    if (!data.alerts.length) {
+      body.innerHTML = `<div class="todo-history-empty" style="padding:8px 0;">暂无触发的竞品危险预警（支持自动监测降价、调价、新品、高频出现、丢单及 90 天过期）</div>`;
+      return;
+    }
+    body.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;">
+      ${data.alerts.slice(0, 6).map((alert) => {
+        const tone = alert.severity === "critical" ? "red" : alert.severity === "high" ? "amber" : "blue";
+        return `<div data-alert-competitor-id="${escapeHtml(alert.competitorId)}" style="padding:10px 12px;border:1px solid var(--border,#e5e7eb);border-radius:10px;background:rgba(15,23,42,.02);cursor:pointer;display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:13px;">${escapeHtml(alert.company)}</strong>
+            ${badge(alert.type, tone)}
+          </div>
+          <div style="font-size:12px;color:var(--ink,#0f172a);">${escapeHtml(alert.triggerDetail)}</div>
+          <div style="font-size:11px;color:var(--muted,#64748b);">建议：${escapeHtml(alert.suggestedAction)}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
+    qsa<HTMLElement>("[data-alert-competitor-id]", body).forEach((card) => {
+      card.addEventListener("click", () => {
+        state.selectedCompetitorId = card.dataset.alertCompetitorId || null;
+        renderCompetitors(state.competitors);
+      });
+    });
+  } catch {
+    body.innerHTML = `<div class="todo-history-empty" style="padding:8px 0;">预警数据加载失败</div>`;
+  }
+}
+
+async function runCompetitorNineDimAnalysis() {
+  const competitor = state.competitors.find((item) => item.id === state.selectedCompetitorId);
+  const body = qs<HTMLElement>("#competitorNineDimBody");
+  if (!competitor || !body) return;
+  const button = qs<HTMLButtonElement>("#competitorNineDimButton");
+  if (button) setButtonPending(button, true, "生成 9 维与谈单方案", "分析中");
+  try {
+    const res = await api<{
+      analysis: {
+        dimensions: Array<{ key: string; dimension: string; summary: string }>;
+        negotiationPlaybook: { principles: string[]; actionSteps: string[]; sampleScript: string };
+      };
+    }>(`/api/competitors/${competitor.id}/analyze`, { method: "POST" });
+    const { dimensions, negotiationPlaybook } = res.analysis;
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:12px;">
+        ${dimensions.map((d) => `<div style="padding:8px 10px;border-radius:8px;border:1px solid var(--border,#e5e7eb);background:var(--surface,#fff);">
+          <div style="font-size:11px;font-weight:700;color:var(--muted,#64748b);margin-bottom:3px;">${escapeHtml(d.dimension)}</div>
+          <div style="font-size:12px;line-height:1.5;">${escapeHtml(d.summary)}</div>
+        </div>`).join("")}
+      </div>
+      <div style="padding:10px 12px;border-radius:10px;background:rgba(15,118,110,.06);border:1px solid rgba(15,118,110,.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:13px;color:#0f766e;">专业谈单方案（非贬低式顾问应对）</strong>
+          <button class="btn" type="button" id="copyCompetitorScriptBtn">复制谈单话术</button>
+        </div>
+        <ul style="margin:0 0 8px 16px;padding:0;font-size:12px;line-height:1.6;">
+          ${negotiationPlaybook.principles.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}
+        </ul>
+        <p style="margin:0;font-size:12px;line-height:1.6;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid rgba(15,23,42,.08);">${escapeHtml(negotiationPlaybook.sampleScript)}</p>
+      </div>
+    `;
+    qs<HTMLButtonElement>("#copyCompetitorScriptBtn", body)?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(negotiationPlaybook.sampleScript);
+        toast("专业谈单话术已复制");
+      } catch {
+        toast("复制失败，请手动选中复制", "error");
+      }
+    });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "生成 9 维分析失败", "error");
+  } finally {
+    if (button) setButtonPending(button, false, "生成 9 维与谈单方案", "分析中");
+  }
+}
+
+async function runCustomerPainPointAnalysis() {
+  const body = qs<HTMLElement>("#competitorPainPointBody");
+  const button = qs<HTMLButtonElement>("#runPainPointAnalysisButton");
+  if (!body) return;
+  if (button) setButtonPending(button, true, "一键识别 8 类客户痛点", "识别中");
+  try {
+    const res = await api<{
+      analysis: {
+        targetLabel: string;
+        decisionStage: string;
+        topCompetitiveFactor: string;
+        breakthroughPoint: string;
+        painPoints: Array<{ id: string; label: string; summary: string; score: number; recommendedCounter: string }>;
+        topThreePainPoints: Array<{ label: string; score: number }>;
+        likelyCompetitorReasons: string[];
+        recommendedProductsAndPricing: string[];
+        negotiationScript: string;
+      };
+    }>("/api/competitors/pain-points/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        customerId: qs<HTMLSelectElement>("#painPointCustomerSelect")?.value || "",
+        dealId: qs<HTMLSelectElement>("#painPointDealSelect")?.value || "",
+        competitorId: state.selectedCompetitorId || "",
+        extraContext: qs<HTMLTextAreaElement>("#painPointContextInput")?.value.trim() || ""
+      })
+    });
+    const a = res.analysis;
+    body.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px;">
+        ${badge(`核心痛点：${a.topThreePainPoints.map((p) => p.label).join(" / ")}`, "red")}
+        ${badge(`决策阶段：${a.decisionStage}`, "blue")}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:12px;">
+        ${a.painPoints.map((p) => {
+          const color = p.score >= 70 ? "#be123c" : p.score >= 45 ? "#b45309" : "#0f766e";
+          return `<div style="padding:8px 10px;border-radius:8px;border:1px solid var(--border,#e5e7eb);">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:4px;">
+              <span>${escapeHtml(p.label)}</span>
+              <span style="color:${color};">${p.score} 分</span>
+            </div>
+            <div style="height:5px;border-radius:999px;background:rgba(15,23,42,.08);overflow:hidden;margin-bottom:4px;">
+              <div style="height:100%;width:${Math.min(100, p.score)}%;background:${color};"></div>
+            </div>
+            <div style="font-size:11px;color:var(--muted,#64748b);line-height:1.4;">${escapeHtml(p.summary)}</div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border,#e5e7eb);background:rgba(15,23,42,.02);font-size:12px;line-height:1.6;">
+        <div><b>我方突破切入点：</b>${escapeHtml(a.breakthroughPoint)}</div>
+        <div style="margin-top:4px;"><b>推荐策略：</b>${escapeHtml(a.recommendedProductsAndPricing.join("；"))}</div>
+        <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
+          <b>AI 推荐谈单话术</b>
+          <button class="btn" type="button" id="copyPainPointScriptBtn">复制话术</button>
+        </div>
+        <p style="margin:6px 0 0;white-space:pre-line;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid rgba(15,23,42,.08);">${escapeHtml(a.negotiationScript)}</p>
+      </div>
+    `;
+    qs<HTMLButtonElement>("#copyPainPointScriptBtn", body)?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(a.negotiationScript);
+        toast("痛点谈单话术已复制");
+      } catch {
+        toast("复制失败，请手动选中复制", "error");
+      }
+    });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "客户痛点分析失败", "error");
+  } finally {
+    if (button) setButtonPending(button, false, "一键识别 8 类客户痛点", "识别中");
+  }
 }
 
 function renderCompetitorDetail(competitor?: Competitor) {
@@ -1582,49 +1787,63 @@ export async function restoreSelectedMemo() {
   toast(result.memo.archived ? "备忘已恢复到归档" : "备忘已恢复");
 }
 
-export function openCompetitorModal() {
-  openModal("新增竞争公司", `
+export function openCompetitorModal(existing?: Competitor) {
+  const isEdit = Boolean(existing?.id);
+  openModal(isEdit ? "编辑竞争公司情报" : "新增竞争公司", `
     <div class="form-grid">
-      <div class="form-field full"><label>公司名称</label><input id="competitorCompanyInput" placeholder="请输入竞争公司名称"></div>
-      <div class="form-field"><label>国家</label><input id="competitorCountryInput" value="德国"></div>
-      <div class="form-field"><label>品类/赛道</label><input id="competitorSegmentInput" value="电动工具"></div>
-      <div class="form-field"><label>威胁等级</label><select id="competitorThreatInput"><option value="medium">中威胁</option><option value="high">高威胁</option><option value="low">低威胁</option></select></div>
-      <div class="form-field"><label>官网</label><input id="competitorWebsiteInput" placeholder="可选"></div>
-      <div class="form-field full"><label>竞争产品</label><input id="competitorProductsInput" placeholder="例如：18V 无刷电钻、角磨机"></div>
-      <div class="form-field full"><label>优势</label><textarea id="competitorStrengthsInput" placeholder="对方强在哪里"></textarea></div>
-      <div class="form-field full"><label>弱点</label><textarea id="competitorWeaknessesInput" placeholder="我们可以突破的地方"></textarea></div>
-      <div class="form-field full"><label>应对策略</label><textarea id="competitorStrategyInput" placeholder="报价、资料、谈判、交付策略"></textarea></div>
+      <div class="form-field full"><label>公司名称</label><input id="competitorCompanyInput" value="${escapeHtml(existing?.company || "")}" placeholder="请输入竞争公司名称"></div>
+      <div class="form-field"><label>国家</label><input id="competitorCountryInput" value="${escapeHtml(existing?.country || "德国")}"></div>
+      <div class="form-field"><label>品类/赛道</label><input id="competitorSegmentInput" value="${escapeHtml(existing?.segment || "包装机械")}"></div>
+      <div class="form-field"><label>威胁等级</label><select id="competitorThreatInput"><option value="medium" ${existing?.threatLevel === "medium" || !existing ? "selected" : ""}>中威胁</option><option value="high" ${existing?.threatLevel === "high" ? "selected" : ""}>高威胁</option><option value="low" ${existing?.threatLevel === "low" ? "selected" : ""}>低威胁</option></select></div>
+      <div class="form-field"><label>市场定位</label><select id="competitorPositioningInput"><option value="高端" ${existing?.marketPositioning === "高端" ? "selected" : ""}>高端</option><option value="中端" ${!existing?.marketPositioning || existing?.marketPositioning === "中端" ? "selected" : ""}>中端</option><option value="低端" ${existing?.marketPositioning === "低端" ? "selected" : ""}>低端</option></select></div>
+      <div class="form-field"><label>参考价格区间</label><input id="competitorPriceRangeInput" value="${escapeHtml(existing?.priceRange || "")}" placeholder="例如：USD 38,000 - 45,000"></div>
+      <div class="form-field"><label>当前基准价（用于降价预警）</label><input id="competitorRefPriceInput" type="number" min="0" step="100" value="${existing?.referencePrice || ""}" placeholder="例如：42000"></div>
+      <div class="form-field"><label>最新型号（用于产品预警）</label><input id="competitorLatestModelInput" value="${escapeHtml(existing?.latestModel || "")}" placeholder="例如：Pro-X900"></div>
+      <div class="form-field"><label>官网</label><input id="competitorWebsiteInput" value="${escapeHtml(existing?.website || "")}" placeholder="可选"></div>
+      <div class="form-field full"><label>竞争产品</label><input id="competitorProductsInput" value="${escapeHtml(existing?.competingProducts || "")}" placeholder="例如：高速装盒机、灌装线"></div>
+      <div class="form-field full"><label>核心优势</label><textarea id="competitorStrengthsInput" placeholder="对方强在哪里">${escapeHtml(existing?.strengths || "")}</textarea></div>
+      <div class="form-field full"><label>核心劣势</label><textarea id="competitorWeaknessesInput" placeholder="我们可以突破的地方">${escapeHtml(existing?.weaknesses || "")}</textarea></div>
+      <div class="form-field full"><label>应对策略</label><textarea id="competitorStrategyInput" placeholder="报价、资料、谈判、交付策略">${escapeHtml(existing?.ourStrategy || "")}</textarea></div>
     </div>
-  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveCompetitorButton">保存竞争公司</button>`);
-  qs("#saveCompetitorButton")?.addEventListener("click", () => void saveCompetitor());
+  `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveCompetitorButton">${isEdit ? "保存修改" : "保存竞争公司"}</button>`);
+  qs("#saveCompetitorButton")?.addEventListener("click", () => void saveCompetitor(existing?.id));
   qs<HTMLInputElement>("#competitorCompanyInput")?.focus();
 }
 
-async function saveCompetitor() {
+async function saveCompetitor(editId?: string) {
   const company = qs<HTMLInputElement>("#competitorCompanyInput")?.value.trim() || "";
   if (!company) {
     toast("请填写竞争公司名称", "error");
     return;
   }
-  const result = await api<{ competitor: Competitor }>("/api/competitors", {
-    method: "POST",
-    body: JSON.stringify({
-      company,
-      country: qs<HTMLInputElement>("#competitorCountryInput")?.value.trim() || "",
-      segment: qs<HTMLInputElement>("#competitorSegmentInput")?.value.trim() || "",
-      threatLevel: qs<HTMLSelectElement>("#competitorThreatInput")?.value || "medium",
-      website: qs<HTMLInputElement>("#competitorWebsiteInput")?.value.trim() || "",
-      competingProducts: qs<HTMLInputElement>("#competitorProductsInput")?.value.trim() || "",
-      strengths: qs<HTMLTextAreaElement>("#competitorStrengthsInput")?.value.trim() || "",
-      weaknesses: qs<HTMLTextAreaElement>("#competitorWeaknessesInput")?.value.trim() || "",
-      ourStrategy: qs<HTMLTextAreaElement>("#competitorStrategyInput")?.value.trim() || ""
-    })
+  const payload = {
+    company,
+    country: qs<HTMLInputElement>("#competitorCountryInput")?.value.trim() || "",
+    segment: qs<HTMLInputElement>("#competitorSegmentInput")?.value.trim() || "",
+    threatLevel: qs<HTMLSelectElement>("#competitorThreatInput")?.value || "medium",
+    marketPositioning: qs<HTMLSelectElement>("#competitorPositioningInput")?.value || "中端",
+    priceRange: qs<HTMLInputElement>("#competitorPriceRangeInput")?.value.trim() || "",
+    referencePrice: Number(qs<HTMLInputElement>("#competitorRefPriceInput")?.value || 0),
+    latestModel: qs<HTMLInputElement>("#competitorLatestModelInput")?.value.trim() || "",
+    website: qs<HTMLInputElement>("#competitorWebsiteInput")?.value.trim() || "",
+    competingProducts: qs<HTMLInputElement>("#competitorProductsInput")?.value.trim() || "",
+    strengths: qs<HTMLTextAreaElement>("#competitorStrengthsInput")?.value.trim() || "",
+    weaknesses: qs<HTMLTextAreaElement>("#competitorWeaknessesInput")?.value.trim() || "",
+    ourStrategy: qs<HTMLTextAreaElement>("#competitorStrategyInput")?.value.trim() || ""
+  };
+  const result = await api<{ competitor: Competitor }>(editId ? `/api/competitors/${editId}` : "/api/competitors", {
+    method: editId ? "PATCH" : "POST",
+    body: JSON.stringify(payload)
   });
-  state.competitors.unshift(result.competitor);
+  if (editId) {
+    state.competitors = state.competitors.map((item) => item.id === result.competitor.id ? result.competitor : item);
+  } else {
+    state.competitors.unshift(result.competitor);
+  }
   state.selectedCompetitorId = result.competitor.id;
   renderCompetitors(state.competitors);
   closeModal();
-  toast("竞争公司已新增");
+  toast(editId ? "竞争公司情报已更新" : "竞争公司已新增");
 }
 
 export async function toggleCompetitorThreat() {

@@ -1,0 +1,127 @@
+      <div class="modal-backdrop" id="shipmentModal" role="dialog" aria-modal="true">
+        <div class="modal shipment-modal">
+          <div class="modal-head">
+            <h3 id="shipmentModalTitle">新增发货单</h3>
+            <button class="modal-close" id="shipmentModalClose" type="button" aria-label="关闭">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-grid">
+              <label class="form-field">
+                <span>发货单号</span>
+                <input type="text" id="shipmentNo" placeholder="留空自动生成，如 SH20260729-001" maxlength="80">
+              </label>
+              <label class="form-field">
+                <span>状态</span>
+                <select id="shipmentStatus" class="select">
+                  <option value="draft">草稿</option>
+                  <option value="shipped">已发货</option>
+                  <option value="in_transit">运输中</option>
+                  <option value="delivered">已签收</option>
+                  <option value="exception">异常</option>
+                </select>
+              </label>
+              <label class="form-field full">
+                <span>关联已成交商机</span>
+                <div class="deal-picker">
+                  <input type="text" id="shipmentDealSearch" placeholder="搜索成交商机（标题 / 产品 / 客户）" autocomplete="off">
+                  <input type="hidden" id="shipmentDealId">
+                  <input type="hidden" id="shipmentCustomerName">
+                  <div class="deal-results" id="shipmentDealResults" hidden></div>
+                </div>
+                <small id="shipmentDealHint" class="field-hint">未选择</small>
+              </label>
+              <label class="form-field">
+                <span>目的国家 / 地区</span>
+                <input type="text" id="shipmentDestinationCountry" placeholder="可从运输单或客户资料自动带入" maxlength="120">
+              </label>
+              <label class="form-field">
+                <span>目的港</span>
+                <input type="text" id="shipmentDestinationPort" placeholder="如 Hamburg / Los Angeles" maxlength="160">
+              </label>
+              <label class="form-field full">
+                <span>收货地址</span>
+                <textarea id="shipmentDestinationAddress" rows="2" placeholder="可从运输单买方地址自动带入" maxlength="2000"></textarea>
+              </label>
+              <label class="form-field">
+                <span>快递公司</span>
+                <select id="shipmentCourier" class="select">
+                  <option value="">请选择</option>
+                  <option value="sf">顺丰 SF</option>
+                  <option value="yto">圆通 YTO</option>
+                  <option value="zto">中通 ZTO</option>
+                  <option value="sto">申通 STO</option>
+                  <option value="yunda">韵达 Yunda</option>
+                  <option value="jd">京东物流 JD</option>
+                  <option value="ems">EMS 邮政</option>
+                  <option value="dhl">DHL</option>
+                  <option value="fedex">FedEx</option>
+                  <option value="ups">UPS</option>
+                  <option value="tt">17TRACK 通用</option>
+                </select>
+              </label>
+              <label class="form-field">
+                <span>发货日期</span>
+                <input type="date" id="shipmentShippedAt" lang="zh-CN">
+              </label>
+              <label class="form-field">
+                <span>预计到达</span>
+                <input type="date" id="shipmentEta" lang="zh-CN">
+              </label>
+              <label class="form-field full">
+                <span>运单号（Tracking Code）</span>
+                <div class="tracking-input">
+                  <input type="text" id="shipmentTrackingCode" placeholder="上传图片 AI 识别，或手动填写" maxlength="120">
+                  <label class="btn btn-ghost upload-btn" title="上传运单号图片">
+                    <input type="file" id="shipmentTrackingImage" accept="image/*" hidden>
+                    上传图片
+                  </label>
+                  <button class="btn btn-ghost" id="shipmentOcrButton" type="button">AI 识别</button>
+                </div>
+                <div class="ocr-preview" id="shipmentOcrPreview" hidden>
+                  <img id="shipmentOcrImg" alt="运单号图片">
+                  <button class="btn btn-ghost" id="shipmentOcrClear" type="button">移除</button>
+                </div>
+                <small id="shipmentOcrHint" class="field-hint"></small>
+              </label>
+              <label class="form-field full">
+                <span>备注</span>
+                <textarea id="shipmentNote" rows="2" placeholder="装箱说明、特殊要求等" maxlength="4000"></textarea>
+              </label>
+            </div>
+
+            <div class="items-block">
+              <div class="items-head">
+                <h4>货物明细</h4>
+                <button class="btn btn-ghost" id="shipmentItemAdd" type="button">+ 添加明细</button>
+              </div>
+              <div class="items-table-wrap">
+                <table class="items-table">
+                  <thead>
+                    <tr>
+                      <th>品名</th>
+                      <th>型号</th>
+                      <th>HS 编码</th>
+                      <th>数量</th>
+                      <th>单位</th>
+                      <th>净重(kg)</th>
+                      <th>毛重(kg)</th>
+                      <th>长(cm)</th>
+                      <th>宽(cm)</th>
+                      <th>高(cm)</th>
+                      <th>体积(m³)</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="shipmentItemBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost danger" id="shipmentDeleteButton" type="button" hidden>删除</button>
+            <span class="modal-foot-spacer"></span>
+            <button class="btn" id="shipmentCancelButton" type="button">取消</button>
+            <button class="btn btn-primary" id="shipmentSaveButton" type="button">保存</button>
+          </div>
+        </div>
+      </div>

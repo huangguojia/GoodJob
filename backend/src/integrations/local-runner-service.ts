@@ -40,16 +40,20 @@ function normalizedWorkspaces(input: string[]) {
 
 /** 本地 Runner 支持的能力：codex（含独立浏览器）、workbuddy（WorkBuddy CLI）、muse（Muse Code） */
 const knownCapabilities = (input: string[]) => [
-  ...new Set(input.filter((item) => item === "codex" || item === "browser" || item === "workbuddy" || item === "muse"))
+  ...new Set(input.filter((item) => item === "codex" || item === "browser" || item === "workbuddy" || item === "muse" || item === "antigravity"))
 ];
 
 /** 任务适配器 → 展示名 */
 const adapterLabel = (adapter: LocalRunnerAdapter) =>
-  adapter === "workbuddy" ? "WorkBuddy CLI" : adapter === "muse" ? "Muse Code" : "Codex CLI";
+  adapter === "workbuddy" ? "WorkBuddy CLI"
+    : adapter === "muse" ? "Muse Code"
+      : adapter === "antigravity" ? "Antigravity CLI"
+        : "Codex CLI";
 
 const adapterUnavailable = (adapter: LocalRunnerAdapter) => ({
   workbuddy: { code: "LOCAL_RUNNER_WORKBUDDY_UNAVAILABLE", message: "该 Runner 未检测到 WorkBuddy CLI" },
   muse: { code: "LOCAL_RUNNER_MUSE_UNAVAILABLE", message: "该 Runner 未检测到 Muse Code（muse CLI）" },
+  antigravity: { code: "LOCAL_RUNNER_ANTIGRAVITY_UNAVAILABLE", message: "该 Runner 未检测到 Antigravity CLI（agy）" },
   codex: { code: "LOCAL_RUNNER_CODEX_UNAVAILABLE", message: "该 Runner 未检测到 Codex CLI" }
 }[adapter]);
 
@@ -62,6 +66,7 @@ function publicRunner(runner: LocalRunner) {
     runnerVersion: runner.runnerVersion, codexVersion: runner.codexVersion,
     workbuddyVersion: runner.workbuddyVersion,
     museVersion: runner.museVersion,
+    antigravityVersion: runner.antigravityVersion,
     capabilities: runner.capabilities, workspaces: runner.workspaces, lastSeenAt: runner.lastSeenAt,
     lastError: runner.lastError, createdAt: runner.createdAt, updatedAt: runner.updatedAt,
     revokedAt: runner.revokedAt
@@ -116,7 +121,7 @@ export class LocalRunnerService {
 
   async pair(input: {
     code: string; displayName: string; hostname: string; platform: string; runnerVersion: string;
-    codexVersion: string; workbuddyVersion: string; museVersion?: string; capabilities: string[]; workspaces: string[];
+    codexVersion: string; workbuddyVersion: string; museVersion?: string; antigravityVersion?: string; capabilities: string[]; workspaces: string[];
   }) {
     const runnerId = `lrr_${randomUUID()}`;
     const secret = randomBytes(32).toString("base64url");
@@ -129,6 +134,7 @@ export class LocalRunnerService {
       runnerVersion: input.runnerVersion.slice(0, 40), codexVersion: input.codexVersion.slice(0, 80),
       workbuddyVersion: input.workbuddyVersion.slice(0, 80),
       museVersion: (input.museVersion || "").slice(0, 80),
+      antigravityVersion: (input.antigravityVersion || "").slice(0, 80),
       capabilities: knownCapabilities(input.capabilities),
       workspaces: normalizedWorkspaces(input.workspaces), lastSeenAt: createdAt, lastError: "",
       createdAt, updatedAt: createdAt, revokedAt: ""
@@ -153,6 +159,14 @@ export class LocalRunnerService {
     return (await this.repository.listRunners(this.visibility(actor))).map(publicRunner);
   }
 
+  /**
+   * 本团队里可见的 Runner —— 用于「借用同事/管理员的 CLI 改卷」。
+   * 只暴露展示信息（不含令牌、租约），队友能知道有哪台机器可以申请，而不是靠猜。
+   */
+  async teamRunners(actor: SessionUser) {
+    return (await this.repository.listRunners({ teamId: actor.teamId })).map(publicRunner);
+  }
+
   async revoke(actor: SessionUser, id: string) {
     const runner = await this.repository.getRunner(id);
     if (!runner || !this.canAccess(actor, runner.ownerId, runner.teamId)) serviceError("LOCAL_RUNNER_NOT_FOUND", "Runner 不存在或无权访问", 404);
@@ -161,7 +175,7 @@ export class LocalRunnerService {
   }
 
   async heartbeat(runner: LocalRunner, input: {
-    hostname?: string; platform?: string; runnerVersion?: string; codexVersion?: string; workbuddyVersion?: string; museVersion?: string;
+    hostname?: string; platform?: string; runnerVersion?: string; codexVersion?: string; workbuddyVersion?: string; museVersion?: string; antigravityVersion?: string;
     capabilities?: string[]; workspaces?: string[]; lastError?: string; taskId?: string; leaseToken?: string;
   }) {
     const reportedWorkspaces = input.workspaces ? normalizedWorkspaces(input.workspaces) : undefined;
@@ -172,6 +186,7 @@ export class LocalRunnerService {
       runnerVersion: input.runnerVersion?.slice(0, 40), codexVersion: input.codexVersion?.slice(0, 80),
       workbuddyVersion: input.workbuddyVersion?.slice(0, 80),
       museVersion: input.museVersion?.slice(0, 80),
+      antigravityVersion: input.antigravityVersion?.slice(0, 80),
       capabilities: reportedCapabilities,
       workspaces: reducedWorkspaces?.length ? reducedWorkspaces : undefined,
       lastError: input.lastError?.slice(0, 1000)
@@ -191,7 +206,10 @@ export class LocalRunnerService {
     if (!runner.workspaces.includes(input.workspace)) {
       serviceError("LOCAL_RUNNER_WORKSPACE_DENIED", "该工作目录未在本机 Runner 授权范围内", 403);
     }
-    const adapter: LocalRunnerAdapter = input.adapter === "workbuddy" ? "workbuddy" : input.adapter === "muse" ? "muse" : "codex";
+    const adapter: LocalRunnerAdapter = input.adapter === "workbuddy" ? "workbuddy"
+      : input.adapter === "muse" ? "muse"
+        : input.adapter === "antigravity" ? "antigravity"
+          : "codex";
     if (!runner.capabilities.includes(adapter)) {
       const unavailable = adapterUnavailable(adapter);
       serviceError(unavailable.code, unavailable.message, 409);

@@ -21,7 +21,8 @@ import { openCustomerModal } from "./customer-intake";
 let aiEngineSettings: TeamAiEngineSettings = {
   teamId: "", researchSource: "ai", emailSource: "ai", cliAdapter: "workbuddy",
   cliModel: "deepseek-v4.1-flash", cliEffort: "", codexModel: "gpt-5.6-sol", codexEffort: "",
-  museModel: "muse-spark-1.3",
+  museModel: "muse-spark-1.3", museEffort: "",
+  antigravityModel: "gemini-4-neon-high", antigravityEffort: "",
   cliWorkspace: "", cliTimeoutSeconds: 900, runnerId: "", updatedBy: "", updatedAt: ""
 };
 let aiEngineRunners: AiEngineRunnerSummary[] = [];
@@ -33,6 +34,11 @@ let aiEngineCodexModels: AiEngineCliModelOption[] = [];
 let aiEngineCodexEfforts: string[] = [];
 /** Muse Code（Meta）的模型清单：Muse 没有思考档位，只有模型 */
 let aiEngineMuseModels: AiEngineCliModelOption[] = [];
+/** Muse 的思考档位白名单（--reasoning-effort 八档，含 none / ultra） */
+let aiEngineMuseEfforts: string[] = [];
+/** Antigravity CLI（agy）的模型与档位清单：两者都有，且档位取值范围与 WorkBuddy 不同（没有 minimal） */
+let aiEngineAntigravityModels: AiEngineCliModelOption[] = [];
+let aiEngineAntigravityEfforts: string[] = [];
 /** 每个 CLI 当前是否有在线 Runner 可用 */
 let aiEngineAdapterAvailability: Record<string, boolean> = {};
 /**
@@ -109,6 +115,9 @@ export async function loadAiEngineSettings() {
     codexModels?: AiEngineCliModelOption[];
     codexEfforts?: string[];
     museModels?: AiEngineCliModelOption[];
+    museEfforts?: string[];
+    antigravityModels?: AiEngineCliModelOption[];
+    antigravityEfforts?: string[];
     adapterAvailability?: Record<string, boolean>;
     cliReady: boolean;
   }>("/api/ai-engine/settings");
@@ -120,6 +129,9 @@ export async function loadAiEngineSettings() {
   aiEngineCodexModels = result.codexModels || [];
   aiEngineCodexEfforts = result.codexEfforts || [];
   aiEngineMuseModels = result.museModels || [];
+  aiEngineMuseEfforts = result.museEfforts || [];
+  aiEngineAntigravityModels = result.antigravityModels || [];
+  aiEngineAntigravityEfforts = result.antigravityEfforts || [];
   aiEngineAdapterAvailability = result.adapterAvailability || {};
   aiEngineSettingsLoaded = true;
   return result;
@@ -143,7 +155,11 @@ function renderAiEngineSettings() {
   aiEngineCliDrafts = {
     workbuddy: { model: aiEngineSettings.cliModel || "", effort: aiEngineSettings.cliEffort || "" },
     codex: { model: aiEngineSettings.codexModel ?? "gpt-5.6-sol", effort: aiEngineSettings.codexEffort ?? "" },
-    muse: { model: aiEngineSettings.museModel ?? "muse-spark-1.3", effort: "" }
+    muse: { model: aiEngineSettings.museModel ?? "muse-spark-1.3", effort: aiEngineSettings.museEffort ?? "" },
+    antigravity: {
+      model: aiEngineSettings.antigravityModel ?? "gemini-4-neon-high",
+      effort: aiEngineSettings.antigravityEffort ?? ""
+    }
   };
   renderAiEngineCliProfileControls(aiEngineSettings.cliAdapter);
   if (adapter) {
@@ -176,7 +192,10 @@ function renderAiEngineSettings() {
 }
 
 function aiEngineAdapterName(adapter: string) {
-  return adapter === "codex" ? "Codex CLI" : adapter === "muse" ? "Muse Code" : "WorkBuddy CLI";
+  return adapter === "codex" ? "Codex CLI"
+    : adapter === "muse" ? "Muse Code"
+      : adapter === "antigravity" ? "Antigravity CLI"
+        : "WorkBuddy CLI";
 }
 
 /** 把模型 / 档位下拉框的当前值记进指定 CLI 的草稿 */
@@ -195,6 +214,7 @@ function stashAiEngineCliDraft(adapter: string) {
 function renderAiEngineCliProfileControls(adapter: string) {
   const codex = adapter === "codex";
   const muse = adapter === "muse";
+  const antigravity = adapter === "antigravity";
   const draft = aiEngineCliDrafts[adapter] || { model: "", effort: "" };
   const modelSelect = qs<HTMLSelectElement>("#aiEngineCliModel");
   if (modelSelect) {
@@ -210,10 +230,15 @@ function renderAiEngineCliProfileControls(adapter: string) {
           { id: "", label: "跟随 Muse 账号默认", note: "不传 --model，由 muse CLI 当前登录账号/套餐的默认模型执行" },
           ...aiEngineMuseModels.map((item) => ({ id: item.id, label: item.label, note: item.note }))
         ]
-        : [
-          { id: "", label: "跟随 CLI 默认（由当前账号决定）", note: "不传 --model，由 CLI 按其当前登录账号的默认模型执行。该默认值会随账号/套餐变化，想要稳定效果请显式指定" },
-          ...aiEngineCliModels.map((item) => ({ id: item.id, label: item.label, note: item.note }))
-        ];
+        : antigravity
+          ? [
+            { id: "", label: "跟随 agy 账号默认", note: "不传 --model，由 agy CLI 当前登录账号/套餐的默认模型执行" },
+            ...aiEngineAntigravityModels.map((item) => ({ id: item.id, label: item.label, note: item.note }))
+          ]
+          : [
+            { id: "", label: "跟随 CLI 默认（由当前账号决定）", note: "不传 --model，由 CLI 按其当前登录账号的默认模型执行。该默认值会随账号/套餐变化，想要稳定效果请显式指定" },
+            ...aiEngineCliModels.map((item) => ({ id: item.id, label: item.label, note: item.note }))
+          ];
     if (draft.model && !modelOptions.some((item) => item.id === draft.model)) {
       modelOptions.push({ id: draft.model, label: `${draft.model}（已保存的自定义模型）`, note: "团队之前保存的模型名" });
     }
@@ -225,16 +250,14 @@ function renderAiEngineCliProfileControls(adapter: string) {
   }
   const effortSelect = qs<HTMLSelectElement>("#aiEngineCliEffort");
   if (effortSelect) {
-    // Muse 只有模型、没有思考档位参数：下拉框置灰并说明，避免用户以为设了会生效
-    effortSelect.closest("label")?.toggleAttribute("hidden", muse);
-    effortSelect.disabled = muse;
-    const efforts = codex ? aiEngineCodexEfforts : muse ? [] : aiEngineCliEfforts;
-    const effortOptions = muse
-      ? [{ id: "", label: "Muse 无思考档位" }]
-      : [
-        { id: "", label: codex ? "跟随 Codex 默认" : "跟随 CLI 默认" },
-        ...efforts.map((id) => ({ id, label: id }))
-      ];
+    // 三个 CLI 都有档位：Muse 走 --reasoning-effort（八档，含 none / ultra），Antigravity 五档，Codex 四档
+    effortSelect.closest("label")?.removeAttribute("hidden");
+    effortSelect.disabled = false;
+    const efforts = codex ? aiEngineCodexEfforts : muse ? aiEngineMuseEfforts : antigravity ? aiEngineAntigravityEfforts : aiEngineCliEfforts;
+    const effortOptions = [
+      { id: "", label: muse ? "跟随 Muse 默认（high）" : codex ? "跟随 Codex 默认" : antigravity ? "跟随 agy 默认" : "跟随 CLI 默认" },
+      ...efforts.map((id) => ({ id, label: id }))
+    ];
     effortSelect.innerHTML = effortOptions
       .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`)
       .join("");
@@ -250,15 +273,18 @@ function renderAiEngineCliStatus(adapter: string) {
   const status = qs<HTMLElement>("#aiEngineCliStatus");
   if (!status) return;
   const availability = (key: string) => aiEngineAdapterAvailability[key] ?? aiEngineRunners.some((item) => item.online && item.capabilities.includes(key));
-  // 替补顺序与后端一致：WorkBuddy / Codex 互为第一替补，Muse 排在其后
-  const fallbacks = (["workbuddy", "codex", "muse"] as const).filter((item) => item !== adapter);
+  // 替补顺序与后端一致：WorkBuddy / Codex 互为第一替补，Muse、Antigravity 依次排后
+  const fallbacks = (["workbuddy", "codex", "muse", "antigravity"] as const).filter((item) => item !== adapter);
   const chosen = availability(adapter) ? adapter : fallbacks.find((item) => availability(item)) || "";
   const preferredReady = Boolean(chosen);
   const runnerName = chosen ? aiEngineRunners.find((item) => item.online && item.capabilities.includes(chosen))?.displayName || "" : "";
   const draft = aiEngineCliDrafts[chosen || adapter] || { model: "", effort: "" };
   const modelLabel = draft.model
-    || (chosen === "codex" ? "跟随本机 Codex 配置" : chosen === "muse" ? "跟随 Muse 账号默认" : "跟随 CLI 默认（由当前账号决定）");
-  const all = (["workbuddy", "codex", "muse"] as const)
+    || (chosen === "codex" ? "跟随本机 Codex 配置"
+      : chosen === "muse" ? "跟随 Muse 账号默认"
+        : chosen === "antigravity" ? "跟随 agy 账号默认"
+          : "跟随 CLI 默认（由当前账号决定）");
+  const all = (["workbuddy", "codex", "muse", "antigravity"] as const)
     .map((item) => `${aiEngineAdapterName(item)} ${availability(item) ? "可用" : "未检测到"}`)
     .join(" · ");
   if (preferredReady && chosen === adapter) {
@@ -269,7 +295,7 @@ function renderAiEngineCliStatus(adapter: string) {
     status.textContent = `没有在线的 ${aiEngineAdapterName(adapter)}，将自动改用 ${aiEngineAdapterName(chosen)} · ${runnerName} · 模型 ${modelLabel}（${all}）`;
   } else {
     status.className = "badge amber";
-    status.textContent = `未就绪：没有在线的 WorkBuddy / Codex / Muse。已有执行机就点下方「检测 CLI 连接并自动配置」排查；新电脑点「新增执行机」，把接入指令发给那台电脑的 WorkBuddy 自动配置`;
+    status.textContent = `未就绪：没有在线的 WorkBuddy / Codex / Muse / Antigravity。已有执行机就点下方「检测 CLI 连接并自动配置」排查；新电脑点「新增执行机」，把接入指令发给那台电脑的 WorkBuddy 自动配置`;
   }
 }
 
@@ -417,6 +443,9 @@ export async function saveAiEngineSettings(button?: HTMLButtonElement) {
     codexModel: aiEngineCliDrafts.codex?.model ?? aiEngineSettings.codexModel ?? "gpt-5.6-sol",
     codexEffort: aiEngineCliDrafts.codex?.effort ?? aiEngineSettings.codexEffort ?? "",
     museModel: aiEngineCliDrafts.muse?.model ?? aiEngineSettings.museModel ?? "muse-spark-1.3",
+    museEffort: aiEngineCliDrafts.muse?.effort ?? aiEngineSettings.museEffort ?? "",
+    antigravityModel: aiEngineCliDrafts.antigravity?.model ?? aiEngineSettings.antigravityModel ?? "gemini-4-neon-high",
+    antigravityEffort: aiEngineCliDrafts.antigravity?.effort ?? aiEngineSettings.antigravityEffort ?? "",
     cliWorkspace: qs<HTMLInputElement>("#aiEngineCliWorkspace")?.value.trim() || "",
     cliTimeoutSeconds: Math.max(1, Math.round(Number(qs<HTMLInputElement>("#aiEngineCliTimeout")?.value || "15") || 15)) * 60,
     runnerId: qs<HTMLSelectElement>("#aiEngineRunner")?.value || ""

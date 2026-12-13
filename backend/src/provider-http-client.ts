@@ -1,10 +1,12 @@
 import { lookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import type { ProviderHttpClient, ProviderNetworkPolicy } from "./provider-contract.js";
 import { ProviderContractError } from "./provider-contract.js";
 import {
   isForbiddenNetworkHostname,
+  isLoopbackHostname,
   isPrivateNetworkAddress,
   normalizeNetworkHostname
 } from "./provider-network-security.js";
@@ -52,11 +54,18 @@ function policyError(message: string) {
   });
 }
 
-async function resolveAllowedAddress(hostname: string) {
+async function resolveAllowedAddress(hostname: string, policy: ProviderNetworkPolicy) {
   const normalizedHostname = normalizeNetworkHostname(hostname);
   const addresses = isIP(normalizedHostname)
     ? [{ address: normalizedHostname, family: isIP(normalizedHostname) }]
     : await lookup(normalizedHostname, { all: true, verbatim: true });
+  // 政策显式允许回环时，本机地址不再被当作「私网」拦下；其它私网地址（10.x/192.168.x/172.16-31）仍拒绝。
+  if (policy.allowLoopbackHttp && isLoopbackHostname(normalizedHostname)) {
+    if (!addresses.length || addresses.some((item) => !isLoopbackHostname(item.address))) {
+      throw policyError("数据源地址未通过本机回环检查");
+    }
+    return addresses[0];
+  }
   const allowed = addresses.filter((item) => !isPrivateNetworkAddress(item.address));
   if (!allowed.length || allowed.length !== addresses.length) {
     throw policyError("数据源地址未通过公网安全检查");
@@ -89,11 +98,18 @@ function validateTarget(rawUrl: string, policy: ProviderNetworkPolicy, redirect 
   } catch {
     throw policyError("数据源地址格式无效");
   }
-  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) {
-    throw policyError("数据源只允许使用不含账号密码的 HTTPS 标准端口");
-  }
   const hostname = normalizeNetworkHostname(url.hostname);
-  if (isForbiddenNetworkHostname(hostname)) {
+  const loopbackHttp = Boolean(policy.allowLoopbackHttp) && isLoopbackHostname(hostname);
+  const protocolAllowed = loopbackHttp
+    ? url.protocol === "http:" || url.protocol === "https:"
+    : url.protocol === "https:";
+  const portAllowed = loopbackHttp ? true : !url.port || url.port === "443";
+  if (!protocolAllowed || url.username || url.password || !portAllowed) {
+    throw policyError(loopbackHttp
+      ? "本机回环地址只允许不含账号密码的 http/https 地址"
+      : "数据源只允许使用不含账号密码的 HTTPS 标准端口");
+  }
+  if (!loopbackHttp && isForbiddenNetworkHostname(hostname)) {
     throw policyError("数据源目标未通过公网安全检查");
   }
   const allowedHosts = redirect
@@ -244,7 +260,7 @@ async function requestOnce(
     headers.set("accept-encoding", "identity");
     if (body) headers.set("content-length", String(body.length));
     if (!providerHttpTestTransport) {
-      address = await withinDeadline(resolveAllowedAddress(url.hostname), remainingDeadlineMs(deadlineAt));
+      address = await withinDeadline(resolveAllowedAddress(url.hostname, policy), remainingDeadlineMs(deadlineAt));
     }
   } catch (error) {
     recordResult({ httpStatus: 0, responseSize: 0, errorCode: errorCode(error) });
@@ -309,13 +325,14 @@ async function requestOnce(
       reject(error);
     };
     const requestHostname = normalizeNetworkHostname(url.hostname);
-    const request = httpsRequest({
-      protocol: "https:",
+    const usePlainHttp = url.protocol === "http:";
+    const request = (usePlainHttp ? httpRequest : httpsRequest)({
+      protocol: url.protocol,
       hostname: requestHostname,
-      port: 443,
+      port: url.port ? Number(url.port) : (usePlainHttp ? 80 : 443),
       method,
       path: `${url.pathname}${url.search}`,
-      servername: isIP(requestHostname) ? undefined : requestHostname,
+      servername: usePlainHttp || isIP(requestHostname) ? undefined : requestHostname,
       headers: Object.fromEntries(headers.entries()),
       lookup(_hostname, options, callback) {
         const resolved = address!;
@@ -462,11 +479,18 @@ export function assertProviderBaseUrlAllowed(rawUrl: string, policy: ProviderNet
   } catch {
     throw policyError("数据源地址格式无效");
   }
-  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) {
-    throw policyError("数据源只允许使用不含账号密码的 HTTPS 标准端口");
-  }
   const hostname = normalizeNetworkHostname(url.hostname);
-  if (isForbiddenNetworkHostname(hostname)) {
+  const loopbackHttp = Boolean(policy.allowLoopbackHttp) && isLoopbackHostname(hostname);
+  const protocolAllowed = loopbackHttp
+    ? url.protocol === "http:" || url.protocol === "https:"
+    : url.protocol === "https:";
+  const portAllowed = loopbackHttp ? true : !url.port || url.port === "443";
+  if (!protocolAllowed || url.username || url.password || !portAllowed) {
+    throw policyError(loopbackHttp
+      ? "本机回环地址只允许不含账号密码的 http/https 地址"
+      : "数据源只允许使用不含账号密码的 HTTPS 标准端口");
+  }
+  if (!loopbackHttp && isForbiddenNetworkHostname(hostname)) {
     throw policyError("数据源目标未通过公网安全检查");
   }
   if (!policy.allowedHosts.map(normalizeNetworkHostname).includes(hostname)) {

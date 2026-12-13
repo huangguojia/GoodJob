@@ -1,0 +1,504 @@
+/* 14-documents-print · 原 index.html <style> 块 1 第 4499–5001 行 · 顺序由 styles/index.css 维系 */
+
+    .doc-stamp {
+      display: grid;
+      place-items: center;
+      min-height: 86px;
+      border: 1px dashed var(--doc-primary, #cfd6e6);
+      border-radius: 50%;
+      color: var(--doc-primary, #0f766e);
+      font-weight: 900;
+    }
+
+    .print-only-document {
+      display: none;
+    }
+
+    @media print {
+      @page { size: A4; margin: 0; }
+
+      /* 强制保留背景色与所有颜色，避免打印/导出 PDF 时颜色丢失 */
+      *,
+      *::before,
+      *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+
+      html,
+      body {
+        width: auto !important;
+        min-height: 100% !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: var(--surface-2) !important;
+      }
+
+      body > :not(.print-only-document) {
+        display: none !important;
+      }
+
+      .print-only-document.doc-paper {
+        display: block !important;
+        width: 210mm !important;
+        height: auto !important;
+        min-height: 297mm !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 9mm 10mm !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        color: #111827 !important;
+        background: var(--surface-2) !important;
+        font-size: 9px !important;
+        line-height: 1.25 !important;
+      }
+
+      .print-only-document table,
+      .print-only-document .doc-block,
+      .print-only-document .doc-term,
+      .print-only-document .doc-sign,
+      .print-only-document .doc-quote-terms {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      .print-only-document tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      .print-only-document .doc-print-head {
+        gap: 9mm !important;
+        padding-bottom: 5mm !important;
+        border-bottom-width: 1.5px !important;
+      }
+
+      .print-only-document .doc-logo-mark {
+        width: 9mm !important;
+        height: 9mm !important;
+        border-radius: 2mm !important;
+        font-size: 10px !important;
+      }
+
+      .print-only-document .doc-logo-mark.is-medium { font-size: 7px !important; }
+      .print-only-document .doc-logo-mark.is-long { font-size: 5px !important; }
+
+      .print-only-document .doc-letterhead {
+        grid-template-columns: 9mm minmax(0, 1fr) !important;
+        gap: 3mm !important;
+      }
+
+      .print-only-document .doc-letterhead b {
+        font-size: 13px !important;
+      }
+
+      .print-only-document .doc-letterhead small,
+      .print-only-document .doc-title-band p {
+        font-size: 8px !important;
+        line-height: 1.35 !important;
+      }
+
+      .print-only-document .doc-number-box {
+        width: 48mm !important;
+        padding: 3mm !important;
+        border-radius: 2mm !important;
+      }
+
+      .print-only-document .doc-title-band {
+        margin-top: 5mm !important;
+        padding-top: 0 !important;
+      }
+
+      .print-only-document .doc-title-band h2 {
+        margin-bottom: 1.5mm !important;
+        font-size: 20px !important;
+        line-height: 1 !important;
+      }
+
+      .print-only-document .doc-print-grid {
+        gap: 3mm !important;
+        margin: 4mm 0 !important;
+      }
+
+      .print-only-document .doc-block {
+        padding: 2.5mm !important;
+        border-radius: 2mm !important;
+      }
+
+      .print-only-document .doc-block h3 {
+        margin-bottom: 1.5mm !important;
+        font-size: 9px !important;
+      }
+
+      .print-only-document .doc-print-head p,
+      .print-only-document .doc-block p,
+      .print-only-document .doc-sign p {
+        margin: .8mm 0 !important;
+        line-height: 1.25 !important;
+      }
+
+      .print-only-document .doc-terms {
+        gap: 2mm !important;
+        margin-bottom: 3mm !important;
+      }
+
+      .print-only-document .doc-term {
+        padding: 2mm !important;
+        border-radius: 2mm !important;
+      }
+
+      .print-only-document .doc-term span {
+        margin-bottom: 1mm !important;
+        font-size: 7px !important;
+      }
+
+      .print-only-document .doc-term b {
+        font-size: 8px !important;
+      }
+
+      .print-only-document table {
+        margin: 3mm 0 !important;
+      }
+
+      .print-only-document th,
+      .print-only-document td {
+        padding: 1.4mm 1mm !important;
+        font-size: 8px !important;
+        line-height: 1.18 !important;
+      }
+
+      .print-only-document th {
+        font-size: 7.5px !important;
+      }
+
+      .print-only-document .doc-total {
+        gap: 5mm !important;
+        margin-top: 2.5mm !important;
+        font-size: 10px !important;
+      }
+
+      .print-only-document .doc-sign {
+        gap: 4mm !important;
+        margin-top: 4mm !important;
+      }
+
+      .print-only-document .doc-stamp {
+        min-height: 18mm !important;
+        font-size: 10px !important;
+      }
+
+      .print-only-document.longtec-pi {
+        width: 210mm !important;
+        min-height: 297mm !important;
+        padding: 12mm 12mm 14mm !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+        font-size: 9px !important;
+        color: #111 !important;
+        background: #fff !important;
+      }
+      .print-only-document.longtec-pi .longtec-pi-company { font-size: 20px !important; }
+      .print-only-document.longtec-pi .longtec-pi-rule { height: 1px !important; margin: 4mm 0 2mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-header h2 { font-size: 19px !important; letter-spacing: 1.3px !important; }
+      .print-only-document.longtec-pi .longtec-pi-meta { gap: 2mm !important; margin: 8mm 0 4mm !important; font-size: 12px !important; }
+      .print-only-document.longtec-pi .longtec-pi-parties { gap: 10mm !important; margin: 0 1mm 5mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-parties > div { min-height: 43mm !important; padding: 3mm 4mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-parties h3 { margin-bottom: 2mm !important; font-size: 16px !important; }
+      .print-only-document.longtec-pi .longtec-pi-parties b { margin-bottom: 5mm !important; font-size: 11px !important; }
+      .print-only-document.longtec-pi .longtec-pi-parties p { margin-bottom: 3mm !important; font-size: 10px !important; line-height: 1.35 !important; }
+      .print-only-document.longtec-pi .longtec-pi-table { margin-bottom: 6mm !important; font-size: 9px !important; }
+      .print-only-document.longtec-pi .longtec-pi-table th, .print-only-document.longtec-pi .longtec-pi-table td { padding: 2.2mm 2mm !important; font-size: 9px !important; }
+      .print-only-document.longtec-pi .longtec-pi-lower { gap: 8mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-terms { min-height: 43mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-terms p { margin-bottom: 2.5mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-totals { font-size: 10px !important; }
+      .print-only-document.longtec-pi .longtec-pi-sign { margin-top: 5mm !important; }
+      .print-only-document.longtec-pi .longtec-pi-sign span { font-size: 17px !important; }
+      .print-only-document.longtec-pi .longtec-pi-bank { margin-top: 9mm !important; padding: 8mm 2mm 0 !important; }
+      .print-only-document.longtec-pi .longtec-pi-bank h3 { margin-bottom: 5mm !important; font-size: 12px !important; }
+      .print-only-document.longtec-pi .longtec-pi-bank p { font-size: 10px !important; line-height: 1.35 !important; }
+    }
+
+    .priority-task-meta {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .priority-score {
+      min-width: 46px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      color: #254585;
+      background: var(--brand-tint);
+      border: 1px solid rgba(15,118,110,.12);
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .pipeline-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(210px, 1fr));
+      min-width: 1050px;
+      gap: 8px;
+    }
+
+    .stage {
+      min-height: 220px;
+      padding: 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line-soft);
+      background: var(--surface-2);
+    }
+
+    .stage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .stage-head-main {
+      display: grid;
+      gap: 2px;
+    }
+
+    .stage-head-main small {
+      color: #66758e;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .deal {
+      margin-bottom: 8px;
+      padding: 10px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: 0 3px 10px rgba(27, 39, 68, .05);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+
+    .deal:hover {
+      border-color: rgba(15,118,110,.28);
+      box-shadow: 0 8px 20px rgba(27,39,68,.1);
+    }
+
+    .deal b {
+      display: block;
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .deal span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .deal .deal-product {
+      color: #364156;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .deal-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      color: var(--brand);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .deal-actions {
+      display: grid;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .deal-actions .btn {
+      min-height: 32px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+    }
+
+    .deal-actions .deal-primary-action {
+      width: 100%;
+    }
+
+    .deal-secondary-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .deal-secondary-actions .btn {
+      min-width: 0;
+      padding-inline: 5px;
+      color: #4b5870;
+      background: var(--surface);
+      white-space: nowrap;
+    }
+
+    .deal-secondary-actions .btn:hover {
+      color: var(--brand);
+      border-color: rgba(15,118,110,.25);
+      background: var(--surface-2);
+    }
+
+    .deal-secondary-actions .btn.danger {
+      color: var(--red);
+    }
+
+    .deal-secondary-actions .btn:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    #pipeline { overflow-x: clip; }
+
+    .pipeline-active-panel { overflow-x: auto; }
+
+    .pipeline-summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .pipeline-summary-item {
+      position: relative;
+      padding: 13px 16px 13px 20px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    /* 左侧锚条：默认中性线，有意义的差异才上色（逾期红 / 今日到期品牌靛蓝），0 值不着色 */
+    .pipeline-summary-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--line-soft);
+    }
+
+    .pipeline-summary-item.is-brand::before { background: var(--brand); }
+    .pipeline-summary-item.is-alert::before { background: #d64545; }
+    #pipeline .pipeline-summary-item.is-alert b { color: #b42318; }
+
+    .pipeline-summary-item span,
+    .pipeline-summary-item small { display: block; color: var(--muted); font-size: 11px; }
+
+    .pipeline-summary-item b { display: block; margin: 4px 0; color: var(--ink); font-size: 18px; }
+
+    /* 数值后的小单位（个 / 币种代码）：不与大数字同权 */
+    .pipeline-summary-item b em {
+      font-style: normal;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0;
+      color: var(--ht-label);
+      margin-left: 3px;
+    }
+
+    .pipeline-summary-item small { margin-top: 2px; }
+
+    .pipeline-toolbar,
+    .pipeline-closed-filters {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 180px auto;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .pipeline-toolbar input,
+    .pipeline-toolbar select,
+    .pipeline-closed-filters input,
+    .pipeline-closed-filters select {
+      width: 100%;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: var(--ink);
+      background: var(--surface);
+    }
+
+    .pipeline-stage-tabs {
+      display: none;
+      gap: 6px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .pipeline-stage-tabs button {
+      min-height: 38px;
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 10px;
+      color: var(--muted);
+      background: var(--surface);
+      font-weight: 800;
+    }
+
+    .pipeline-stage-tabs button.active {
+      color: var(--brand);
+      border-color: rgba(15,118,110,.35);
+      background: var(--brand-tint);
+    }
+
+    .deal-customer,
+    .deal-date,
+    .deal-doc-status {
+      display: flex !important;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .deal-date.overdue { color: var(--red); font-weight: 800; }
+
+    .deal-empty {
+      padding: 18px 8px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .pipeline-archive-panel {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .pipeline-archive-panel > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      list-style: none;
+    }

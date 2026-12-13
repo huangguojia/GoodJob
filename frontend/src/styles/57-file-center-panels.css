@@ -1,0 +1,62 @@
+/* 57-file-center-panels · 原 index.html <style> 块 29 · 顺序由 styles/index.css 维系 */
+
+            #file-center .fc-metrics { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+            #file-center .fc-metric { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow-xs); }
+            #file-center .fc-metric span { display:block; font-size:11px; font-weight:500; color:#6b7d94; }
+            #file-center .fc-metric b { display:block; margin-top:6px; font-size:20px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; }
+            #file-center .fc-metric small { display:block; margin-top:4px; font-size:11px; color:#94a3b6; }
+            #file-center .fc-metric.is-alert b { color:var(--rose); }
+            #file-center .fc-metric.is-clickable { cursor:pointer; transition:border-color .15s ease; }
+            #file-center .fc-metric.is-clickable:hover { border-color:var(--rose); }
+            #file-center .fc-panel { padding:0; overflow:hidden; }
+            #file-center .fc-tabs { display:flex; gap:2px; padding:0 12px; border-bottom:1px solid var(--line-soft); }
+            #file-center .fc-tabs button { appearance:none; background:none; border:0; border-bottom:2px solid transparent; padding:12px 14px; font-size:13px; color:var(--muted); cursor:pointer; }
+            #file-center .fc-tabs button.is-active { color:var(--brand); border-bottom-color:var(--brand); font-weight:600; }
+            #file-center .fc-tools { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line-soft); flex-wrap:wrap; }
+            #file-center .fc-tools input[type="search"] { height:32px; width:220px; padding:0 10px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:13px; }
+            #file-center .fc-tools select { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:13px; background:var(--surface); }
+            #file-center .fc-tools .fc-spacer { flex:1 1 auto; }
+            #file-center .fc-check { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); cursor:pointer; }
+            #file-center table.fc-table { width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; font-size:13px; }
+            #file-center table.fc-table th { text-align:left; font-size:11px; font-weight:600; color:#6b7d94; padding:9px 12px; background:var(--surface-2); border-bottom:1px solid var(--line-soft); white-space:nowrap; }
+            #file-center table.fc-table td { padding:10px 12px; border-bottom:1px solid var(--line-soft); color:var(--text); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            #file-center table.fc-table th:nth-child(1), #file-center table.fc-table td:nth-child(1) { width:38px; }
+            #file-center table.fc-table th:nth-child(3), #file-center table.fc-table td:nth-child(3) { width:110px; }
+            #file-center table.fc-table th:nth-child(4), #file-center table.fc-table td:nth-child(4) { width:96px; }
+            #file-center table.fc-table th:nth-child(5), #file-center table.fc-table td:nth-child(5) { width:84px; }
+            #file-center table.fc-table th:nth-child(6), #file-center table.fc-table td:nth-child(6) { width:96px; }
+            #file-center table.fc-table th:nth-child(7), #file-center table.fc-table td:nth-child(7) { width:96px; }
+            #file-center table.fc-table th:nth-child(8), #file-center table.fc-table td:nth-child(8) { width:226px; }
+            /* 审计表列含义不同（没有勾选列的位置是占位），单独给宽度，否则「文件」会套上台账的 84px 被截成 id */
+            #file-center table.fc-audit th:nth-child(2), #file-center table.fc-audit td:nth-child(2) { width:172px; }
+            #file-center table.fc-audit th:nth-child(3), #file-center table.fc-audit td:nth-child(3) { width:132px; }
+            #file-center table.fc-audit th:nth-child(4), #file-center table.fc-audit td:nth-child(4) { width:104px; }
+            #file-center table.fc-audit th:nth-child(5), #file-center table.fc-audit td:nth-child(5) { width:auto; }
+            #file-center table.fc-audit th:nth-child(6), #file-center table.fc-audit td:nth-child(6) { width:110px; }
+            #file-center table.fc-table tr:hover td { background:#fafcfc; }
+            #file-center .fc-name { display:flex; align-items:center; gap:8px; min-width:0; }
+            #file-center .fc-name b { font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            #file-center .fc-name small { color:#94a3b6; font-size:11px; flex:none; }
+            #file-center .fc-tag { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:500; background:var(--surface-3); color:var(--muted); flex:none; }
+            #file-center .fc-tag.is-green { background:var(--green-tint); color:var(--green); }
+            #file-center .fc-tag.is-amber { background:var(--amber-tint); color:var(--amber); }
+            #file-center .fc-tag.is-rose { background:var(--rose-tint); color:var(--rose); }
+            #file-center .fc-tag.is-brand { background:var(--brand-tint); color:var(--brand); }
+            #file-center .fc-actions { display:flex; gap:8px; }
+            #file-center .fc-actions button { appearance:none; background:none; border:0; padding:0; font-size:12px; color:var(--aqua); cursor:pointer; }
+            #file-center .fc-actions button:hover { text-decoration:underline; }
+            #file-center .fc-actions button.is-danger { color:var(--rose); }
+            #file-center .fc-actions button:disabled { color:#b9c4d0; cursor:not-allowed; text-decoration:none; }
+            #file-center .fc-bulk { display:flex; align-items:center; gap:10px; padding:9px 14px; background:var(--brand-tint); border-bottom:1px solid var(--line-soft); font-size:12px; color:var(--brand-strong); }
+            #file-center .fc-bulk[hidden] { display:none; }
+            #file-center .fc-bulk .fc-spacer { flex:1 1 auto; }
+            #file-center .fc-pager { display:flex; align-items:center; gap:10px; padding:11px 14px; font-size:12px; color:var(--muted); }
+            #file-center .fc-pager .fc-spacer { flex:1 1 auto; }
+            #file-center .fc-empty { padding:44px 16px; text-align:center; color:#94a3b6; font-size:13px; }
+            #file-center .fc-row-share { font-size:11px; color:#94a3b6; }
+            #file-center .fc-share-url { display:flex; gap:8px; align-items:center; }
+            #file-center .fc-share-url input { flex:1 1 auto; height:32px; padding:0 10px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--surface-2); }
+            @media (max-width:1080px) {
+              #file-center .fc-metrics { grid-template-columns:repeat(2, minmax(0,1fr)); }
+            }
+          

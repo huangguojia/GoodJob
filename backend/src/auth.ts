@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { getStore } from "./store.js";
 import type { SessionUser } from "./types.js";
 import { legacyPermissionScope } from "./iam/iam-foundation.js";
+import { bindComputeUser } from "./ai-compute.js";
 
 export {
   assertObjectScope,
@@ -209,6 +210,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const resolvedDataScope = req.user?.id === user.id ? req.user.iamDataScope : undefined;
   req.user = publicUser(user);
   req.user.iamDataScope = resolvedDataScope;
+  bindComputeUser(user.id);
   try {
     const iamSession = await getStore().validateIamSession?.(req.user);
     if (iamSession && !iamSession.valid) {

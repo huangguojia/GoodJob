@@ -8,8 +8,10 @@ import {
   buildActivityContent,
   buildSummaryPrompt,
   executeRefineTask,
+  findLeadByPhone,
   FOLLOWUP_MARKER_PREFIX,
   followupMarker,
+  lastAutoSyncAt,
   greetingTouchSummary,
   hasRecordableContent,
   isGreetingLike,
@@ -55,6 +57,7 @@ function conversation(overrides: Partial<FollowupSyncConversationInput> = {}): F
     contactName: overrides.contactName ?? "Sofia",
     contactPhone: overrides.contactPhone ?? "+4915112345678",
     priorActivityId: overrides.priorActivityId,
+    append: overrides.append,
     messages: overrides.messages ?? [
       { direction: "inbound", occurredAt: `${RUN_DATE}T03:05:00.000Z`, body: "Please quote 500 units" },
       { direction: "outbound", occurredAt: `${RUN_DATE}T03:10:00.000Z`, body: "Sure, sending the quotation today" }
@@ -76,7 +79,7 @@ const CLI_OK = '{"summary":"客户询问样品进度并等待我方安排","wort
 const CLI_SKIP = '{"summary":"","worthRecording":false}';
 
 interface TestRig {
-  store: { customers: any[]; customerActivities: any[]; leads?: any[]; internalMessages: any[]; persistCalls: number };
+  store: { customers: any[]; customerActivities: any[]; leads?: any[]; leadActivities: any[]; internalMessages: any[]; persistCalls: number };
   leads: Array<Record<string, unknown>>;
   deps: FollowupSyncDeps;
   refineTasks: RefineTask[];
@@ -95,6 +98,7 @@ function rig(options: {
     customers: options.customers ?? [],
     customerActivities: [],
     leads: options.withLeadStore ? [] : undefined,
+    leadActivities: [],
     internalMessages: [],
     persistCalls: 0,
     async persist() {
@@ -210,9 +214,24 @@ check("占位句是用户定死的口径", sanitizeSummary("客户问价格 5000
   check(
     "基础跟进是纯统计：条数/收发/最后互动/补全说明，不含原文",
     basic.includes("当日互动 2 条（接收 1 · 发出 1）")
-      && basic.includes("最后互动 03:10")
+      // 03:10Z 在 Asia/Shanghai 是 11:10 —— 「最后互动」必须按业务员所在时区写，
+      // 不能拿原始 ISO 串里的 03:10（那会让用户觉得同步把时间算错了 8 小时）。
+      && basic.includes("最后互动 11:10")
       && basic.includes(BASIC_PENDING_NOTE)
       && !basic.includes("Please quote")
+  );
+  check(
+    "同一个时刻换个时区就换个写法（时区跟着同步设置走）",
+    basicFollowupSummary(conversation(), "UTC").includes("最后互动 03:10")
+      && basicFollowupSummary(conversation(), "Europe/Madrid").includes("最后互动 05:10")
+  );
+  check(
+    "区间同步的跟进按区间说话（不是「当日互动」）",
+    basicFollowupSummary(conversation(), "Asia/Shanghai", { from: "2026-11-23", to: "2026-11-25" })
+      .includes("11/23 ~ 11/25 互动 2 条（接收 1 · 发出 1）")
+      // 只读一天时仍必须是「当日」—— 换个说法会让看的人以为同步改了口径。
+      && basicFollowupSummary(conversation(), "Asia/Shanghai", { from: `${RUN_DATE}`, to: `${RUN_DATE}` })
+        .includes("当日互动 2 条")
   );
   check(
     "全寒暄的基础跟进退轻互动模板",
@@ -298,6 +317,73 @@ async function behaviorTests() {
     }
   }
 
+  /*
+   * 3b. 已同步的客户被**勾选**再推（append）→ 新增一条跟进，旧的那条一个字不改。
+   *     这是「已同步的还能再推一次吗」的正解：能，但不是覆盖。
+   */
+  {
+    const previous = getStore();
+    const rigAppend = rig({ customers: [{ id: "c_1", whatsapp: "+4915112345678" }] });
+    try {
+      rigAppend.store.customerActivities.push({ id: "ca_prior", customerId: "c_1", content: "旧内容", createdAt: new Date().toISOString() });
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_3b", runDate: RUN_DATE, timezone: "Asia/Shanghai",
+        conversations: [conversation({ priorActivityId: "ca_prior", append: true })]
+      }, rigAppend.deps);
+      const outcomes = result.outcomes[0];
+      check("勾选已同步的客户：新增一条跟进而不是改写", rigAppend.store.customerActivities.length === 2 && outcomes?.activityId !== "ca_prior", rigAppend.store.customerActivities.length);
+      check("勾选已同步的客户：旧记录原样保留", rigAppend.store.customerActivities.some((item) => item.id === "ca_prior" && item.content === "旧内容"));
+      check("勾选已同步的客户：outcome 标 appended，状态仍算写入成功", outcomes?.appended === true && outcomes?.status === "written", outcomes);
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  /*
+   * 3c. 已同步的**线索**被勾选再推 → 线索不重复建，跟进记录多一条。
+   *     线索是「这个人是谁」，跟进是「今天聊了什么」，两者不能共用一个幂等键。
+   */
+  {
+    const previous = getStore();
+    const rigLead = rig({ customers: [], withLeadStore: true });
+    try {
+      rigLead.store.leads!.push({ id: "lead_existing", phone: "+4915112345678", inquiryContent: "第一次询盘原文" });
+      rigLead.store.leadActivities.push({ id: "la_first", leadId: "lead_existing", type: "system", content: "线索创建", createdAt: new Date().toISOString() });
+      // 这个号码在 CRM 里没有客户 → 走线索分支；createLead 回「已存在」。
+      rigLead.deps.createLead = () => ({ lead: { id: "lead_existing" }, duplicate: true });
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_3c", runDate: RUN_DATE, timezone: "Asia/Shanghai",
+        conversations: [conversation({ append: true })]
+      }, rigLead.deps);
+      const outcome = result.outcomes[0];
+      const appended = rigLead.store.leadActivities.find((item) => item.id !== "la_first");
+      check("勾选已同步的线索：线索不重复建，跟进记录 +1", outcome?.appended === true && outcome?.kind === "lead" && rigLead.store.leadActivities.length === 2, outcome);
+      check("勾选已同步的线索：新记录带同步前缀、挂在同一条线索上", Boolean(appended) && appended.leadId === "lead_existing" && String(appended.content).startsWith(`[${FOLLOWUP_MARKER_PREFIX} ${RUN_DATE}]`), appended);
+      check("勾选已同步的线索：线索的询盘内容不被覆盖", rigLead.store.leads![0]?.inquiryContent === "第一次询盘原文");
+      check("勾选已同步的线索：不重复建线索", rigLead.store.leads!.length === 1, rigLead.store.leads!.length);
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  /*
+   * 3d. 没勾（定时重跑）就还是「已有，不再写」—— 不能因为有了 append 通道，
+   *     把每晚重跑变成每晚多一条。
+   */
+  {
+    const previous = getStore();
+    const rigLeadPlain = rig({ customers: [], withLeadStore: true });
+    try {
+      rigLeadPlain.deps.createLead = () => ({ lead: { id: "lead_existing" }, duplicate: true });
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_3d", runDate: RUN_DATE, timezone: "Asia/Shanghai", conversations: [conversation()]
+      }, rigLeadPlain.deps);
+      check("没勾的已同步线索：只记 existing，不追加记录", result.outcomes[0]?.status === "existing" && !result.outcomes[0]?.appended && rigLeadPlain.store.leadActivities.length === 0, result.outcomes[0]);
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
   // 4. 多客户命中 → 不猜、不写、报警。
   {
     const previous = getStore();
@@ -325,6 +411,11 @@ async function behaviorTests() {
       }, rig5.deps);
       check("未命中客户：建线索", result.outcomes[0]?.kind === "lead" && result.outcomes[0]?.status === "written", result.outcomes[0]);
       check("线索 externalId 不带日期", rig5.leads[0]?.externalId === "whatsapp:+4915112345678");
+      check(
+        "线索「平台发生时间」取对话最后一条消息的真实时刻（不是当天零点）",
+        rig5.leads[0]?.occurredAt === `${RUN_DATE}T03:10:00.000Z`,
+        rig5.leads[0]?.occurredAt
+      );
       check("线索正文带 marker 且是基础统计", String(rig5.leads[0]?.inquiryContent || "").startsWith("[WhatsApp 自动同步 2026-10-15]") && String(rig5.leads[0]?.inquiryContent || "").includes("当日互动 2 条"));
       check("线索补全任务入队（kind=lead）", result.refineQueued === 1 && rig5.refineTasks[0]?.kind === "lead");
       // 补全执行：改写 store.leads 里的 inquiryContent
@@ -437,6 +528,114 @@ async function behaviorTests() {
         runId: "run_12", runDate: RUN_DATE, timezone: "Asia/Shanghai", conversations: []
       }, rig11.deps);
       check("空批次：无明细、无站内信", result.outcomes.length === 0 && result.notificationSent === false && rig11.store.internalMessages.length === 0);
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  // 12. 按号码认线索的纯函数（手动加的线索没有 whatsapp externalId）。
+  {
+    const leads = [
+      { id: "lead_manual", phone: "+49 151 1234 5678", ownerId: USER.id },
+      { id: "lead_other_owner", phone: "+34600123456", ownerId: "someone_else" },
+      { id: "lead_converted", phone: "+4712345678", convertedCustomerId: "c_9", ownerId: USER.id }
+    ];
+    check("findLeadByPhone：手动线索按号码归一命中", findLeadByPhone(leads, "+4915112345678", USER.id)?.id === "lead_manual");
+    check("findLeadByPhone：不跨 owner", findLeadByPhone(leads, "+34600123456", USER.id) === null);
+    check("findLeadByPhone：已转客户的线索不算", findLeadByPhone(leads, "+4712345678", USER.id) === null);
+    check("findLeadByPhone：没命中返回 null", findLeadByPhone(leads, "+999999", USER.id) === null);
+    check("lastAutoSyncAt：只认带 marker 的跟进", lastAutoSyncAt("lead_manual", [
+      { leadId: "lead_manual", content: "人工跟进", createdAt: "2026-10-16T00:00:00.000Z" },
+      { leadId: "lead_manual", content: `[${FOLLOWUP_MARKER_PREFIX} ${RUN_DATE}] 当日互动 2 条`, createdAt: "2026-10-15T05:00:00.000Z" }
+    ]) === Date.parse("2026-10-15T05:00:00.000Z"));
+  }
+
+  /*
+   * 13. 号码已在线索里（用户手动加的，无 externalId）→ 三条红线：
+   *     不新建线索、不写客户跟进、改为追加线索跟进。
+   */
+  {
+    const previous = getStore();
+    const rigA = rig({ customers: [], withLeadStore: true });
+    try {
+      rigA.store.leads!.push({ id: "lead_manual", phone: "+4915112345678", ownerId: USER.id, inquiryContent: "手动录入的原始询盘" });
+      rigA.deps.leadsOf = () => rigA.store.leads as any;
+      let createLeadCalled = false;
+      rigA.deps.createLead = () => { createLeadCalled = true; return { lead: { id: "should_not_happen" }, duplicate: false }; };
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_13", runDate: RUN_DATE, timezone: "Asia/Shanghai", conversations: [conversation()]
+      }, rigA.deps);
+      const outcome = result.outcomes[0];
+      check("已在线索里：kind=lead / status=existing / appended", outcome?.kind === "lead" && outcome?.status === "existing" && outcome?.appended === true, outcome);
+      check("已在线索里：绝不调 createLead（不新建线索）", createLeadCalled === false && rigA.leads.length === 0);
+      check("已在线索里：不写客户跟进", rigA.store.customerActivities.length === 0);
+      check("已在线索里：追加一条线索跟进，挂在同一条线索上", rigA.store.leadActivities.length === 1 && rigA.store.leadActivities[0]?.leadId === "lead_manual", rigA.store.leadActivities);
+      check("已在线索里：跟进带同步 marker", String(rigA.store.leadActivities[0]?.content).startsWith(`[${FOLLOWUP_MARKER_PREFIX} ${RUN_DATE}]`));
+      check("已在线索里：线索的询盘内容不被覆盖", rigA.store.leads![0]?.inquiryContent === "手动录入的原始询盘");
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  /*
+   * 14. 去重：线索已有一次自动同步，且时间覆盖这批消息 → 不再追加。
+   *     这正是「同步时按最后一次同步时间比对、对跟进去重」。
+   */
+  {
+    const previous = getStore();
+    const rigB = rig({ customers: [], withLeadStore: true });
+    try {
+      rigB.store.leads!.push({ id: "lead_manual", phone: "+4915112345678", ownerId: USER.id });
+      rigB.deps.leadsOf = () => rigB.store.leads as any;
+      // 上次同步发生在最后一条消息之后 → 这批已记过，跳过。
+      rigB.store.leadActivities.push({
+        id: "la_synced", leadId: "lead_manual", type: "whatsapp",
+        content: `[${FOLLOWUP_MARKER_PREFIX} ${RUN_DATE}] 当日互动 2 条`,
+        createdAt: "2026-10-15T09:00:00.000Z"  // 晚于消息的 03:10Z
+      });
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_14", runDate: RUN_DATE, timezone: "Asia/Shanghai", conversations: [conversation()]
+      }, rigB.deps);
+      const outcome = result.outcomes[0];
+      check("去重：status=existing / 不 appended", outcome?.status === "existing" && outcome?.appended !== true, outcome);
+      check("去重：没有再追加线索跟进", rigB.store.leadActivities.length === 1, rigB.store.leadActivities.length);
+      check("去重：不调 createLead", rigB.leads.length === 0);
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  // 15. 客户优先：号码同时在客户和线索里 → 写客户跟进，线索一个字不动。
+  {
+    const previous = getStore();
+    const rigC = rig({ customers: [{ id: "c_1", whatsapp: "+4915112345678" }], withLeadStore: true });
+    try {
+      rigC.store.leads!.push({ id: "lead_manual", phone: "+4915112345678", ownerId: USER.id, inquiryContent: "线索原文" });
+      rigC.deps.leadsOf = () => rigC.store.leads as any;
+      const result = await runWhatsappFollowupSync(USER, {
+        runId: "run_15", runDate: RUN_DATE, timezone: "Asia/Shanghai", conversations: [conversation()]
+      }, rigC.deps);
+      const outcome = result.outcomes[0];
+      check("客户优先：kind=customer / 写客户跟进", outcome?.kind === "customer" && outcome?.status === "written" && rigC.store.customerActivities.length === 1, outcome);
+      check("客户优先：不动线索、不加线索跟进", rigC.store.leadActivities.length === 0 && rigC.store.leads![0]?.inquiryContent === "线索原文");
+    } finally {
+      restoreStore(previous);
+    }
+  }
+
+  // 16. 预演：号码已在线索里 → match=lead 但带 existingLeadId，讲清「追加、不新建」。
+  {
+    const previous = getStore();
+    const rigP = rig();
+    try {
+      const items = previewWhatsappFollowupSync(USER, {
+        runDate: RUN_DATE,
+        conversations: [{ conversationId: "wa:1", contactName: "Sofia", contactPhone: "+4915112345678" }]
+      }, {
+        customersOf: () => [],
+        leadsOf: () => [{ id: "lead_manual", phone: "+4915112345678", ownerId: USER.id }]
+      });
+      check("预演：已在线索里 match=lead / 带 existingLeadId / note 说不新建", items[0]?.match === "lead" && items[0]?.existingLeadId === "lead_manual" && String(items[0]?.note).includes("不新建线索"), items[0]);
     } finally {
       restoreStore(previous);
     }

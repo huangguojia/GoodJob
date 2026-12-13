@@ -1,0 +1,157 @@
+      <div class="modal-backdrop" id="productModal" role="dialog" aria-modal="true">
+        <div class="modal product-modal">
+          <div class="modal-head">
+            <h3 id="productModalTitle">新增产品</h3>
+            <button class="modal-close" id="productModalClose" type="button" aria-label="关闭">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-grid">
+              <label class="form-item span-2">
+                <span>中文品名 <i class="req">*</i></span>
+                <input type="text" id="productNameZh" placeholder="如：智能电磁流量计" maxlength="200">
+              </label>
+              <label class="form-item span-2">
+                <span>英文品名（用于 PI / CI）</span>
+                <input type="text" id="productNameEn" placeholder="如：Intelligent Electromagnetic Flow Meter" maxlength="200">
+              </label>
+              <label class="form-item span-2">
+                <span>型号 / 规格</span>
+                <input type="text" id="productModel" placeholder="如：LDB-100 / DN100" maxlength="200">
+              </label>
+              <div class="pm-section span-2">
+                <b>规格参数</b>
+                <small>客户选型用；材质、颜色会写进 PI / CI 的商品描述</small>
+              </div>
+              <label class="form-item">
+                <span>SKU / 内部货号</span>
+                <input type="text" id="productSku" placeholder="留空则用型号充当编码" maxlength="64">
+              </label>
+              <label class="form-item">
+                <span>材质</span>
+                <input type="text" id="productMaterial" placeholder="如 SUS304 / ABS" maxlength="120">
+              </label>
+              <label class="form-item">
+                <span>颜色</span>
+                <input type="text" id="productColor" placeholder="如 不锈钢本色 / 黑色" maxlength="120">
+              </label>
+              <label class="form-item">
+                <span>产品尺寸</span>
+                <input type="text" id="productSizeSpec" placeholder="如 φ100×250 mm" maxlength="200">
+              </label>
+              <div class="pm-section span-2">
+                <b>包装与物流</b>
+                <small>净重、毛重、外箱尺寸会自动带到装柜计算与 PI / 报关单的重量体积列</small>
+              </div>
+              <label class="form-item">
+                <span>单件净重 N.W.（kg）</span>
+                <input type="number" id="productNetWeight" placeholder="如 0.85" min="0" step="0.001">
+              </label>
+              <label class="form-item">
+                <span>单件毛重 G.W.（kg）</span>
+                <input type="number" id="productPackWeight" placeholder="如 1.2" min="0" step="0.001">
+              </label>
+              <label class="form-item">
+                <span>外箱长（cm）</span>
+                <input type="number" id="productPackLength" placeholder="如 60" min="0" step="0.1">
+              </label>
+              <label class="form-item">
+                <span>外箱宽（cm）</span>
+                <input type="number" id="productPackWidth" placeholder="如 40" min="0" step="0.1">
+              </label>
+              <label class="form-item">
+                <span>外箱高（cm）</span>
+                <input type="number" id="productPackHeight" placeholder="如 35" min="0" step="0.1">
+              </label>
+              <label class="form-item">
+                <span>每箱装箱数（pcs/ctn）</span>
+                <input type="number" id="productUnitsPerCarton" placeholder="如 10" min="0" step="1">
+              </label>
+              <label class="form-item">
+                <span>分类</span>
+                <input type="text" id="productCategory" list="productCategoryList" placeholder="如：仪器仪表" maxlength="80">
+                <datalist id="productCategoryList"></datalist>
+                <small class="field-hint">可选择已有分类，也可直接输入新分类</small>
+              </label>
+              <label class="form-item">
+                <span>单位</span>
+                <select id="productUnit" class="select">
+                  <option value="pcs">pcs（件）</option>
+                  <option value="set">set（套）</option>
+                  <option value="pair">pair（对）</option>
+                  <option value="kg">kg（千克）</option>
+                  <option value="g">g（克）</option>
+                  <option value="m">m（米）</option>
+                  <option value="m2">m²（平米）</option>
+                  <option value="m3">m³（立方）</option>
+                  <option value="box">box（箱）</option>
+                  <option value="roll">roll（卷）</option>
+                  <option value="lot">lot（批）</option>
+                </select>
+              </label>
+              <label class="form-item">
+                <span>单价</span>
+                <input type="number" id="productPrice" placeholder="0.00" min="0" step="0.0001">
+              </label>
+              <label class="form-item">
+                <span>币种</span>
+                <select id="productCurrency" class="select">
+                  <option value="USD">USD（美元）</option>
+                  <option value="EUR">EUR（欧元）</option>
+                  <option value="CNY">CNY（人民币）</option>
+                  <option value="GBP">GBP（英镑）</option>
+                  <option value="JPY">JPY（日元）</option>
+                  <option value="THB">THB（泰铢）</option>
+                  <option value="SGD">SGD（新元）</option>
+                  <option value="MYR">MYR（马币）</option>
+                  <option value="VND">VND（越南盾）</option>
+                  <option value="IDR">IDR（印尼盾）</option>
+                </select>
+              </label>
+              <!-- 币种换算开关：默认勾选，改币种时按今日汇率把单价一起换掉；取消勾选则只换标记 -->
+              <div class="product-auto-convert">
+                <label class="product-auto-convert-line">
+                  <input type="checkbox" id="productAutoConvertCurrency" checked>
+                  <span>切换币种时按今日汇率自动换算单价</span>
+                </label>
+                <small class="product-auto-convert-hint" id="productCurrencyRateHint">按 ECB 参考汇率换算；取不到报价的币种只改币种，金额保持不变</small>
+              </div>
+              <label class="form-item">
+                <span>HS 编码</span>
+                <input type="text" id="productHsCode" placeholder="如：90261000" maxlength="40">
+              </label>
+              <label class="form-item">
+                <span>标签（逗号分隔）</span>
+                <input type="text" id="productTags" placeholder="如：防爆, 卫生型" maxlength="400">
+              </label>
+              <div class="form-item span-2">
+                <span>产品图片</span>
+                <div class="inline-actions product-image-row"><input type="text" id="productImageUrl" placeholder="上传后自动填入，也可直接粘贴图片外链" maxlength="512"><label class="btn"><input type="file" id="productImageFile" accept="image/png,image/jpeg" hidden>选择图片</label></div>
+                <div class="product-image-preview" id="productImagePreview" hidden>
+                  <div class="product-image-preview-frame"><img id="productImagePreviewImg" alt="产品图片预览"><i class="product-image-preview-empty" id="productImagePreviewBroken" hidden>图片打不开</i></div>
+                  <div class="product-image-preview-meta">
+                    <b id="productImagePreviewStatus">已选图片</b>
+                    <small id="productImagePreviewHint">保存后即写入产品资料，列表卡片与单据都会用它</small>
+                  </div>
+                  <button class="btn tiny" type="button" id="productImageClear">移除</button>
+                </div>
+                <small class="product-image-hint" id="productImageHint">支持 PNG / JPEG，单张 ≤ 2MB；选完立刻上传并预览，不用等保存</small>
+              </div>
+              <label class="form-item span-2">
+                <span>中文描述</span>
+                <textarea id="productDescriptionZh" rows="3" placeholder="产品卖点、参数、适用场景（中文）" maxlength="4000"></textarea>
+              </label>
+              <label class="form-item span-2">
+                <span>英文描述（用于 PI / CI）</span>
+                <textarea id="productDescriptionEn" rows="3" placeholder="Product description in English" maxlength="4000"></textarea>
+              </label>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost danger" id="productDeleteButton" type="button" hidden>删除</button>
+            <span class="modal-foot-spacer"></span>
+            <button class="btn" id="productCancelButton" type="button">取消</button>
+            <button class="btn btn-primary" id="productSaveButton" type="button">保存</button>
+          </div>
+        </div>
+      </div>
+

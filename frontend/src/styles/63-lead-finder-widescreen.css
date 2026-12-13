@@ -1,0 +1,13 @@
+/* 63-lead-finder-widescreen · 原 index.html <style> 块 35（id=lead-finder-widescreen） · 顺序由 styles/index.css 维系 */
+
+    /* ===== 搜客页宽屏适配（27 寸 / 2560 级）=====
+       原状：#lead-finder 全局 max-width:1440px 居中，宽屏两侧各留 ~400px 死区。
+       策略：≥1720px 分级放宽容器上限；工作台保持上下堆叠
+       （搜索简报 → 执行区 → 最近任务），各面板自动适配宽度。 */
+    @media (min-width: 1720px) and (max-width: 1919px) {
+      #lead-finder { max-width: 1780px; }
+    }
+    @media (min-width: 1920px) {
+      #lead-finder { max-width: 2120px; }
+    }
+  

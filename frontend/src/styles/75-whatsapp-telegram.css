@@ -1,0 +1,1410 @@
+/* 75-whatsapp-telegram.css
+   即刻沟通（#whatsapp）视觉改版：把界面语言从「WhatsApp 青绿 + 米色 + 三张浮卡」
+   换成 Telegram Web 的视觉体系。
+
+   ── 为什么单开一个覆盖层，而不是改 11-whatsapp.html 里的 <style>
+      1) 那块 356 行，混了「布局修正 + WhatsApp 配色 + 全局导航收起」三件事，就地改冲突面太大；
+      2) 本文件所有选择器都带 `#whatsapp` 前缀（特异度 1,1,0），稳压原块的 (0,1,0)，
+         不受「视图 <style> 注入在样式表之后」的顺序影响；
+      3) 想整体回退，删掉 styles/index.css 里那一行 @import 即可。
+
+   ── 令牌来源：Telegram Web（telegram-tt）light theme 的真实值
+      primary #3390ec · hover #2f84d9 · bg-secondary #f4f4f5 · borders #dadce0
+      text-secondary #707579 · text-meta #686c72 · message-out #e1ffc7 · message-in #fff
+      已读勾 #4fae4e · 消息圆角 15px · 列表项圆角 16px
+      刻意不抄的：Telegram 的头像渐变本身是品牌资产，这里只借用「高饱和底 + 白字」的手法。
+
+   改版要点（和原版的差别，按视觉权重排序）
+      1) 三张浮卡 → 一整块 Telegram 式连续面板：去掉 12px 间隙与各自阴影，栏间用 1px 细线分隔；
+      2) 主色 绿 #00a884 → 蓝 #3390ec；会话选中态是「整行实心蓝 + 白字」（Telegram 的识别点）；
+      3) 画布 米色 #efeae2 → 冷调浅蓝灰 + 极淡云纹；气泡圆角 7.5 → 15px，出向 #d9fdd3 → #e1ffc7；
+      4) 已读勾 蓝 #53bdeb → Telegram 绿 #4fae4e；
+      5) 输入区：绿色「发送」胶囊 → 圆形蓝色发送键，浮在输入框右下角；
+      6) 搜索框 → Telegram 圆角药丸 + 放大镜；左栏 tab → 文件夹式下划线 tab。 */
+
+#whatsapp {
+  --tg-bg: #ffffff;
+  --tg-bg2: #f4f4f5;
+  --tg-bg3: #e9ebee;
+  --tg-primary: #3390ec;
+  --tg-primary-hover: #2f84d9;
+  --tg-primary-tint: rgba(51, 144, 236, 0.08);
+  --tg-primary-ring: rgba(51, 144, 236, 0.14);
+  --tg-text: #000000;
+  --tg-text2: #707579;
+  --tg-meta: #686c72;
+  --tg-border: #dadce0;
+  --tg-divider: rgba(0, 0, 0, 0.06);
+  --tg-green: #4fae4e;
+  --tg-in: #ffffff;
+  --tg-out: #e1ffc7;
+  --tg-canvas: #e4eaf0;
+  --tg-r: 14px;
+  --tg-r-msg: 15px;
+  --tg-shadow-1: 0 1px 2px rgba(16, 35, 47, 0.1);
+  --tg-shadow-2: 0 2px 10px rgba(16, 35, 47, 0.14);
+  --tg-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: var(--tg-font);
+  color: var(--tg-text);
+}
+#whatsapp button,
+#whatsapp input,
+#whatsapp textarea,
+#whatsapp select {
+  font-family: inherit;
+}
+
+/* ===== 外壳：一整块连续面板（原来三栏各自悬浮） ===== */
+#whatsapp .gg-wa-shell {
+  gap: 0;
+  background: var(--tg-bg);
+  border: 1px solid var(--tg-border);
+  border-radius: var(--tg-r);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(16, 35, 47, 0.06);
+}
+#whatsapp .gg-wa-topbar {
+  height: 52px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--tg-border);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-grid {
+  gap: 0;
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-left {
+  border-right: 1px solid var(--tg-border);
+}
+#whatsapp .gg-wa-right {
+  border-left: 1px solid var(--tg-border);
+}
+#whatsapp .gg-wa-center {
+  background: var(--tg-canvas);
+}
+/* 扫码 / 状态卡是插在网格上方的独立横幅，仍保留卡片形状 */
+#whatsapp #ggWaQrBox {
+  margin: 10px 12px !important;
+  border: 1px solid var(--tg-border) !important;
+  border-radius: 12px;
+  background: var(--tg-bg2);
+}
+
+/* ===== 顶栏控件：Telegram 的「无边框幽灵按钮」语言 ===== */
+#whatsapp .gg-wa-pill-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tg-text2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s;
+}
+#whatsapp .gg-wa-pill-btn:hover {
+  background: var(--tg-bg2);
+  border: 0;
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-pill-btn.primary {
+  background: var(--tg-primary);
+  color: #fff;
+}
+#whatsapp .gg-wa-pill-btn.primary:hover {
+  background: var(--tg-primary-hover);
+  color: #fff;
+}
+#whatsapp .gg-wa-more-menu {
+  padding: 10px;
+  border: 1px solid var(--tg-border);
+  border-radius: 12px;
+  box-shadow: var(--tg-shadow-2);
+}
+#whatsapp .gg-wa-dot {
+  width: 7px;
+  height: 7px;
+  background: #b6bcc2;
+}
+#whatsapp .gg-wa-dot.is-online {
+  background: var(--tg-green);
+  box-shadow: 0 0 0 3px rgba(79, 174, 78, 0.16);
+}
+#whatsapp .gg-wa-navfold {
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-navfold:hover {
+  background: var(--tg-bg2);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-navfold.is-folded {
+  background: var(--tg-primary-tint);
+  border: 0;
+  color: var(--tg-primary);
+}
+#whatsapp #ggWaHealthBadge {
+  border: 0 !important;
+  background: var(--tg-bg2) !important;
+  color: var(--tg-text2) !important;
+}
+
+/* ===== 左栏：标题 / 文件夹 tab / 药丸搜索 / 会话行 ===== */
+#whatsapp .gg-wa-left-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 13px 12px 9px;
+}
+#whatsapp .gg-wa-left-title {
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-left-count {
+  font-size: 12px;
+  color: var(--tg-text2);
+  font-variant-numeric: tabular-nums;
+}
+#whatsapp .gg-wa-filter-chip {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tg-bg2);
+  color: var(--tg-text2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+#whatsapp .gg-wa-filter-chip:hover {
+  background: var(--tg-bg3);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-filter-chip.is-on {
+  background: var(--tg-primary);
+  color: #fff;
+}
+#whatsapp .gg-wa-filter-chip.has-unread {
+  background: var(--tg-primary-tint);
+  color: var(--tg-primary);
+}
+
+/* 文件夹 tab：Telegram 是「下划线 + 蓝字」，不是灰底药丸 */
+#whatsapp .gg-wa-folder-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--tg-divider);
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab {
+  position: relative;
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--tg-text2);
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab:hover {
+  background: var(--tg-bg2);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab.active {
+  background: transparent;
+  color: var(--tg-primary);
+  box-shadow: none;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--tg-primary);
+}
+
+/* 搜索：Telegram 的圆角药丸 + 内嵌放大镜 */
+#whatsapp .gg-wa-search {
+  height: 40px;
+  margin: 9px 10px 6px;
+  width: calc(100% - 20px);
+  padding: 0 12px 0 36px;
+  border: 1px solid transparent !important;
+  border-radius: 22px;
+  background-color: var(--tg-bg2) !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='%23707579' stroke-width='2' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><line x1='16.4' y1='16.4' x2='21' y2='21'/></svg>");
+  background-repeat: no-repeat;
+  background-position: 13px center;
+  font-size: 13.5px;
+  color: var(--tg-text);
+  box-shadow: none !important;
+  transition: background-color 0.14s, border-color 0.14s;
+}
+#whatsapp .gg-wa-search::placeholder {
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-search:focus {
+  background-color: var(--tg-bg) !important;
+  border-color: var(--tg-primary) !important;
+  box-shadow: 0 0 0 3px var(--tg-primary-ring) !important;
+}
+
+#whatsapp .gg-wa-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 6px 8px;
+  scrollbar-gutter: stable;
+}
+/* 视觉顺序对齐 Telegram：标题 → 搜索 → 文件夹 tab → 列表。
+   用 order 排，不动 DOM，JS 里那些按结构取元素的地方就不会受影响。 */
+#whatsapp .gg-wa-left-head { order: 0; }
+#whatsapp .gg-wa-search { order: 1; }
+#whatsapp .gg-wa-folder-tabs { order: 2; }
+#whatsapp .gg-wa-thread-list { order: 3; }
+
+#whatsapp .gg-wa-item {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  transition: background 0.12s;
+}
+#whatsapp .gg-wa-item:hover {
+  background: var(--tg-bg2);
+  border: 0;
+  box-shadow: none;
+}
+#whatsapp .gg-wa-item.active {
+  background: var(--tg-primary);
+  border: 0;
+  box-shadow: none;
+}
+#whatsapp .gg-wa-item-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+}
+#whatsapp .gg-wa-item .gg-wa-avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+#whatsapp .gg-wa-item-body {
+  min-width: 0;
+  flex: 1;
+}
+#whatsapp .gg-wa-item-top,
+#whatsapp .gg-wa-item-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+#whatsapp .gg-wa-item-top {
+  margin-bottom: 3px;
+}
+#whatsapp .gg-wa-item-name {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--tg-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#whatsapp .gg-wa-item-preview {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--tg-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#whatsapp .gg-wa-item-preview.is-unread {
+  color: var(--tg-text);
+  font-weight: 500;
+}
+#whatsapp .gg-wa-item-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#whatsapp .gg-wa-item-time {
+  font-size: 12px;
+  color: var(--tg-text2);
+  font-variant-numeric: tabular-nums;
+}
+#whatsapp .gg-wa-item .gg-wa-tick svg {
+  width: 14px;
+  height: 14px;
+}
+#whatsapp .gg-wa-item .gg-wa-tick {
+  vertical-align: -2px;
+  margin-right: 3px;
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-item .gg-wa-tick.is-read {
+  color: var(--tg-green);
+}
+/* 选中行：整行蓝底白字（Telegram 最容易被认出的状态） */
+#whatsapp .gg-wa-item.active .gg-wa-item-name,
+#whatsapp .gg-wa-item.active .gg-wa-item-preview,
+#whatsapp .gg-wa-item.active .gg-wa-item-time,
+#whatsapp .gg-wa-item.active .gg-wa-item-preview.is-unread,
+#whatsapp .gg-wa-item.active .gg-wa-tick {
+  color: #fff;
+}
+#whatsapp .gg-wa-item.active .gg-wa-item-preview,
+#whatsapp .gg-wa-item.active .gg-wa-item-time {
+  color: rgba(255, 255, 255, 0.82);
+}
+#whatsapp .gg-wa-item.active .gg-wa-tick.is-read {
+  color: #d7f5d6;
+}
+#whatsapp .gg-wa-unread-pill {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--tg-primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+#whatsapp .gg-wa-item.active .gg-wa-unread-pill {
+  background: #fff;
+  color: var(--tg-primary);
+}
+
+/* 对方当地时间：降级成第二行的一枚淡字，不再跟名字抢右上角
+   （Telegram 的行结构是「名字 + 时间 / 预览 + 未读」，多出来的信息只能往第二行放） */
+#whatsapp .gg-wa-clock {
+  flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--tg-text2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#whatsapp .gg-wa-clock.is-day {
+  background: transparent;
+  color: #9a7a1c;
+}
+#whatsapp .gg-wa-item.active .gg-wa-clock {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ===== 中栏头部 ===== */
+#whatsapp .gg-wa-chat-head {
+  height: 56px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--tg-border);
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-chat-head .gg-wa-avatar {
+  width: 42px;
+  height: 42px;
+  font-size: 15px;
+}
+#whatsapp .gg-wa-chat-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tg-text);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#whatsapp .gg-wa-chat-meta {
+  font-size: 12.5px;
+  color: var(--tg-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#whatsapp .gg-wa-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--tg-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tg-text2);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#whatsapp .gg-wa-switch:hover {
+  background: var(--tg-bg2);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-switch input {
+  accent-color: var(--tg-primary);
+}
+#whatsapp .gg-wa-ghost-btn {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--tg-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tg-text2);
+  font-size: 12px;
+}
+#whatsapp .gg-wa-ghost-btn:hover {
+  background: var(--tg-bg2);
+  border-color: var(--tg-border);
+  color: var(--tg-text);
+}
+
+/* ===== 画布：冷调浅蓝灰 + 极淡云纹（替代 WhatsApp 米色） ===== */
+#whatsapp .gg-wa-canvas {
+  gap: 2px;
+  padding: 16px 22px 18px;
+  background-color: var(--tg-canvas);
+  background-image: radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.6) 0, rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 82% 76%, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 44%),
+    radial-gradient(circle at 55% 45%, rgba(51, 144, 236, 0.05) 0, rgba(51, 144, 236, 0) 62%);
+  background-attachment: local;
+}
+
+/* ===== 气泡 ===== */
+#whatsapp .gg-wa-row {
+  margin-top: 8px;
+}
+#whatsapp .gg-wa-bubble-wrap {
+  max-width: 68%;
+}
+#whatsapp .gg-wa-bubble {
+  position: relative;
+  padding: 7px 11px 5px;
+  border-radius: var(--tg-r-msg);
+  font-size: 14.5px;
+  line-height: 1.43;
+  box-shadow: var(--tg-shadow-1);
+}
+/* Telegram 的气泡尖角长在「一组消息的最后一条」上（尖角在底部，朝头像方向）。
+   JS 没有输出分组类名，这里用 :has(+ 同向行) 判断「下一条是否还在同一组」。 */
+#whatsapp .gg-wa-row.in:not(:has(+ .gg-wa-row.in)) .gg-wa-bubble::before,
+#whatsapp .gg-wa-row.out:not(:has(+ .gg-wa-row.out)) .gg-wa-bubble::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 9px;
+  height: 14px;
+  background: inherit;
+}
+/* 用 clip-path 画带弧度的「角」：贝塞尔控制点要往外顶（凸），
+   否则曲线会贴着气泡边先走一段，收尾抽成一条细钩子。 */
+#whatsapp .gg-wa-row.in:not(:has(+ .gg-wa-row.in)) .gg-wa-bubble::before {
+  left: -9px;
+  clip-path: path("M9 0C2 3 1 9 1 14L9 14Z");
+}
+#whatsapp .gg-wa-row.out:not(:has(+ .gg-wa-row.out)) .gg-wa-bubble::before {
+  right: -9px;
+  clip-path: path("M0 0C7 3 8 9 8 14L0 14Z");
+}
+#whatsapp .gg-wa-row.in:not(:has(+ .gg-wa-row.in)) .gg-wa-bubble {
+  border-bottom-left-radius: 0;
+}
+#whatsapp .gg-wa-row.out:not(:has(+ .gg-wa-row.out)) .gg-wa-bubble {
+  border-bottom-right-radius: 0;
+}
+#whatsapp .gg-wa-bubble.in {
+  background: var(--tg-in);
+  color: var(--tg-text);
+  border-top-left-radius: var(--tg-r-msg);
+}
+#whatsapp .gg-wa-bubble.out {
+  background: var(--tg-out);
+  color: var(--tg-text);
+  border-top-right-radius: var(--tg-r-msg);
+}
+/* 同侧连续消息：相邻那一条的上内角收窄，形成「一段」的感觉（Telegram 的 6px 收角） */
+#whatsapp .gg-wa-row.in + .gg-wa-row.in .gg-wa-bubble {
+  border-top-left-radius: 6px;
+}
+#whatsapp .gg-wa-row.out + .gg-wa-row.out .gg-wa-bubble {
+  border-top-right-radius: 6px;
+}
+#whatsapp .gg-wa-bubble-sender {
+  color: var(--tg-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+#whatsapp .gg-wa-bubble-time {
+  font-size: 11.5px;
+  color: var(--tg-meta);
+}
+#whatsapp .gg-wa-tick {
+  color: var(--tg-meta);
+}
+/* 已读：Telegram 用绿勾，不用 WhatsApp 的蓝勾 */
+#whatsapp .gg-wa-tick.is-read {
+  color: var(--tg-green);
+}
+#whatsapp .gg-wa-tick.is-failed {
+  color: #e53935;
+}
+#whatsapp .gg-wa-bubble-text a.gg-wa-link,
+#whatsapp .gg-wa-bubble-text a.gg-wa-phonelink {
+  color: var(--tg-primary);
+  text-decoration-color: rgba(51, 144, 236, 0.4);
+}
+#whatsapp .gg-wa-bubble-trans {
+  border-top-color: rgba(51, 144, 236, 0.22);
+  color: var(--tg-text2);
+  font-size: 13px;
+}
+#whatsapp .gg-wa-bubble-trans .gg-wa-trans-dot {
+  background: var(--tg-primary);
+}
+#whatsapp .gg-wa-quoted-card {
+  border-left-color: var(--tg-primary);
+  border-radius: 5px;
+  background: rgba(51, 144, 236, 0.07);
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-quoted-card strong {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-msg-actions {
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--tg-bg);
+  box-shadow: 0 1px 6px rgba(16, 35, 47, 0.16);
+}
+#whatsapp .gg-wa-msg-act {
+  border-radius: 6px;
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-msg-act:hover {
+  background: var(--tg-bg2);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-msg-act.quote,
+#whatsapp .gg-wa-msg-act.trans {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-msg-act.quote:hover,
+#whatsapp .gg-wa-msg-act.trans:hover {
+  background: var(--tg-primary-tint);
+  color: var(--tg-primary-hover);
+}
+#whatsapp .gg-wa-day span {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--tg-text2);
+  box-shadow: 0 1px 2px rgba(16, 35, 47, 0.08);
+  font-weight: 500;
+}
+#whatsapp .gg-wa-system span {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--tg-text2);
+  box-shadow: 0 1px 2px rgba(16, 35, 47, 0.08);
+}
+
+/* 媒体 / 文件 / 语音 */
+#whatsapp .gg-wa-bubble.is-media-bubble {
+  background: var(--tg-in);
+  padding: 3px;
+}
+#whatsapp .gg-wa-bubble.is-media-bubble.out {
+  background: var(--tg-out);
+}
+#whatsapp .gg-wa-media-frame img,
+#whatsapp .gg-wa-media-frame video {
+  border-radius: 12px;
+}
+/* 文件卡：原来是一张白卡套在气泡里，出向绿气泡里就变成「白卡套绿框」的双层货。
+   Telegram 的文件消息是一体的：卡片底色跟随气泡，只留图标 + 文件名 + 下载键。 */
+#whatsapp .gg-wa-bubble .gg-wa-file-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: 290px;
+}
+#whatsapp .gg-wa-bubble .gg-wa-file-card:hover {
+  border: 0;
+  box-shadow: none;
+}
+#whatsapp .gg-wa-bubble .gg-wa-file-foot,
+#whatsapp .gg-wa-bubble .gg-wa-file-caption {
+  border-top-color: rgba(0, 0, 0, 0.08);
+  background: transparent;
+}
+#whatsapp .gg-wa-bubble .gg-wa-file-btn + .gg-wa-file-btn {
+  border-left-color: rgba(0, 0, 0, 0.08);
+}
+#whatsapp .gg-wa-file-btn.primary {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-file-btn.primary:hover {
+  background: var(--tg-primary-tint);
+  color: var(--tg-primary-hover);
+}
+#whatsapp .gg-wa-voice-play {
+  background: var(--tg-primary);
+}
+#whatsapp .gg-wa-voice-play:hover {
+  background: var(--tg-primary-hover);
+}
+#whatsapp .gg-wa-voice {
+  --gg-wa-voice-on: var(--tg-primary);
+}
+
+/* ===== 输入区：圆形蓝色发送键（浮在输入框右下角） ===== */
+#whatsapp .gg-wa-composer {
+  position: relative;
+  margin: 6px 12px 12px;
+  border: 1px solid var(--tg-border);
+  border-radius: var(--tg-r);
+  background: var(--tg-bg);
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+#whatsapp .gg-wa-composer:focus-within {
+  border-color: var(--tg-primary);
+  box-shadow: 0 0 0 3px var(--tg-primary-ring);
+}
+#whatsapp .gg-wa-composer .gg-wa-textarea {
+  min-height: 54px;
+  padding: 10px 12px 2px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-composer .gg-wa-textarea::placeholder {
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-composer .gg-wa-toolbar {
+  padding: 2px 56px 6px 8px;
+  border-bottom: 0;
+}
+#whatsapp .gg-wa-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-icon-btn:hover {
+  background: var(--tg-bg2);
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-icon-btn.is-busy {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-send-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--tg-primary);
+  box-shadow: none;
+  justify-content: center;
+}
+#whatsapp .gg-wa-send-btn:hover {
+  background: var(--tg-primary-hover);
+  box-shadow: 0 2px 8px rgba(51, 144, 236, 0.35);
+}
+#whatsapp .gg-wa-send-btn span {
+  display: none;
+}
+#whatsapp .gg-wa-send-btn svg {
+  width: 18px;
+  height: 18px;
+  transform: translateX(-1px);
+}
+#whatsapp .gg-wa-lang-select {
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tg-bg2);
+  color: var(--tg-text2);
+  font-size: 11.5px;
+}
+#whatsapp .gg-wa-lang-select:hover {
+  background: var(--tg-bg3);
+  border: 0;
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-quote-bar {
+  margin: 8px 10px 0;
+  border: 0;
+  border-left: 3px solid var(--tg-primary);
+  border-radius: 6px;
+  background: var(--tg-primary-tint);
+  color: var(--tg-text2);
+}
+#whatsapp .gg-wa-quote-bar strong {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-emoji-pop {
+  border-radius: 14px;
+  border-color: var(--tg-border);
+  box-shadow: var(--tg-shadow-2);
+}
+#whatsapp .gg-wa-emoji-tabs {
+  background: var(--tg-bg2);
+}
+#whatsapp .gg-wa-emoji-tab.active {
+  background: var(--tg-bg);
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-emoji-item:hover {
+  background: var(--tg-bg2);
+}
+
+/* ===== 右栏 ===== */
+#whatsapp .gg-wa-panel {
+  padding: 0;
+  gap: 0;
+}
+#whatsapp .gg-wa-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 12px 8px;
+}
+#whatsapp .gg-wa-panel-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-right .gg-wa-tabs {
+  margin: 0 10px 8px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--tg-bg2);
+}
+#whatsapp .gg-wa-right .gg-wa-tab {
+  border-radius: 8px;
+  color: var(--tg-text2);
+  font-weight: 500;
+}
+#whatsapp .gg-wa-right .gg-wa-tab:hover {
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-right .gg-wa-tab.active {
+  background: var(--tg-bg);
+  color: var(--tg-primary);
+  box-shadow: 0 1px 3px rgba(16, 35, 47, 0.1);
+}
+/* 右栏四个分页各自滚动，内边距在这里补（原来靠 aside 的 padding:12px） */
+#whatsapp #ggWaSideReply,
+#whatsapp #ggWaSideCrm,
+#whatsapp #ggWaSideKb,
+#whatsapp #ggWaSideTpl {
+  padding: 0 10px 10px;
+}
+#whatsapp .gg-wa-ai-title,
+#whatsapp .gg-wa-ai-refresh {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-ai-status {
+  border: 0;
+  background: rgba(79, 174, 78, 0.12);
+  color: var(--tg-green);
+}
+#whatsapp .gg-wa-reply-card {
+  border: 1px solid var(--tg-border);
+  border-radius: 10px;
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-reply-card:hover {
+  border-color: var(--tg-primary);
+  box-shadow: 0 2px 8px rgba(51, 144, 236, 0.1);
+}
+#whatsapp .gg-wa-reply-tag {
+  color: var(--tg-primary);
+}
+#whatsapp .gg-wa-reply-text {
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-box {
+  border: 1px solid var(--tg-border);
+  border-radius: 10px;
+  background: var(--tg-bg2);
+  color: var(--tg-text);
+}
+#whatsapp .gg-wa-right .btn.primary {
+  background: var(--tg-primary);
+  border-color: var(--tg-primary);
+  color: #fff;
+}
+#whatsapp .gg-wa-right .btn.primary:hover {
+  background: var(--tg-primary-hover);
+  border-color: var(--tg-primary-hover);
+}
+
+/* 滚动条：Telegram 的细条 */
+#whatsapp .gg-wa-thread-list::-webkit-scrollbar,
+#whatsapp .gg-wa-canvas::-webkit-scrollbar,
+#whatsapp .gg-wa-right *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+#whatsapp .gg-wa-thread-list::-webkit-scrollbar-thumb,
+#whatsapp .gg-wa-canvas::-webkit-scrollbar-thumb,
+#whatsapp .gg-wa-right *::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.16);
+}
+#whatsapp .gg-wa-thread-list::-webkit-scrollbar-track,
+#whatsapp .gg-wa-canvas::-webkit-scrollbar-track,
+#whatsapp .gg-wa-right *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ===== 浮层（挂在 body 上，需要抬高特异度才能压过视图内的 <style>） ===== */
+body .gg-wa-lightbox {
+  background: rgba(11, 20, 26, 0.96);
+}
+body .gg-wa-lightbox-btn {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+}
+body .gg-wa-preview-backdrop {
+  background: rgba(11, 20, 26, 0.55);
+}
+body .gg-wa-preview-dialog {
+  border-radius: 16px;
+  border-color: var(--tg-border, #dadce0);
+}
+#whatsapp .gg-wa-drop-card {
+  border-radius: 14px;
+  border-color: var(--tg-primary);
+  background: var(--tg-bg);
+}
+#whatsapp .gg-wa-drop-icon {
+  color: var(--tg-primary);
+}
+
+/* 新聊天弹窗主按钮跟着换蓝 */
+body .modal.wa-newchat-modal .btn.primary {
+  background: #3390ec;
+  border-color: #3390ec;
+  color: #fff;
+}
+body .modal.wa-newchat-modal .btn.primary:hover {
+  background: #2f84d9;
+  border-color: #2f84d9;
+}
+
+/* ===== 响应式：Telegram 平板是两栏，手机是「列表 / 会话」上下叠 ===== */
+@media (min-width: 1181px) and (max-width: 1365px) {
+  #whatsapp .gg-wa-grid {
+    grid-template-columns: 300px minmax(0, 1fr) 290px;
+  }
+}
+@media (max-width: 1180px) {
+  #whatsapp .gg-wa-grid {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  #whatsapp .gg-wa-grid {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  #whatsapp .gg-wa-item .gg-wa-avatar {
+    width: 42px;
+    height: 42px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 760px) {
+  #whatsapp .gg-wa-shell {
+    height: auto;
+    min-height: 0;
+  }
+  #whatsapp .gg-wa-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  #whatsapp .gg-wa-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--tg-border);
+    max-height: 46vh;
+  }
+  #whatsapp .gg-wa-center {
+    min-height: 58vh;
+  }
+  #whatsapp .gg-wa-topbar {
+    height: auto;
+    min-height: 52px;
+    padding: 6px 8px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  #whatsapp .gg-wa-composer {
+    margin: 6px 8px 8px;
+  }
+  /* 窄屏会话头部：标题占满第一行，操作按钮下沉成可横滑的第二行，
+     否则 390px 下「已联系 / 自动译中 / 译本会话 / 官方直达」会把标题挤没 */
+  #whatsapp .gg-wa-chat-head {
+    height: auto;
+    min-height: 56px;
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  #whatsapp .gg-wa-chat-head > div:first-child {
+    flex: 1 1 100%;
+  }
+  #whatsapp .gg-wa-chat-head > div:last-child {
+    flex: 1 1 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  #whatsapp .gg-wa-chat-head > div:last-child::-webkit-scrollbar {
+    display: none;
+  }
+  #whatsapp .gg-wa-composer .gg-wa-toolbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-right: 52px;
+  }
+  #whatsapp .gg-wa-canvas {
+    padding: 12px 10px 14px;
+  }
+  #whatsapp .gg-wa-bubble-wrap {
+    max-width: 84%;
+  }
+}
+
+/* ===== 左栏精修（2026-12）=====
+   目标：更轻、更整齐。结构不动，只调层级、密度和选中态：
+   1) 搜索框放大镜被 74 号文件的 background 简写（!important）冲掉了，这里补回；
+   2) 选中行由「整块实心蓝」改为浅蓝底 + 左侧细色条，文字保持深色，列表不再被一块大蓝压住；
+   3) 头像 48 → 42，加一圈极淡内描边，渐变不再显得发腻；
+   4) 行距、字号、时间与当地时间统一成次要信息的灰阶，未读用加粗名字 + 小圆标强调。 */
+#whatsapp .gg-wa-left-head {
+  padding: 14px 14px 8px;
+}
+#whatsapp .gg-wa-left-title {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+#whatsapp .gg-wa-left-count {
+  font-size: 11.5px;
+  color: #8a8f95;
+}
+#whatsapp .gg-wa-filter-chip {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#whatsapp .gg-wa-search {
+  height: 34px;
+  margin: 4px 12px 4px;
+  width: calc(100% - 24px);
+  padding: 0 12px 0 33px;
+  border-radius: 10px !important;
+  font-size: 13px;
+  background-color: #f2f3f5 !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%239097a0' stroke-width='2.2' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><line x1='16.4' y1='16.4' x2='21' y2='21'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: 11px center !important;
+}
+#whatsapp .gg-wa-search::placeholder {
+  color: #9aa0a6;
+}
+#whatsapp .gg-wa-search:focus {
+  background-color: #fff !important;
+}
+
+#whatsapp .gg-wa-folder-tabs {
+  gap: 4px;
+  padding: 2px 12px 0;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab {
+  height: 34px;
+  padding: 0 6px;
+  font-size: 13px;
+  border-radius: 6px 6px 0 0;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab:hover {
+  background: transparent;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab.active {
+  font-weight: 600;
+}
+#whatsapp .gg-wa-folder-tabs .gg-wa-tab.active::after {
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+}
+
+#whatsapp .gg-wa-thread-list {
+  gap: 2px;
+  padding: 6px 8px 10px;
+}
+#whatsapp .gg-wa-item {
+  position: relative;
+  padding: 9px 10px;
+  border-radius: 12px;
+  transition: background 0.14s ease;
+}
+#whatsapp .gg-wa-item:hover {
+  background: #f5f6f8;
+}
+#whatsapp .gg-wa-item.active,
+#whatsapp .gg-wa-item.active:hover {
+  background: #eaf3fe;
+}
+#whatsapp .gg-wa-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tg-primary);
+}
+#whatsapp .gg-wa-item-main {
+  gap: 10px;
+}
+#whatsapp .gg-wa-item .gg-wa-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 1px 2px rgba(15, 23, 42, 0.08);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+}
+#whatsapp .gg-wa-item-top {
+  margin-bottom: 2px;
+}
+#whatsapp .gg-wa-item-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2328;
+}
+#whatsapp .gg-wa-item:has(.gg-wa-unread-pill) .gg-wa-item-name {
+  font-weight: 650;
+}
+#whatsapp .gg-wa-item-preview {
+  font-size: 12.5px;
+  color: #80868c;
+}
+#whatsapp .gg-wa-item-preview.is-unread {
+  color: #2b3036;
+  font-weight: 500;
+}
+#whatsapp .gg-wa-item-time {
+  font-size: 11px;
+  color: #9aa0a6;
+}
+#whatsapp .gg-wa-item:has(.gg-wa-unread-pill) .gg-wa-item-time {
+  color: var(--tg-primary);
+  font-weight: 600;
+}
+#whatsapp .gg-wa-item-tail {
+  gap: 5px;
+}
+#whatsapp .gg-wa-item .gg-wa-tick svg {
+  width: 13px;
+  height: 13px;
+}
+#whatsapp .gg-wa-unread-pill {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* 对方当地时间：小号淡色，白天琥珀、夜晚灰蓝，作为辅助信息不抢眼 */
+#whatsapp .gg-wa-clock {
+  font-size: 10.5px;
+  color: #9aa0a6;
+  opacity: 0.95;
+}
+#whatsapp .gg-wa-clock.is-day {
+  color: #b08a2a;
+}
+#whatsapp .gg-wa-clock.is-night {
+  color: #7d8aa3;
+}
+
+/* 选中态改为浅底，文字恢复正常配色（覆盖上面「整行蓝底白字」的规则） */
+#whatsapp .gg-wa-item.active .gg-wa-item-name {
+  color: #0f1a2a;
+  font-weight: 600;
+}
+#whatsapp .gg-wa-item.active .gg-wa-item-preview,
+#whatsapp .gg-wa-item.active .gg-wa-item-preview.is-unread {
+  color: #5f6b7a;
+}
+#whatsapp .gg-wa-item.active .gg-wa-item-time {
+  color: #6f8db3;
+}
+#whatsapp .gg-wa-item.active .gg-wa-tick {
+  color: #80868c;
+}
+#whatsapp .gg-wa-item.active .gg-wa-tick.is-read {
+  color: var(--tg-green);
+}
+#whatsapp .gg-wa-item.active .gg-wa-unread-pill {
+  background: var(--tg-primary);
+  color: #fff;
+}
+#whatsapp .gg-wa-item.active .gg-wa-clock {
+  color: #8a96a8;
+}
+#whatsapp .gg-wa-item.active .gg-wa-clock.is-day {
+  color: #b08a2a;
+}
+
+@media (max-width: 900px) {
+  #whatsapp .gg-wa-item .gg-wa-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 11.5px;
+  }
+}
+
+/* ===== 会话体验：草稿标记 / 未读分割线 / 回到底部按钮 ===== */
+#whatsapp .gg-wa-draft-tag {
+  color: #e5484d;
+  font-weight: 600;
+  margin-right: 2px;
+}
+#whatsapp .gg-wa-unread-divider {
+  display: flex;
+  justify-content: center;
+  margin: 10px -12px;
+  padding: 5px 0;
+  background: rgba(51, 144, 236, 0.10);
+}
+#whatsapp .gg-wa-unread-divider span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2f6fb5;
+}
+#whatsapp .gg-wa-center { position: relative; }
+#whatsapp .gg-wa-jump {
+  position: absolute;
+  right: 22px;
+  bottom: 128px;
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #54656f;
+  box-shadow: 0 2px 8px rgba(11, 20, 26, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+#whatsapp .gg-wa-jump:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(11, 20, 26, 0.22); }
+#whatsapp .gg-wa-jump[hidden] { display: none; }
+#whatsapp .gg-wa-jump em {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--tg-primary);
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+#whatsapp .gg-wa-jump em[hidden] { display: none; }
+
+/* ===== 聊天窗口里的 Bot 草稿条 ===== */
+#whatsapp .gg-wa-bot-draft {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f3f0ff;
+  border: 1px solid #e2dcff;
+}
+#whatsapp .gg-wa-bot-draft[hidden] { display: none; }
+#whatsapp .gg-wa-bot-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5b45c9;
+}
+#whatsapp .gg-wa-bot-draft-head em {
+  font-style: normal;
+  font-weight: 400;
+  color: #8b83b5;
+}
+#whatsapp .gg-wa-bot-draft-text {
+  margin: 4px 0 6px;
+  max-height: 84px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1f2328;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#whatsapp .gg-wa-bot-draft-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+#whatsapp .gg-wa-bot-draft-actions .is-primary {
+  background: #6d55e0;
+  border-color: #6d55e0;
+  color: #fff;
+}
+
+
+/* ===== 接回进度条（掉线 → 自动接回的每一步、用时、下次重试） ===== */
+.gg-wa-wakebar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 8px; padding:9px 14px; border-radius:10px;
+  border:1px solid #dbeafe; background:#f5f9ff; font-size:12.5px; color:#1e3a5f; flex-shrink:0; }
+.gg-wa-wakebar[hidden] { display:none !important; }
+.gg-wa-wakebar.is-warn { border-color:#fde68a; background:#fffbeb; color:#92400e; }
+.gg-wa-wakebar.is-bad { border-color:#fecaca; background:#fef2f2; color:#991b1b; }
+.gg-wa-wakebar.is-ok { border-color:#bbf7d0; background:#f0fdf4; color:#166534; }
+.gg-wa-wake-steps { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.gg-wa-wake-step { display:inline-flex; align-items:center; gap:5px; color:#94a3b8; white-space:nowrap; }
+.gg-wa-wake-step + .gg-wa-wake-step::before { content:""; width:14px; height:1px; background:#cbd5e1; margin-right:2px; }
+.gg-wa-wake-step i { width:16px; height:16px; border-radius:50%; border:1.5px solid #cbd5e1; display:inline-flex; align-items:center; justify-content:center;
+  font-style:normal; font-size:10px; line-height:1; box-sizing:border-box; }
+.gg-wa-wake-step.is-done { color:#15803d; }
+.gg-wa-wake-step.is-done i { border-color:#22c55e; background:#22c55e; color:#fff; }
+.gg-wa-wake-step.is-cur { color:#1d4ed8; font-weight:600; }
+.gg-wa-wake-step.is-cur i { border-color:#93c5fd; border-top-color:#2563eb; animation:ggWaWakeSpin .8s linear infinite; }
+@keyframes ggWaWakeSpin { to { transform:rotate(360deg); } }
+.gg-wa-wake-meta { margin-left:auto; display:flex; align-items:center; gap:10px; color:#64748b; white-space:nowrap; }
+.gg-wa-wake-msg { flex:1 1 260px; min-width:0; line-height:1.5; }
+.gg-wa-wake-msg b { font-weight:600; }
+.gg-wa-wake-btn { border:1px solid currentColor; background:#fff; color:inherit; border-radius:8px; padding:3px 10px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.gg-wa-wake-btn:disabled { opacity:.6; cursor:default; }
+.gg-wa-wake-hint { flex-basis:100%; font-size:11.5px; color:#64748b; }
+
+
+/* ================= 顶栏美化（品牌 · 状态胶囊 · 统一线条图标） ================= */
+#whatsapp .gg-wa-topbar { gap: 16px; }
+#whatsapp .gg-wa-topbar-left { gap: 10px; }
+#whatsapp .gg-wa-topbar-right { gap: 2px; }
+
+/* 品牌：和「收起导航」之间用一条细竖线隔开 */
+#whatsapp .gg-wa-brand { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; margin-left: 2px;
+  border-left: 1px solid var(--tg-border); height: 22px; flex-shrink: 0; }
+#whatsapp .gg-wa-brand-mark { width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, #2fd27a, #12a05c); color: #fff; box-shadow: 0 1px 2px rgba(18, 160, 92, .35); }
+#whatsapp .gg-wa-brand-mark svg { width: 14px; height: 14px; }
+#whatsapp .gg-wa-brand-name { font-size: 14px; font-weight: 650; color: #0f172a; letter-spacing: -0.01em; }
+
+/* 状态胶囊：在线绿 / 接回中琥珀（呼吸）/ 掉线红 / 未知灰 */
+#whatsapp .gg-wa-status-chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 10px; border-radius: 999px;
+  background: #f1f3f5; color: #5b6570; font-size: 12.5px; font-weight: 500; min-width: 0; max-width: 440px;
+  transition: background .2s, color .2s; }
+#whatsapp .gg-wa-status-chip #ggWaStatusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#whatsapp .gg-wa-status-chip .gg-wa-dot { width: 7px; height: 7px; box-shadow: none; flex-shrink: 0; }
+#whatsapp .gg-wa-status-chip:has(.gg-wa-dot.is-online) { background: rgba(34, 160, 92, .10); color: #1d7a45; }
+#whatsapp .gg-wa-status-chip .gg-wa-dot.is-online { background: #22a05c; box-shadow: 0 0 0 3px rgba(34, 160, 92, .18); }
+#whatsapp .gg-wa-status-chip:has(.gg-wa-dot.is-warn) { background: #fff6e5; color: #9a5b00; }
+#whatsapp .gg-wa-status-chip .gg-wa-dot.is-warn { background: #f59e0b; animation: ggWaChipPulse 1.4s ease-in-out infinite; }
+#whatsapp .gg-wa-status-chip:has(.gg-wa-dot.is-down) { background: #fdecec; color: #b42318; }
+#whatsapp .gg-wa-status-chip .gg-wa-dot.is-down { background: #e5484d; box-shadow: 0 0 0 3px rgba(229, 72, 77, .18); }
+@keyframes ggWaChipPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .45); } 50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0); } }
+
+/* 内存：正常时不打扰，只有吃紧（黄 / 红）才露出来 */
+#whatsapp #ggWaHealthBadge { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; flex-shrink: 0; font-weight: 500; }
+#whatsapp #ggWaHealthBadge.green, #whatsapp #ggWaHealthBadge.blue { display: none; }
+
+/* 按钮：统一 15px 线条图标（CSS 画，JS 改按钮文字也不会丢图标） */
+#whatsapp .gg-wa-topbar-right > .gg-wa-pill-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; color: #4a5560; }
+#whatsapp .gg-wa-topbar-right > .gg-wa-pill-btn::before,
+#whatsapp .gg-wa-more > summary.gg-wa-pill-btn::after { content: ""; width: 15px; height: 15px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: var(--gg-ic) center / contain no-repeat; mask: var(--gg-ic) center / contain no-repeat; opacity: .85; }
+#whatsapp .gg-wa-more > summary.gg-wa-pill-btn::after { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>"); width: 12px; height: 12px; opacity: .55; margin-left: -1px; }
+#whatsapp #ggWaNewChatBtn { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 5v14M5 12h14'/></svg>"); }
+#whatsapp #ggWaSyncChatsBtn { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg>"); }
+#whatsapp #ggWaSyncHistoryBtn { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12a9 9 0 1 0 2.64-6.36'/><path d='M3 4v4h4'/><path d='M12 8v4l3 2'/></svg>"); }
+#whatsapp #ggWaFollowupSyncAllBtn { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5'/><path d='M9 13h6M9 17h4'/></svg>"); }
+#whatsapp #ggWaTopRecoverBtn { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg>"); }
+#whatsapp #ggWaMoreMenu > summary { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/></svg>"); }
+#whatsapp #ggWaDetailMenu > summary { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M12 11v5M12 8h.01'/></svg>"); }
+#whatsapp .gg-wa-more > summary.gg-wa-pill-btn::after { --gg-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>"); }
+/* 设置图标在 summary 的 ::before 上（::after 留给下拉箭头） */
+#whatsapp .gg-wa-more > summary.gg-wa-pill-btn::before { content: ""; width: 15px; height: 15px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: var(--gg-ic) center / contain no-repeat; mask: var(--gg-ic) center / contain no-repeat; opacity: .85; }
+#whatsapp .gg-wa-more[open] > summary.gg-wa-pill-btn { background: var(--tg-bg2); color: var(--tg-text); }
+/* 新聊天：主操作，用浅色主色底突出一点 */
+#whatsapp #ggWaNewChatBtn { background: var(--tg-primary-tint); color: var(--tg-primary); font-weight: 600; margin-right: 4px; }
+#whatsapp #ggWaNewChatBtn:hover { background: rgba(51, 144, 236, .14); color: var(--tg-primary); }
+#whatsapp #ggWaTopRecoverBtn { color: #fff; }
+/* 连接设置前加一条分隔线，和日常操作分开 */
+#whatsapp #ggWaMoreMenu { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--tg-border); }
+#whatsapp .gg-wa-topbar-right > .gg-wa-pill-btn:disabled { opacity: .6; }
+@media (max-width: 1280px) {
+  #whatsapp #ggWaSyncHistoryBtn, #whatsapp #ggWaFollowupSyncAllBtn { font-size: 0; gap: 0; padding: 0 9px; }
+}
+@media (max-width: 760px) {
+  #whatsapp .gg-wa-brand { border-left: 0; padding-left: 0; }
+  #whatsapp .gg-wa-status-chip { max-width: 100%; }
+  #whatsapp .gg-wa-topbar-right > .gg-wa-pill-btn { font-size: 0; gap: 0; padding: 0 9px; }
+  #whatsapp #ggWaMoreMenu { margin-left: 2px; padding-left: 4px; }
+  #whatsapp .gg-wa-more > summary.gg-wa-pill-btn { font-size: 0; gap: 2px; padding: 0 8px; }
+  #whatsapp .gg-wa-topbar-right { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+  #whatsapp .gg-wa-topbar-left { flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
+}

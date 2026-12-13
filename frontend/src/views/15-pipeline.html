@@ -1,0 +1,124 @@
+        <div class="view" id="pipeline">
+          <div class="page-head">
+            <div><h1>商机管道</h1></div>
+            <div class="page-head-actions"><button class="btn" id="pipelineArchiveEntry" type="button">归档商机</button><button class="btn primary">新增商机</button></div>
+          </div>
+          <div class="pipeline-summary" id="pipelineSummary"></div>
+          <div class="pipeline-toolbar">
+            <input id="pipelineSearchInput" placeholder="搜索商机、客户或产品">
+            <select id="pipelineDueFilter" aria-label="下一动作状态"><option value="all">全部动作</option><option value="overdue">已逾期</option><option value="today">今天到期</option><option value="future">未来动作</option></select>
+            <button class="btn" id="pipelineFilterReset">重置</button>
+          </div>
+          <div class="pipeline-stage-tabs" id="pipelineStageTabs" aria-label="商机阶段"></div>
+          <div class="panel section pipeline-active-panel">
+            <div class="pipeline-strip">
+            </div>
+          </div>
+          <details class="panel section pipeline-archive-panel" id="pipelineClosedPanel">
+            <summary>
+              <b>关闭商机</b>
+              <span id="pipelineClosedSummary">已成交 0 · 已丢单 0 · 待复访 0</span>
+            </summary>
+            <div class="pipeline-archive-content">
+              <div class="pipeline-closed-filters">
+                <input id="pipelineClosedSearch" placeholder="搜索客户、产品、国家或丢单原因">
+                <select id="pipelineClosedStatus"><option value="all">全部关闭状态</option><option value="成交">已成交</option><option value="丢单">已丢单</option><option value="archived">已归档</option></select>
+                <input id="pipelineClosedMonth" type="month" aria-label="关闭月份">
+              </div>
+              <div class="table-wrap">
+                <table id="pipeline-archived-table">
+                  <thead><tr><th>商机</th><th>金额</th><th>状态</th><th>关闭时间</th><th>复盘/下一步</th></tr></thead>
+                  <tbody id="pipeline-archived-deals"><tr><td colspan="5" class="empty-cell">暂无关闭商机。</td></tr></tbody>
+                </table>
+              </div>
+              <div class="pipeline-pager"><button class="btn" id="pipelineClosedPrev">上一页</button><span id="pipelineClosedPage">第 1 页</span><button class="btn" id="pipelineClosedNext">下一页</button></div>
+            </div>
+          </details>
+          <div class="deal-drawer-backdrop" id="dealDrawerBackdrop"></div>
+          <aside class="panel" id="dealDrawer" aria-label="商机详情"></aside>
+        </div>
+
+        
+        <div class="view" id="deal-archive">
+          <header class="page-head">
+            <div>
+              <h1>归档商机</h1>
+              <span class="sub">已归档商机的独立存档界面：按条件检索，一键拉回（仅取消归档标记，不动客户状态、佣金与报表）</span>
+            </div>
+            <div class="page-head-actions"><button class="btn" id="dealArchiveBackButton" type="button">返回商机管道</button></div>
+          </header>
+          <section class="deal-archive-summary" id="dealArchiveSummary">
+            <div><span class="stat-label">归档商机</span><b class="stat-value">0</b><span class="stat-note">当前筛选下的归档总数</span></div>
+            <div><span class="stat-label">已成交归档</span><b class="stat-value">0</b><span class="stat-note">恢复后阶段保持成交</span></div>
+            <div><span class="stat-label">已丢单归档</span><b class="stat-value">0</b><span class="stat-note">恢复后阶段保持丢单</span></div>
+          </section>
+          <div class="deal-archive-toolbar">
+            <input id="dealArchiveSearch" placeholder="搜索商机、客户、产品、国家或丢单原因">
+            <select id="dealArchiveStage" aria-label="成交结果"><option value="all">全部结果</option><option value="成交">已成交</option><option value="丢单">已丢单</option></select>
+            <input id="dealArchiveMonth" type="month" aria-label="关闭月份">
+            <button class="btn" id="dealArchiveReset" type="button">重置</button>
+          </div>
+          <section class="deal-archive-list">
+            <table>
+              <thead><tr><th>商机</th><th>金额</th><th>结果</th><th>关闭时间</th><th>复盘</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody id="dealArchiveTableBody"><tr><td colspan="6" class="empty-cell">暂无归档商机。</td></tr></tbody>
+            </table>
+          </section>
+          <div class="pipeline-pager"><button class="btn" id="dealArchivePrev" type="button">上一页</button><span id="dealArchivePage">第 1 页</span><button class="btn" id="dealArchiveNext" type="button">下一页</button></div>
+        </div>
+
+        <div class="view" id="reminders">
+          <div class="page-head">
+            <div><h1>跟进提醒</h1></div>
+            <button class="btn primary">设置提醒规则</button>
+          </div>
+          <div class="panel section">
+            <div class="reminder-workspace-tabs" role="tablist" aria-label="跟进提醒视图">
+              <button class="active" data-reminder-view="tasks" role="tab">待执行提醒</button>
+              <button data-reminder-view="rules" role="tab">提醒规则</button>
+            </div>
+            <div class="reminder-filters" id="reminderTaskFilters">
+              <button class="active" data-reminder-filter="pending">待处理</button>
+              <button data-reminder-filter="overdue">逾期</button>
+              <button data-reminder-filter="today">今天</button>
+              <button data-reminder-filter="future">未来</button>
+              <button data-reminder-filter="snoozed">已延期</button>
+              <button data-reminder-filter="done">已完成</button>
+            </div>
+            <div class="task-list">
+              <article class="task" style="--accent: var(--rose)"><i class="task-line"></i><div><h3>报价后 N 天未回复</h3><p>A 级客户默认 3 天提醒，普通客户 5 天提醒，可按业务员覆盖。</p></div><span class="badge red">高优先级</span></article>
+              <article class="task" style="--accent: var(--amber)"><i class="task-line"></i><div><h3>样品签收后待反馈</h3><p>根据物流签收时间触发，提醒销售确认测试进度和复购意向。</p></div><span class="badge amber">今日</span></article>
+              <article class="task" style="--accent: var(--brand)"><i class="task-line"></i><div><h3>A 级客户长时间未联系</h3><p>超过 14 天未触达进入主管视图，支持一键分配复盘任务。</p></div><span class="badge">本周</span></article>
+            </div>
+          </div>
+        </div>
+
+        <div class="view" id="imports">
+          <div class="page-head">
+            <div><h1>导入导出</h1></div>
+            <div class="head-actions"><button class="btn" id="downloadCustomerTemplateButton" data-permission="customer.create">下载模板</button><button class="btn" id="exportCustomersButton" data-permission="customer.export">导出客户</button><button class="btn primary" id="chooseCustomerImportButton" data-permission="customer.create">选择文件</button></div>
+          </div>
+          <input id="customerImportInput" type="file" accept=".xlsx,.xls,.csv" hidden>
+          <div class="steps">
+            <div class="step"><div class="step-num">1</div><b>上传文件</b></div>
+            <div class="step"><div class="step-num">2</div><b>字段映射</b></div>
+            <div class="step"><div class="step-num">3</div><b>去重预览</b></div>
+            <div class="step"><div class="step-num">4</div><b>执行与审计</b></div>
+          </div>
+          <div class="panel section">
+            <div class="section-head">
+              <div><h2>客户导入导出</h2></div>
+              <button class="btn primary" id="runCustomerImportButton">导入客户</button>
+            </div>
+                <div class="sync-row"><span>当前文件</span><b id="customerImportFileName">未选择文件</b><small>支持表头：客户ID（更新时优先）、公司简称、公司全名、国家、联系人、电话、邮箱、联系方式备注（其它渠道）、客户来源、阶段、预计金额、健康度、下一提醒</small></div>
+          </div>
+          <div class="panel section">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>任务</th><th>类型</th><th>范围</th><th>状态</th><th>执行人</th><th>时间</th></tr></thead>
+                <tbody><tr><td colspan="6" class="empty-cell">任务数据加载中</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+

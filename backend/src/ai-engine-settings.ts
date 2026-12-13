@@ -18,7 +18,7 @@ import { getAppSetting, setAppSetting } from "./app-settings.js";
 
 export type ResearchEngineSource = "crm" | "ai" | "cli";
 export type EmailEngineSource = "template" | "ai" | "cli";
-export type AiEngineAdapter = "workbuddy" | "codex" | "muse";
+export type AiEngineAdapter = "workbuddy" | "codex" | "muse" | "antigravity";
 
 // ---------------------------------------------------------------------------
 // CLI 模型与思考档位
@@ -92,7 +92,10 @@ export const AI_ENGINE_CODEX_EFFORTS = ["minimal", "low", "medium", "high"] as c
 // 第三个执行引擎，与 WorkBuddy / Codex 并列。模型命名是 Meta 自己的一套：
 //   muse-spark-1.3（默认，成本低）/ muse-wonder-1.0（最强，适合长任务）
 // 官方 CLI 的模型名随版本变化，所以除了候选清单也接受安全字符内的自定义名。
-// Muse 没有与 WorkBuddy「思考档位」一一对应的参数，因此只存模型、不存档位。
+//
+// 档位：`muse exec --reasoning-effort` 支持 none|minimal|low|medium|high|xhigh|max|ultra
+// 共八档，比 WorkBuddy 多 none / ultra，比 Antigravity 多 none / minimal / ultra。
+// 老版本 CLI 没有这个开关时由适配器自动跳过（Runner 侧按 `muse exec --help` 探测结果决定）。
 // ---------------------------------------------------------------------------
 export const AI_ENGINE_MUSE_MODELS: AiEngineCliModelOption[] = [
   { id: "muse-spark-1.3", label: "muse-spark-1.3 · 系统默认", note: "Meta 通用档：快、便宜，背调与开发信足够" },
@@ -100,6 +103,36 @@ export const AI_ENGINE_MUSE_MODELS: AiEngineCliModelOption[] = [
 ];
 export const AI_ENGINE_MUSE_MODEL_DEFAULT = "muse-spark-1.3";
 export const AI_ENGINE_MUSE_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+/** Muse 的思考档位白名单（`--reasoning-effort` 全量取值，含 none / ultra） */
+export const AI_ENGINE_MUSE_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
+
+/**
+ * Antigravity CLI（`agy`）的模型与档位。
+ *
+ * 模型清单**随登录账号的套餐变化**（`agy models` 实时返回），所以这里只做三件事：
+ *   1. 给一个出厂默认（本机实测可用：Gemini 4 Neon 高思考档）；
+ *   2. 用与 Codex / Muse 相同的安全字符规则挡非法值（会作为 `--model` 传进 argv）；
+ *   3. 给前端一份常见档位做建议，不当作硬白名单 —— 账号真有别的模型时也要能填。
+ *
+ * 档位是独立白名单：agy 只认 low/medium/high/xhigh/max，没有 WorkBuddy 的 minimal。
+ */
+export const AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT = "gemini-4-neon-high";
+export const AI_ENGINE_ANTIGRAVITY_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+export const AI_ENGINE_ANTIGRAVITY_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+/** 常见档位建议（2026-12-01 `agy models` 实测，Google AI Pro 账号）；不是白名单 */
+export const AI_ENGINE_ANTIGRAVITY_MODELS: AiEngineCliModelOption[] = [
+  { id: "gemini-4-neon-high", label: "Gemini 4 Neon · 高", note: "综合最稳，背调与写作的默认档" },
+  { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon · 超高", note: "思考最充分，适合复杂判断，较慢" },
+  { id: "gemini-4-neon-medium", label: "Gemini 4 Neon · 中", note: "速度与质量的折中" },
+  { id: "gemini-4-neon-low", label: "Gemini 4 Neon · 低", note: "最快，适合格式整理类任务" },
+  { id: "gemini-4-carbon-high", label: "Gemini 4 Carbon · 高", note: "长上下文能力强" },
+  { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon · 中", note: "长上下文 + 较快" },
+  { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen · 高", note: "偏重推理" },
+  { id: "gemini-pro-orchestrator", label: "Orchestrator", note: "由 Antigravity 自动调度底层模型" },
+  { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 · 高", note: "中文写作与结构化输出好" },
+  { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 · 高", note: "最强推理档，成本与耗时最高" }
+];
 
 /** 思考档位（与 Runner 的 EFFORT_LEVELS 一致）；留空 = 跟随 CLI 默认 */
 export const AI_ENGINE_CLI_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -135,6 +168,12 @@ export interface TeamAiEngineSettings {
   codexEffort: string;
   /** 选用 Muse Code 时的模型（Meta 的 muse-* 命名）。留空 = 跟随 Muse 账号默认 */
   museModel: string;
+  /** 选用 Muse Code 时的思考档位（none / minimal / low / medium / high / xhigh / max / ultra）。留空 = 跟随 Muse 默认 */
+  museEffort: string;
+  /** 选用 Antigravity CLI 时的模型（agy 的 gemini-4-* / claude-* 命名）。留空 = 跟随 agy 账号默认 */
+  antigravityModel: string;
+  /** 选用 Antigravity CLI 时的思考档位（low / medium / high / xhigh / max）。留空 = 跟随 agy 默认 */
+  antigravityEffort: string;
   /** 走 CLI 时在哪个工作目录里执行（必须是 Runner 已授权的目录） */
   cliWorkspace: string;
   /** 走 CLI 时的最长执行时间（秒） */
@@ -147,7 +186,7 @@ export interface TeamAiEngineSettings {
 
 export const RESEARCH_ENGINE_SOURCES: ResearchEngineSource[] = ["crm", "ai", "cli"];
 export const EMAIL_ENGINE_SOURCES: EmailEngineSource[] = ["template", "ai", "cli"];
-export const AI_ENGINE_ADAPTERS: AiEngineAdapter[] = ["workbuddy", "codex", "muse"];
+export const AI_ENGINE_ADAPTERS: AiEngineAdapter[] = ["workbuddy", "codex", "muse", "antigravity"];
 
 /** CLI 任务的默认与边界（秒）：默认 15 分钟，最长 24 小时，与 Runner 任务上限一致 */
 export const AI_ENGINE_CLI_TIMEOUT_DEFAULT = 900;
@@ -166,7 +205,10 @@ export function aiEngineSourceLabel(source: string) {
 }
 
 export function aiEngineAdapterLabel(adapter: AiEngineAdapter) {
-  return adapter === "codex" ? "Codex CLI" : adapter === "muse" ? "Muse Code" : "WorkBuddy CLI";
+  return adapter === "codex" ? "Codex CLI"
+    : adapter === "muse" ? "Muse Code"
+      : adapter === "antigravity" ? "Antigravity CLI"
+        : "WorkBuddy CLI";
 }
 
 export function clampAiEngineTimeout(value: number) {
@@ -187,6 +229,9 @@ export function defaultTeamAiEngineSettings(teamId: string): TeamAiEngineSetting
     codexModel: AI_ENGINE_CODEX_MODEL_DEFAULT,
     codexEffort: "",
     museModel: AI_ENGINE_MUSE_MODEL_DEFAULT,
+    museEffort: "",
+    antigravityModel: AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT,
+    antigravityEffort: "",
     cliWorkspace: "",
     cliTimeoutSeconds: AI_ENGINE_CLI_TIMEOUT_DEFAULT,
     runnerId: "",
@@ -238,6 +283,24 @@ export function sanitizeTeamAiEngineSettings(
   const museModel = !museModelRaw || AI_ENGINE_MUSE_MODEL_PATTERN.test(museModelRaw)
     ? museModelRaw
     : (fallback.museModel ?? AI_ENGINE_MUSE_MODEL_DEFAULT);
+  // Muse 档位：八档白名单（含 none / ultra），非法值回落团队上次的值，再回落空（跟随 CLI 默认）
+  const museEffortRaw = typeof raw.museEffort === "string" ? raw.museEffort.trim().toLowerCase() : (fallback.museEffort ?? "");
+  const museEffort = !museEffortRaw || (AI_ENGINE_MUSE_EFFORTS as readonly string[]).includes(museEffortRaw)
+    ? museEffortRaw
+    : (fallback.museEffort ?? "");
+  // Antigravity 模型：同上规则；档位用它自己的白名单（没有 minimal）
+  const antigravityModelRaw = typeof raw.antigravityModel === "string"
+    ? raw.antigravityModel.trim()
+    : (fallback.antigravityModel ?? AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT);
+  const antigravityModel = !antigravityModelRaw || AI_ENGINE_ANTIGRAVITY_MODEL_PATTERN.test(antigravityModelRaw)
+    ? antigravityModelRaw
+    : (fallback.antigravityModel ?? AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT);
+  const antigravityEffortRaw = typeof raw.antigravityEffort === "string"
+    ? raw.antigravityEffort.trim().toLowerCase()
+    : (fallback.antigravityEffort ?? "");
+  const antigravityEffort = !antigravityEffortRaw || (AI_ENGINE_ANTIGRAVITY_EFFORTS as readonly string[]).includes(antigravityEffortRaw)
+    ? antigravityEffortRaw
+    : (fallback.antigravityEffort ?? "");
   const cliWorkspace = typeof raw.cliWorkspace === "string"
     ? raw.cliWorkspace.trim().slice(0, 1000)
     : fallback.cliWorkspace;
@@ -255,6 +318,9 @@ export function sanitizeTeamAiEngineSettings(
     codexModel,
     codexEffort,
     museModel,
+    museEffort,
+    antigravityModel,
+    antigravityEffort,
     cliWorkspace,
     cliTimeoutSeconds,
     runnerId,
@@ -270,22 +336,50 @@ export function sanitizeTeamAiEngineSettings(
  */
 export function engineCliProfile(settings: TeamAiEngineSettings, adapter: AiEngineAdapter): { model: string; effort: string } {
   if (adapter === "codex") return { model: settings.codexModel ?? AI_ENGINE_CODEX_MODEL_DEFAULT, effort: settings.codexEffort ?? "" };
-  // Muse 没有与 effort 对应的参数：档位恒为空，模型跟随团队配置
-  if (adapter === "muse") return { model: settings.museModel ?? AI_ENGINE_MUSE_MODEL_DEFAULT, effort: "" };
+  // Muse 有自己的档位参数（--reasoning-effort，八档），空串 = 跟随 muse 默认（high）
+  if (adapter === "muse") return { model: settings.museModel ?? AI_ENGINE_MUSE_MODEL_DEFAULT, effort: settings.museEffort ?? "" };
+  // Antigravity 有独立的模型命名与档位取值范围（没有 minimal）
+  if (adapter === "antigravity") {
+    return { model: settings.antigravityModel ?? AI_ENGINE_ANTIGRAVITY_MODEL_DEFAULT, effort: settings.antigravityEffort ?? "" };
+  }
   return { model: settings.cliModel, effort: settings.cliEffort };
 }
 
 /**
  * 首选 CLI 在执行机上不可用时的替代顺序。
  * 历史行为必须保留：WorkBuddy 与 Codex 互为第一替补（谁先装谁用），Muse 排在其后。
+ * Antigravity 排最后：它是后接入的，不能挤掉老用户已经习惯的替补关系。
  */
 export function aiEngineFallbackAdapters(preferred: AiEngineAdapter): AiEngineAdapter[] {
-  return (["workbuddy", "codex", "muse"] as AiEngineAdapter[]).filter((item) => item !== preferred);
+  return (["workbuddy", "codex", "muse", "antigravity"] as AiEngineAdapter[]).filter((item) => item !== preferred);
 }
 
 /** 另一个 CLI（首选的 CLI 在执行机上不可用时自动改用它） */
 export function otherAiEngineAdapter(adapter: AiEngineAdapter): AiEngineAdapter {
   return aiEngineFallbackAdapters(adapter)[0]!;
+}
+
+/**
+ * 请求里显式指定的 CLI → 实际派单用的 CLI。
+ *
+ * 搜客 / 自动流的界面上允许本次任务临时换引擎（不写回团队设置）。
+ * 解析顺序：
+ *   1. 指定值在白名单内、且目标机器装了它 → 用它；
+ *   2. 否则回到**团队首选**（用户没特意选别的，就该按团队默认走）；
+ *   3. 团队首选也没装 → 按历史替补顺序找一个装着的；
+ *   4. 一台都没有 → 仍返回团队首选，让下游如实报「未检测到 CLI」，不静默换机器或换引擎。
+ */
+export function resolveRequestedAdapter(
+  requested: string | null | undefined,
+  preferred: AiEngineAdapter,
+  runnerCapabilities: string[]
+): AiEngineAdapter {
+  const wanted = requested && AI_ENGINE_ADAPTERS.includes(requested as AiEngineAdapter)
+    ? requested as AiEngineAdapter
+    : preferred;
+  if (runnerCapabilities.includes(wanted)) return wanted;
+  if (runnerCapabilities.includes(preferred)) return preferred;
+  return aiEngineFallbackAdapters(preferred).find((item) => runnerCapabilities.includes(item)) || preferred;
 }
 
 export async function readTeamAiEngineSettings(teamId: string): Promise<TeamAiEngineSettings> {

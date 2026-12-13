@@ -1,0 +1,64 @@
+/* 45-maintenance-center · 原 index.html <style> 块 17 · 顺序由 styles/index.css 维系 */
+
+            #maintenance-center { --mt-ink:#17233d; --mt-muted:#728099; --mt-line:#e4eaf3; --mt-accent:#0f766e; }
+            #maintenance-center .mt-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; margin-bottom:16px; overflow:hidden; border:1px solid var(--mt-line); border-radius:10px; background:var(--mt-line); }
+            #maintenance-center .mt-summary > div { min-width:0; padding:13px 15px; background:#fff; }
+            #maintenance-center .mt-summary span, #maintenance-center .mt-summary b { display:block; }
+            #maintenance-center .mt-summary span { color:var(--mt-muted); font-size:10px; }
+            #maintenance-center .mt-summary b { margin-top:6px; color:var(--mt-ink); font-size:17px; }
+            #maintenance-center .mt-block { margin-bottom:18px; overflow:hidden; border:1px solid var(--mt-line); border-radius:10px; background:#fff; }
+            #maintenance-center .mt-block-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; border-bottom:1px solid var(--mt-line); background:#f8fafc; }
+            #maintenance-center .mt-block-head h2 { margin:0; color:var(--mt-ink); font-size:13px; }
+            #maintenance-center .mt-block-head small { display:block; margin-top:4px; color:var(--mt-muted); font-size:10px; font-weight:400; }
+            #maintenance-center .mt-watch-list { display:grid; gap:12px; padding:14px 16px; }
+            #maintenance-center .mt-watch { padding:13px 15px; border:1px solid var(--mt-line); border-radius:9px; }
+            #maintenance-center .mt-watch-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+            #maintenance-center .mt-watch-head h3 { margin:0; color:var(--mt-ink); font-size:13px; }
+            #maintenance-center .mt-watch-head p { margin:6px 0 0; color:var(--mt-muted); font-size:11px; }
+            #maintenance-center .mt-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+            #maintenance-center .mt-dot.active { background:#23b47e; }
+            #maintenance-center .mt-dot.paused { background:#e0a53c; }
+            #maintenance-center .mt-dot.error { background:#d64545; }
+            #maintenance-center .mt-dot.cancelled { background:#9aa6b6; }
+            #maintenance-center .mt-watch-stats { display:flex; flex-wrap:wrap; gap:8px; margin-top:11px; }
+            #maintenance-center .mt-stat { padding:7px 11px; border-radius:7px; background:#f4f7fb; color:var(--mt-ink); font-size:11px; }
+            #maintenance-center .mt-stat b { font-size:13px; }
+            #maintenance-center .mt-watch-actions { display:flex; flex-wrap:wrap; gap:7px; }
+            #maintenance-center .mt-empty { padding:22px 16px; color:var(--mt-muted); font-size:12px; text-align:center; }
+            #maintenance-center .mt-findings table,
+            #maintenance-center .mt-matrix,
+            #maintenance-center .mt-output table { width:100%; border-collapse:collapse; font-size:12px; }
+            #maintenance-center .mt-findings th,
+            #maintenance-center .mt-matrix th { padding:9px 12px; border-bottom:1px solid var(--mt-line); background:#f8fafc; color:var(--mt-muted); font-size:10px; font-weight:800; text-align:left; white-space:nowrap; }
+            #maintenance-center .mt-findings td,
+            #maintenance-center .mt-matrix td { padding:10px 12px; border-bottom:1px solid var(--mt-line); color:var(--mt-ink); vertical-align:top; }
+            #maintenance-center .mt-findings tr:last-child td,
+            #maintenance-center .mt-matrix tr:last-child td { border-bottom:0; }
+            #maintenance-center .mt-pri { display:inline-block; width:3px; height:14px; border-radius:2px; margin-right:7px; vertical-align:-2px; }
+            #maintenance-center .mt-pri.high { background:#d64545; }
+            #maintenance-center .mt-pri.medium { background:#e0a53c; }
+            #maintenance-center .mt-pri.normal { background:#9aa6b6; }
+            #maintenance-center .mt-reason { color:var(--mt-muted); }
+            #maintenance-center .mt-action { color:#0f6e56; font-weight:600; }
+            #maintenance-center .mt-action.none { color:var(--mt-muted); font-weight:400; }
+            #maintenance-center .mt-grade { display:inline-block; min-width:18px; padding:1px 6px; border-radius:5px; background:#eef2f7; color:#55637a; font-size:10px; font-weight:800; text-align:center; }
+            #maintenance-center .mt-presets { display:flex; flex-wrap:wrap; gap:8px; padding:12px 16px; border-bottom:1px solid var(--mt-line); }
+            #maintenance-center .mt-preset { padding:7px 13px; border:1px solid #d5deea; border-radius:999px; background:#fff; color:var(--mt-ink); font-size:11px; font-weight:700; cursor:pointer; }
+            #maintenance-center .mt-preset.active { border-color:#72a9a3; background:#eaf5f2; color:#0b5f52; }
+            #maintenance-center .mt-matrix-wrap { overflow-x:auto; }
+            #maintenance-center .mt-matrix input { width:74px; height:32px; padding:0 9px; border:1px solid #d5deea; border-radius:6px; color:var(--mt-ink); font-size:12px; }
+            #maintenance-center .mt-matrix-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-top:1px solid var(--mt-line); background:#f8fafc; }
+            #maintenance-center .mt-matrix-foot span { color:var(--mt-muted); font-size:11px; }
+            #maintenance-center .mt-output-row { display:flex; align-items:center; gap:12px; padding:11px 16px; border-bottom:1px solid var(--mt-line); font-size:12px; }
+            #maintenance-center .mt-output-row:last-child { border-bottom:0; }
+            #maintenance-center .mt-output-row.done { color:var(--mt-muted); }
+            #maintenance-center .mt-output-main { min-width:0; flex:1; }
+            #maintenance-center .mt-output-main b { display:block; color:var(--mt-ink); font-size:12px; }
+            #maintenance-center .mt-output-main small { display:block; margin-top:4px; color:var(--mt-muted); font-size:11px; }
+            #maintenance-center .mt-badge { padding:2px 8px; border-radius:999px; background:#eaf5f2; color:#0b5f52; font-size:10px; font-weight:800; white-space:nowrap; }
+            #maintenance-center .mt-preview { margin-top:6px; padding:15px 17px; border:1px solid var(--mt-line); border-radius:10px; background:#fff; }
+            #maintenance-center .mt-preview h3 { margin:0 0 8px; color:var(--mt-ink); font-size:13px; }
+            #maintenance-center .mt-preview p { margin:0 0 8px; color:var(--mt-muted); font-size:12px; }
+            #maintenance-center .mt-preview ul { margin:0; padding-left:20px; font-size:12px; }
+            .todo-source-badge { padding:1px 7px; border-radius:999px; background:#eaf5f2; color:#0b5f52; font-size:10px; font-weight:800; }
+          

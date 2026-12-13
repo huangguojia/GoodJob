@@ -1,0 +1,214 @@
+        <div class="view" id="auto-reply">
+          <style>
+            /* 自动回复 Bot：左侧规则、右侧待回复+记录。窄屏（<1180px）自动堆叠。 */
+            .ar-shell{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 108px);min-height:600px;}
+            .ar-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-xs);flex-wrap:wrap;}
+            .ar-title b{display:block;font-size:15px;color:var(--ink);}
+            .ar-title span{display:block;margin-top:3px;font-size:12px;color:var(--muted);max-width:640px;line-height:1.5;}
+            .ar-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+            .ar-mode{display:inline-flex;padding:3px;background:var(--surface-2);border-radius:9px;}
+            .ar-mode-btn{border:none;background:transparent;padding:6px 11px;border-radius:7px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;}
+            .ar-mode-btn.active{background:var(--surface);color:var(--brand);box-shadow:var(--shadow-xs);}
+            .ar-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text);cursor:pointer;user-select:none;}
+            .ar-switch input{position:absolute;opacity:0;pointer-events:none;}
+            .ar-switch span{position:relative;width:38px;height:21px;border-radius:999px;background:var(--surface-3);transition:.16s;flex:none;}
+            .ar-switch span::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:var(--shadow-xs);transition:.16s;}
+            .ar-switch input:checked + span{background:var(--green);}
+            .ar-switch input:checked + span::after{transform:translateX(17px);}
+            .ar-switch em{font-style:normal;font-weight:600;color:var(--muted);}
+            .ar-switch input:checked ~ em{color:var(--green);}
+            .ar-primary{height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--brand);background:var(--brand);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;}
+            .ar-primary:hover{background:var(--brand-strong);}
+            .ar-ghost{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;}
+            .ar-ghost:hover{border-color:var(--brand);color:var(--brand);}
+            .ar-strip{display:flex;gap:10px;flex-wrap:wrap;}
+            /* 告警：能自己判断的故障直接摊在顶上，不让「看起来一切正常」 */
+            .ar-alerts{display:flex;flex-direction:column;gap:6px;}
+            .ar-alert{display:flex;align-items:flex-start;gap:9px;padding:9px 12px;border:1px solid #fecaca;border-radius:10px;background:var(--rose-tint);font-size:12px;color:var(--ink);line-height:1.5;}
+            .ar-alert.is-warn{border-color:#fde68a;background:var(--amber-tint);}
+            .ar-alert i{width:7px;height:7px;border-radius:50%;background:var(--rose);margin-top:6px;flex:none;}
+            .ar-alert.is-warn i{background:var(--amber);}
+            .ar-alert b{font-weight:700;}
+            .ar-alert span{color:var(--muted);}
+            /* 七个进步指标：一眼看它有没有在变好 */
+            .ar-metrics{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;}
+            .ar-metric{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);}
+            .ar-metric b{display:block;font-size:15px;font-weight:700;color:var(--ink);}
+            .ar-metric span{display:block;margin-top:2px;font-size:10.5px;color:var(--muted);}
+            .ar-metric.is-bad b{color:var(--rose);}
+            .ar-metric.is-good b{color:var(--green);}
+            .ar-chip{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--text);}
+            .ar-chip i{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none;}
+            .ar-chip.is-ok i{background:var(--green);}
+            .ar-chip.is-warn i{background:var(--amber);}
+            .ar-chip.is-bad i{background:var(--rose);}
+            .ar-grid{display:grid;grid-template-columns:300px minmax(0,1fr) 330px;gap:12px;min-height:0;flex:1;}
+            .ar-panel{display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-xs);min-height:0;overflow:auto;}
+            .ar-panel h3{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:700;color:var(--ink);}
+            .ar-panel h3 em{font-style:normal;font-size:11px;font-weight:700;color:var(--brand);background:var(--brand-tint);border-radius:999px;padding:1px 7px;}
+            .ar-panel h3 + h3{margin-top:6px;padding-top:12px;border-top:1px solid var(--line-soft);}
+            .ar-form{display:flex;flex-direction:column;gap:9px;}
+            .ar-field{display:flex;flex-direction:column;gap:4px;}
+            .ar-field label{font-size:11.5px;color:var(--muted);}
+            .ar-field input[type=number],.ar-field input[type=text],.ar-field select,.ar-field textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;color:var(--text);background:var(--surface);}
+            .ar-field textarea{resize:vertical;min-height:56px;line-height:1.5;}
+            .ar-row{display:flex;gap:8px;}
+            .ar-row > .ar-field{flex:1;}
+            .ar-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);}
+            .ar-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+            .ar-item{padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);}
+            .ar-item-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+            .ar-item-head b{font-size:12.5px;color:var(--ink);}
+            /* 客户名是可点入口：点了直接进「即刻沟通」的这条会话 */
+            .ar-name-link{padding:0;border:none;background:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;text-align:left;}
+            .ar-name-link:hover{color:var(--brand);text-decoration:underline;}
+            .ar-item-head time{margin-left:auto;font-size:11px;color:var(--muted);}
+            .ar-tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--surface);}
+            .ar-tag.sent{color:var(--green);border-color:#bbf7d0;background:var(--green-tint);}
+            .ar-tag.draft{color:var(--amber);border-color:#fde68a;background:var(--amber-tint);}
+            .ar-tag.skipped{color:var(--muted);}
+            .ar-tag.stopped,.ar-tag.failed{color:var(--rose);border-color:#fecaca;background:var(--rose-tint);}
+            .ar-quote{margin:6px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5;}
+            .ar-quote b{color:var(--text);font-weight:600;}
+            .ar-reply{margin:6px 0 0;font-size:12px;color:var(--text);line-height:1.6;white-space:pre-wrap;}
+            .ar-note{margin:6px 0 0;font-size:11.5px;color:var(--amber);line-height:1.5;}
+            .ar-note.is-bad{color:var(--rose);}
+            .ar-tag.is-warn{color:var(--amber);border-color:#fde68a;background:var(--amber-tint);}
+            .ar-bubbles{display:flex;flex-direction:column;gap:4px;margin-top:6px;}
+            .ar-bubbles .ar-reply{margin:0;background:var(--surface-2,#f6f6f4);border:1px solid var(--line);border-radius:10px;padding:5px 9px;max-width:88%;}
+            .ar-item-actions{display:flex;gap:6px;margin-top:8px;}
+            .ar-empty{padding:16px;border:1px dashed var(--line);border-radius:10px;text-align:center;font-size:12px;color:var(--muted);}
+            .ar-toggle{font-size:11.5px;color:var(--brand);background:none;border:none;cursor:pointer;padding:0;}
+            /* 知识库推荐：推荐条目按「为什么推荐」写，不按分数排序就完了 */
+            .ar-kb .ar-item{background:var(--surface);}
+            .ar-match{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
+            .ar-chip-sm{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--brand-tint);color:var(--brand);}
+            .ar-snippet{margin:6px 0 0;font-size:11.5px;color:var(--text);line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
+            .ar-snippet.is-open{display:block;-webkit-line-clamp:unset;}
+            .ar-gap{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);}
+            .ar-gap b{font-size:12px;color:var(--ink);}
+            .ar-gap span{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            .ar-gap em{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:700;color:var(--brand);background:var(--brand-tint);border-radius:999px;padding:1px 6px;}
+            .ar-cover{margin:6px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted);}
+            .ar-cover.is-good{color:var(--green);}
+            .ar-cover.is-thin{color:var(--amber);}
+            .ar-cover.is-none{color:var(--rose);}
+            @media (max-width:1500px){.ar-grid{grid-template-columns:280px minmax(0,1fr);}.ar-kb{grid-column:1/-1;max-height:460px;}}
+            @media (max-width:1180px){.ar-grid{grid-template-columns:1fr;}.ar-shell{height:auto;}.ar-metrics{grid-template-columns:repeat(4,minmax(0,1fr));}}
+          </style>
+          <div class="ar-shell">
+            <header class="ar-head">
+              <div class="ar-title">
+                <b>自动回复 Bot</b>
+                <span>客户来消息、业务员没接时，Bot 用你的知识库和模型先回一条。模型不通就停下，绝不用模板冒充；价格、折扣、投诉类一律交回人工。</span>
+              </div>
+              <div class="ar-head-actions">
+                <div class="ar-mode" role="group" aria-label="回复模式">
+                  <button type="button" class="ar-mode-btn" data-ar-mode="draft">先出草稿待批</button>
+                  <button type="button" class="ar-mode-btn" data-ar-mode="auto">通过守卫直接发</button>
+                </div>
+                <label class="ar-switch" title="总开关">
+                  <input type="checkbox" id="arEnabled" />
+                  <span></span>
+                  <em id="arEnabledText">未开启</em>
+                </label>
+                <button type="button" class="ar-primary" id="arRunBtn">现在检查一遍</button>
+              </div>
+            </header>
+
+            <div class="ar-alerts" id="arAlerts" hidden></div>
+
+            <div class="ar-strip">
+              <div class="ar-chip" id="arChipIntel"><i></i><span>模型：检查中…</span></div>
+              <div class="ar-chip" id="arChipChannel"><i></i><span>通道：检查中…</span></div>
+              <div class="ar-chip" id="arChipStats"><i></i><span>今日：—</span></div>
+              <div class="ar-chip" id="arChipStyle"><i></i><span>风格库：检查中…</span></div>
+            </div>
+
+            <div class="ar-metrics" id="arMetrics"></div>
+
+            <div class="ar-grid">
+              <section class="ar-panel">
+                <h3>回复规则</h3>
+                <div class="ar-form">
+                  <div class="ar-row">
+                    <div class="ar-field">
+                      <label for="arDelay">收到后等待（秒）</label>
+                      <input type="number" id="arDelay" min="0" max="3600" step="10" />
+                    </div>
+                    <div class="ar-field">
+                      <label for="arInterval">同客最小间隔（分）</label>
+                      <input type="number" id="arInterval" min="0" max="1440" step="5" />
+                    </div>
+                  </div>
+                  <div class="ar-row">
+                    <div class="ar-field">
+                      <label for="arStart">活跃开始</label>
+                      <select id="arStart"></select>
+                    </div>
+                    <div class="ar-field">
+                      <label for="arEnd">活跃结束</label>
+                      <select id="arEnd"></select>
+                    </div>
+                  </div>
+                  <div class="ar-row">
+                    <div class="ar-field">
+                      <label for="arLimit">每日上限（条）</label>
+                      <input type="number" id="arLimit" min="1" max="500" />
+                    </div>
+                    <div class="ar-field">
+                      <label for="arMaxChars">硬上限（风格规则优先）</label>
+                      <input type="number" id="arMaxChars" min="80" max="2000" step="20" />
+                    </div>
+                  </div>
+                  <div class="ar-row">
+                    <div class="ar-field">
+                      <label for="arStyleMin">风格分下限</label>
+                      <input type="number" id="arStyleMin" min="0" max="100" step="5" />
+                    </div>
+                    <div class="ar-field">
+                      <label for="arAlertAfter">超时告警（分）</label>
+                      <input type="number" id="arAlertAfter" min="1" max="240" step="1" />
+                    </div>
+                  </div>
+                  <div class="ar-field">
+                    <label for="arSignature">落款（仅关闭风格自检时用）</label>
+                    <input type="text" id="arSignature" maxlength="120" placeholder="他不写落款，留空最像" />
+                  </div>
+                  <div class="ar-field">
+                    <label for="arKeywords">转人工关键词（逗号分隔）</label>
+                    <textarea id="arKeywords" maxlength="600" placeholder="投诉, 退款, 索赔, 律师, refund, lawsuit"></textarea>
+                  </div>
+                  <label class="ar-check"><input type="checkbox" id="arEscalatePrice" /> 价格 / 折扣类询问也转人工</label>
+                  <div class="ar-field">
+                    <label for="arModel">指定模型（留空＝用首选）</label>
+                    <input type="text" id="arModel" maxlength="120" placeholder="留空自动选「AI 模型配置」里的首选" />
+                  </div>
+                </div>
+                <button type="button" class="ar-primary" id="arSaveBtn">保存规则</button>
+                <p class="ar-quote" id="arSaveHint"></p>
+              </section>
+
+              <section class="ar-panel">
+                <h3>等回复的客户 <em id="arPendingCount">0</em> <button type="button" class="ar-toggle" id="arRefreshBtn">刷新</button></h3>
+                <ul class="ar-list" id="arPendingList"></ul>
+                <h3>回复记录</h3>
+                <ul class="ar-list" id="arLogList"></ul>
+              </section>
+
+              <section class="ar-panel ar-kb">
+                <h3>知识库推荐 <em id="arKbCount">0</em></h3>
+                <div class="ar-field">
+                  <label for="arKbWho">看哪个客户的会话</label>
+                  <select id="arKbWho"></select>
+                </div>
+                <p class="ar-quote" id="arKbInbound">选一个客户，看这条消息该引用哪几条资料。</p>
+                <p class="ar-cover" id="arKbCoverage"></p>
+                <ul class="ar-list" id="arKbList"></ul>
+                <h3>缺什么 <em id="arGapCount">0</em> <button type="button" class="ar-toggle" id="arGapBtn">重算</button></h3>
+                <p class="ar-quote" id="arGapNote"></p>
+                <ul class="ar-list" id="arGapList"></ul>
+              </section>
+            </div>
+          </div>
+        </div>

@@ -22,7 +22,8 @@ import { RealtimeHub } from "../realtime.js";
 import { CLI_MODEL_DEFAULT, CliEngine, AUTO_REPLY_SKILL, RESOURCE_SCOUT_SKILL, cliSkillDirective, sanitizeCliEffort, sanitizeCliModel } from "./cli-engine.js";
 import type { CrmClient } from "./crm-client.js";
 import { normalizePhone } from "./crm-client.js";
-import { buildCrmContext, crmContextPayload, crmContextSystemLines, type CrmContext } from "./crm-context.js";
+import { buildCrmContext, crmContextPayload, crmContextSystemLines, fetchCustomerBrief, type CrmContext } from "./crm-context.js";
+import { assessHandoff, classifySalesStage, DEFAULT_AUTO_REPLY_STAGES, type SalesStage } from "./conversation-stage.js";
 import { extractJsonObject } from "./json-extract.js";
 import { TrainingLibraryService } from "./training-library-service.js";
 import { TranslationService } from "./translation.js";
@@ -1287,6 +1288,34 @@ export class AutoChatService {
       }
     }
 
+    // ── 阶段判断 + 人工接入闸门 ──────────────────────────────────────────────
+    // 在真正生成回复之前，先回答「客户现在在哪一步、这条能不能由 AI 自动处理」。
+    // 顺序刻意放在廉价检查（时间/限额）之后、耗时的生成之前：既不浪费一次生成，
+    // 也不会为每条消息都白打一次 CRM 接口。需要人工时一律 skip（留痕），不生成草稿。
+    const brief = await fetchCustomerBrief(this.crm, ownerUserId, {
+      phone: candidate.contactPhone,
+      displayName: candidate.contactName
+    });
+    const stageSignals = {
+      hasCrmRecord: Boolean(brief),
+      customerStage: brief?.stage,
+      lifecycleStatus: brief?.lifecycleStatus,
+      pipelineStage: brief?.pipelineStage,
+      activeDealCount: brief?.activeDealCount,
+      wonDealCount: brief?.wonDealCount,
+      grade: brief?.grade,
+      inboundText
+    };
+    const stage = classifySalesStage(stageSignals);
+    const handoff = assessHandoff(stageSignals, stage, {
+      escalateKeywords: settings.escalateKeywords,
+      amountThreshold: 0,
+      autoReplyStages: DEFAULT_AUTO_REPLY_STAGES
+    });
+    if (handoff.needsHuman) {
+      return skip(`【${stage.label}】${handoff.reason}`);
+    }
+
     const profile = settings.profileId ? await this.repository.getTrainingProfile(settings.profileId, ownerUserId) : null;
     if (!profile) return skip("尚未选择训练档案，无法生成回复");
     if (profile.status !== "ready") return skip("训练档案还没有可用话术样本，请先重新训练");
@@ -1294,13 +1323,15 @@ export class AutoChatService {
     const generated = await this.generateReply(ownerUserId, candidate, settings, profile);
     const threshold = settings.mode === "auto" ? settings.confidenceThreshold : 0;
     const shouldAutoSend = settings.mode === "auto" && generated.confidence >= threshold && !generated.blocked;
-    const reason = generated.blocked
+    const body = generated.blocked
       ? generated.reason
       : shouldAutoSend
         ? generated.reason || "自动发送"
         : settings.mode === "auto"
           ? `${generated.reason}（置信度 ${generated.confidence.toFixed(2)} / 门槛 ${threshold.toFixed(2)}，未达门槛只留草稿）`
           : `${generated.reason}（置信度 ${generated.confidence.toFixed(2)}，draft 模式只生成草稿）`;
+    // 阶段标签放在最前：业务员扫一眼就知道「这条是哪个阶段、AI 凭什么敢自动回」。
+    const reason = `【${stage.label}】${body}`;
 
     const draft = await this.repository.createAutoChatDraft({
       ownerUserId,

@@ -1035,9 +1035,11 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   app.post("/api/v1/imports/whatsapp-text/preview", asyncRoute(async (request, response) => {
     const input = z.object({
       content: z.string().min(1).max(1_500_000),
-      dateOrder: z.enum(["dmy", "mdy"]).default("dmy")
+      dateOrder: z.enum(["dmy", "mdy"]).default("dmy"),
+      /** 导出时间的时区（IANA）。不传按 UTC 解释，与老调用方一致。 */
+      timezone: z.string().trim().max(64).optional()
     }).parse(request.body);
-    const preview = previewWhatsAppHistory(input.content, input.dateOrder);
+    const preview = previewWhatsAppHistory(input.content, input.dateOrder, input.timezone ?? "");
     if (!preview.messageCount) throw new DomainError("WHATSAPP_HISTORY_EMPTY", 422, "没有识别到 WhatsApp 聊天消息，请检查导出格式和日期顺序");
     response.json(preview);
   }));
@@ -1048,11 +1050,18 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       displayName: z.string().trim().min(1).max(180),
       customerSender: z.string().trim().min(1).max(180),
       content: z.string().min(1).max(1_500_000),
-      dateOrder: z.enum(["dmy", "mdy"]).default("dmy")
+      dateOrder: z.enum(["dmy", "mdy"]).default("dmy"),
+      /**
+       * 导出时间的时区（IANA，如 `Asia/Shanghai`）。
+       *
+       * WhatsApp 的时间戳是**用户本地墙上时间**、不带时区，不传这里就只能当 UTC 存 ——
+       * 东八区会整体晚 8 小时，跟进同步的「今天」于是从昨天 16:00 开始算。
+       */
+      timezone: z.string().trim().max(64).optional()
     }).parse(request.body);
     if (!isE164PhoneNumber(input.phone)) throw new DomainError("PHONE_INVALID", 400, "客户号码必须使用 E.164 格式，例如 +491234567890");
     const account = await ownedAccount(request, input.accountId);
-    const parsed = parseWhatsAppHistory(input.content, input.dateOrder);
+    const parsed = parseWhatsAppHistory(input.content, input.dateOrder, input.timezone ?? "");
     if (!parsed.messages.length) throw new DomainError("WHATSAPP_HISTORY_EMPTY", 422, "没有识别到可导入的聊天消息");
     if (!parsed.messages.some((message) => message.sender === input.customerSender)) throw new DomainError("WHATSAPP_HISTORY_SENDER_NOT_FOUND", 422, "所选客户名称不存在于导出记录中");
     const contact = await repository.upsertContact({
@@ -1066,10 +1075,20 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     const conversation = await repository.ensureConversationForContact(contact.id);
     let imported = 0;
     let duplicates = 0;
+    let repaired = 0;
     for (const message of parsed.messages) {
       const providerMessageId = historyMessageId({ accountId: account.id, phone: input.phone, message });
-      if (await repository.findMessageByIdempotency(account.id, providerMessageId)) {
+      const existing = await repository.findMessageByIdempotency(account.id, providerMessageId);
+      if (existing) {
         duplicates += 1;
+        // 老数据（按 UTC 存的墙上时间）在重新导入时顺手校正到真实时刻。
+        // 幂等键用的是墙上时间，所以这里认得出的确实是同一条消息，只是时间口径旧了。
+        const wanted = Date.parse(message.occurredAt);
+        const current = Date.parse(existing.occurredAt);
+        if (Number.isFinite(wanted) && Number.isFinite(current) && Math.abs(wanted - current) >= 60_000) {
+          await repository.repairMessageOccurredAt(existing.id, message.occurredAt);
+          repaired += 1;
+        }
         continue;
       }
       await repository.createMessage({
@@ -1087,8 +1106,8 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     const intelligenceResult = await intelligence.analyzeConversation(conversation.id);
     realtime.publish("contact.upserted", account.id, contact);
     realtime.publish("conversation.upserted", account.id, await repository.getConversation(conversation.id));
-    await repository.audit("whatsapp.history.imported", "conversation", conversation.id, "success", { imported, duplicates, parsed: parsed.messages.length });
-    response.status(201).json({ contact, conversation: await repository.getConversation(conversation.id), imported, duplicates, parsed: parsed.messages.length, analysis: intelligenceResult.analysis });
+    await repository.audit("whatsapp.history.imported", "conversation", conversation.id, "success", { imported, duplicates, repaired, parsed: parsed.messages.length, timezone: input.timezone ?? null });
+    response.status(201).json({ contact, conversation: await repository.getConversation(conversation.id), imported, duplicates, repaired, parsed: parsed.messages.length, analysis: intelligenceResult.analysis });
   }));
   app.get(
     "/api/v1/conversations/:id/messages",
@@ -1158,7 +1177,18 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
    * 只读接口，不写 runs/items，也不写 CRM。
    */
   app.get("/api/v1/automation/followup-sync/preview", asyncRoute(async (request, response) => {
-    response.json(await followupSync.preview(request.crmIdentity!.userId));
+    // 时间段走 query：这是只读接口，为了两个日期改成 POST 会破坏「只读」的语义。
+    const query = z.object({
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+      /*
+       * 扩展按**浏览器时区**划自然日（它看到的就是本机墙上时间），这里默认按设置里的时区归类。
+       * 两边不一致时，边界那几个小时的消息会被双方各算一天、静默丢掉。让它带上，服务端再夹一次
+       * （只接受 Intl 解析得了的名字，见 `resolveTimezone`）。
+       */
+      tz: z.string().min(1).max(64).optional()
+    }).parse(request.query ?? {});
+    response.json(await followupSync.preview(request.crmIdentity!.userId, { from: query.from, to: query.to, timezone: query.tz }));
   }));
   app.put("/api/v1/automation/followup-sync/settings", asyncRoute(async (request, response) => {
     const input = z.object({
@@ -1174,10 +1204,19 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     if (!followupSync.configured) throw new DomainError("CRM_NOT_CONFIGURED", 409, "CRM 服务签名密钥尚未配置，无法同步客户跟进");
     // 侧边栏勾选后只同步选中的会话；不传（定时任务 / 旧的整批按钮）就是今天全部。
     const body = z.object({
-      conversationIds: z.array(z.string().min(1).max(200)).max(60).optional()
+      conversationIds: z.array(z.string().min(1).max(200)).max(60).optional(),
+      // 面板上选的时间段（缺省 = 今天）。服务端还会再夹一次（形状/颠倒/跨度 31 天）。
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+      // 与 preview 同一个口径：运行时也按扩展（浏览器）的时区划自然日。
+      tz: z.string().min(1).max(64).optional()
     }).parse(request.body ?? {});
     try {
-      response.json(await followupSync.run(request.crmIdentity!.userId, { trigger: "manual", conversationIds: body.conversationIds }));
+      response.json(await followupSync.run(request.crmIdentity!.userId, {
+        trigger: "manual",
+        conversationIds: body.conversationIds,
+        range: { from: body.from, to: body.to, timezone: body.tz }
+      }));
     } catch (error) {
       // 手动同步失败要如实回 502 + 原因：界面必须能区分「今天没内容」和「CRM 挂了」。
       throw new DomainError("FOLLOWUP_SYNC_FAILED", 502, error instanceof Error ? error.message : "同步失败");

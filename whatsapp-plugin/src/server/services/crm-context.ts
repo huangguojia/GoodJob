@@ -153,6 +153,29 @@ export function matchCustomer(
   return null;
 }
 
+/**
+ * 只取「这个客户是谁 + 他的阶段」——给**阶段判断/人工接入闸门**用的轻量版。
+ *
+ * 与 `buildCrmContext` 的区别：只打一次 `/api/customers`，不取报价、不取知识检索。
+ * 闸门只需要 stage / lifecycle / 成交笔数这几个字段就够做「该不该自动回」的判断，
+ * 没必要为了判断阶段就顺带把整包上下文都拉一遍（那会更慢、更贵）。
+ * 取不到（没配 CRM / 请求失败）一律返回 null，调用方按「无档案=新询盘」处理，绝不抛错。
+ */
+export async function fetchCustomerBrief(
+  client: CrmClient | undefined,
+  ownerUserId: string,
+  input: { phone?: string; displayName?: string }
+): Promise<CrmCustomerBrief | null> {
+  if (!client || !client.configured) return null;
+  try {
+    const payload = recordOf(await client.getJson(ownerUserId, "/api/customers", { query: { scope: "mine" } }));
+    const matched = matchCustomer(arrayOf(payload.customers), input);
+    return matched ? briefOf(matched.row) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function activitiesOf(row: Record<string, unknown>, limit = MAX_ACTIVITIES): CrmActivity[] {
   return arrayOf(row.activities)
     .map((raw) => {

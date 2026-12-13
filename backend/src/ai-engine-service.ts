@@ -45,8 +45,14 @@ export class EngineUnavailableError extends Error {
   }
 }
 
-function cliVersionOf(runner: { workbuddyVersion: string; codexVersion: string; museVersion?: string }, adapter: AiEngineAdapter) {
-  return adapter === "workbuddy" ? runner.workbuddyVersion : adapter === "muse" ? runner.museVersion || "" : runner.codexVersion;
+function cliVersionOf(
+  runner: { workbuddyVersion: string; codexVersion: string; museVersion?: string; antigravityVersion?: string },
+  adapter: AiEngineAdapter
+) {
+  if (adapter === "workbuddy") return runner.workbuddyVersion;
+  if (adapter === "muse") return runner.museVersion || "";
+  if (adapter === "antigravity") return runner.antigravityVersion || "";
+  return runner.codexVersion;
 }
 
 /**
@@ -80,7 +86,7 @@ export async function pickEngineRunner(
  * 指定了 runnerId 时仍然只在那台机器上找，不静默换机器。
  */
 export function chooseEngineRunner(
-  runners: Array<{ id: string; ownerId: string; displayName: string; online: boolean; capabilities: string[]; workspaces: string[]; workbuddyVersion: string; codexVersion: string; museVersion?: string; lastError: string }>,
+  runners: Array<{ id: string; ownerId: string; displayName: string; online: boolean; capabilities: string[]; workspaces: string[]; workbuddyVersion: string; codexVersion: string; museVersion?: string; antigravityVersion?: string; lastError: string }>,
   actor: SessionUser,
   settings: TeamAiEngineSettings
 ): EngineRunnerChoice {
@@ -137,7 +143,7 @@ function engineCliMissingError(
 }
 
 function runnerChoice(
-  runner: { id: string; ownerId: string; displayName: string; workspaces: string[]; workbuddyVersion: string; codexVersion: string; lastError?: string },
+  runner: { id: string; ownerId: string; displayName: string; workspaces: string[]; workbuddyVersion: string; codexVersion: string; museVersion?: string; antigravityVersion?: string; lastError?: string },
   actor: SessionUser,
   adapter: AiEngineAdapter,
   settings: TeamAiEngineSettings
@@ -170,6 +176,7 @@ export interface EngineRunnerSummary {
   workbuddyVersion: string;
   codexVersion: string;
   museVersion: string;
+  antigravityVersion: string;
 }
 
 /** 供设置页展示：当前可用（已配对）的本机 Runner 清单 */
@@ -186,7 +193,8 @@ export async function listEngineRunners(actor: SessionUser): Promise<EngineRunne
     workspaces: runner.workspaces,
     workbuddyVersion: runner.workbuddyVersion,
     codexVersion: runner.codexVersion,
-    museVersion: runner.museVersion
+    museVersion: runner.museVersion,
+    antigravityVersion: runner.antigravityVersion || ""
   }));
 }
 
@@ -235,6 +243,7 @@ export function classifyEngineCliIssue(message: string, adapter: AiEngineAdapter
   const text = String(message || "").trim();
   if (adapter === "codex") return classifyCodexCliIssue(text);
   if (adapter === "muse") return classifyMuseCliIssue(text);
+  if (adapter === "antigravity") return classifyAntigravityCliIssue(text);
   if (CLI_AUTH_SIGNATURE.test(text)) {
     return {
       code: "cli_auth_required",
@@ -312,6 +321,73 @@ function classifyMuseCliIssue(text: string): EngineCliIssue {
   };
 }
 
+/**
+ * Antigravity CLI（`agy`）版的故障话术。
+ *
+ * 三个高频坑都是 2026-12-01 在本机实测踩出来的：
+ *   - 凭证与 Antigravity 桌面端**不共享**，必须单独跑一次 `agy` 走 Google OAuth；
+ *   - agy 是 Go 程序，只认 HTTP(S)_PROXY 环境变量、不读 macOS 系统代理，
+ *     而宿主注入的会话级代理访问 Google 会 502，需要显式配 GOODJOB_ANTIGRAVITY_PROXY；
+ *   - 只读任务里模型想写文件会被 headless 自动拒绝，表现为"成功但空结果"，
+ *     这不是故障，是权限语义，要引导用户改成可写模式或去掉写操作。
+ */
+function classifyAntigravityCliIssue(text: string): EngineCliIssue {
+  if (/只是读|只读任务需要写权限|denied_actions|permission that headless/iu.test(text)) {
+    return {
+      code: "cli_failed",
+      title: "只读任务被 Antigravity 拒绝写入",
+      detail: `${text.slice(0, 180)}。headless 模式下 agy 不会交互式征求授权，需要写文件的工具直接被拒，所以没有产出。`,
+      command: "如果任务本来就该只读，去掉提示词里的写文件/建目录要求；如果确实要写，把该任务的执行模式改成可写（workspace_write）"
+    };
+  }
+  if (/eligibility check failed/iu.test(text)) {
+    return {
+      code: "cli_network",
+      title: "Antigravity 账号资格校验失败",
+      detail: `${text.slice(0, 160)}。agy 启动时要向 googleapis 做一次 loadCodeAssist 校验，代理不通或账号没有 Antigravity 权益都会卡在这里。`,
+      command: "① 终端执行 agy -p \"回复ok\" 复现　② curl -I https://daily-cloudcode-pa.googleapis.com/ 确认代理可达　③ 给 Runner 配 GOODJOB_ANTIGRAVITY_PROXY=http://127.0.0.1:<端口> 后重启"
+    };
+  }
+  if (CLI_AUTH_SIGNATURE.test(text) || /please sign in|authentication failed|not signed in/iu.test(text)) {
+    return {
+      code: "cli_auth_required",
+      title: "Antigravity CLI 当前登录态不可用",
+      detail: `agy 报「${text.slice(0, 160)}」。Antigravity 桌面端的登录态与 CLI **不共享**，CLI 需要自己授权一次；CRM 只要求这台机器的 agy 能用，不绑定具体账号。`,
+      command: "① 在那台机器的终端执行 agy --version 确认 CLI 可用　② 直接运行 agy，按提示在浏览器里用 Google 账号授权　③ 授权后执行 agy models 能看到模型列表即成功，再重试任务"
+    };
+  }
+  if (CLI_NETWORK_SIGNATURE.test(text) || /bad gateway|\b502\b|proxyconnect|loadCodeAssist/iu.test(text)) {
+    return {
+      code: "cli_network",
+      title: "Antigravity CLI 连不上 Google",
+      detail: `agy 无法访问 Google 服务（${text.slice(0, 160)}）。agy 不读 macOS 系统代理，只认环境变量；宿主注入的会话级代理会让它报 502。`,
+      command: "① 终端 curl -I https://daily-cloudcode-pa.googleapis.com/ 确认当前代理可达　② 给 Runner 配置 GOODJOB_ANTIGRAVITY_PROXY=http://127.0.0.1:<代理端口> 后重启 Runner　③ 没配这个变量时 Runner 会尝试读取系统代理，读不到才退回继承的环境变量"
+    };
+  }
+  if (CLI_TIMEOUT_SIGNATURE.test(text)) {
+    return {
+      code: "cli_timeout",
+      title: "Antigravity 执行超时",
+      detail: `${text.slice(0, 160)}。Gemini 高思考档（high/xhigh）单轮可以跑很久，代理慢时更明显。`,
+      command: "在「AI 引擎设置」里调大 CLI 超时秒数，或把 Antigravity 的思考档位从 xhigh 降到 medium/high 再试"
+    };
+  }
+  if (/model/iu.test(text) && /not (found|supported|available)|unknown|invalid|does not exist|不存在|不支持/iu.test(text)) {
+    return {
+      code: "cli_failed",
+      title: "Antigravity 不认识所选模型",
+      detail: `agy 报「${text.slice(0, 160)}」。可用模型随账号套餐变化，不同账号看到的清单不一样。`,
+      command: "在那台机器执行 agy models 看当前账号可用的模型 id，再把「AI 引擎设置」里的 Antigravity 模型改成其中之一，或清空以跟随账号默认"
+    };
+  }
+  return {
+    code: "cli_failed",
+    title: "Antigravity 执行失败",
+    detail: text ? text.slice(0, 200) : "agy 没有返回可用的错误信息。",
+    command: "先在终端执行 agy -p \"只回四个字：连接成功\" --output-format json 确认 CLI 本身可用，再重试"
+  };
+}
+
 /** Codex CLI 版的故障话术：凭据在 ~/.codex，登录用 `codex login`，模型在 ~/.codex/config.toml */
 function classifyCodexCliIssue(text: string): EngineCliIssue {
   if (CLI_AUTH_SIGNATURE.test(text)) {
@@ -372,7 +448,7 @@ export function engineRunnerOfflineIssue(hint: string, code = ""): EngineCliIssu
     code: "cli_failed",
     title,
     detail: hint || "CRM 里没有在线的本地 Runner，任务无法派给本机 CLI。",
-    command: "cd ~/Desktop/GoodJob_private/goodjob-runner && node dist/cli.js start（或在系统里重新启动 com.goodjob.local-runner 服务）"
+    command: "cd ~/Desktop/GoodJob/GoodJob_private/goodjob-runner && node dist/cli.js start（或在系统里重新启动 com.goodjob.local-runner 服务）"
   };
 }
 
@@ -441,7 +517,13 @@ export async function enqueueEngineCliTask(
    * 调用方用 engineCliProfile(settings, choice.adapter) 取：WorkBuddy 与 Codex 的模型命名不同，
    * 必须按实际派给的 CLI 取值（Runner 两个适配器都解析同一行标记）。
    */
-  profile: { model?: string; effort?: string } = {}
+  profile: { model?: string; effort?: string } = {},
+  /**
+   * 执行档位：
+   * - read_only（默认）→ Runner 用 `--permission-mode plan`，CLI 只能规划，执行 skill 里的命令必然被拒；
+   * - trusted → `--permission-mode bypassPermissions`，只给「必须真正跑命令」的无值守任务（线索同步）。
+   */
+  executionMode: "read_only" | "workspace_write" | "trusted" = "read_only"
 ): Promise<RunnableEngineCliTask> {
   const service = getLocalRunnerService();
   if (!service) {
@@ -452,7 +534,7 @@ export async function enqueueEngineCliTask(
     adapter: choice.adapter,
     prompt: applyCliProfileToPrompt(adaptEngineCliPromptForAdapter(prompt, choice.adapter), profile),
     workspace: choice.workspace,
-    executionMode: "read_only",
+    executionMode,
     timeoutSeconds
   });
   return {

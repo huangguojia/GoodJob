@@ -1,6 +1,6 @@
 // ECORE 折线生成回归：单点、90 天多点、量程覆盖、空输入
 import assert from "node:assert/strict";
-import { ecLineChart, ecNiceMax } from "./modules/ec-charts";
+import { ecAxisMax, ecLineChart, ecNiceMax } from "./modules/ec-charts";
 
 assert.equal(ecLineChart({ points: [], series: [] }), "", "空输入必须返回空串");
 const one = ecLineChart({
@@ -44,5 +44,26 @@ assert.equal((light.match(/<path /g) || []).length, 4, "三条线 + 1 个面积�
 assert.equal(ecNiceMax(7), 10);
 assert.equal(ecNiceMax(37), 50);
 assert.equal(ecNiceMax(120), 200);
+
+// 量程回归：ecNiceMax 只保证"装得下"，直接当量程会给出 500 → 刻度 125/375 这种非整读数。
+// 轴一定要按「步长 × 格数」算，这里锁住几个真实出现过的量级。
+assert.equal(ecAxisMax(214).max, 250, "214 应得 250（刻度 0/50/…/250）");
+assert.equal(ecAxisMax(214).step, 50);
+assert.equal(ecAxisMax(41).max, 50);
+assert.equal(ecAxisMax(1).max, 5, "极小值也要有 5 格");
+assert.equal(ecAxisMax(6).max, 10);
+// 刻度标签不能出现小数（2.5 这种步长要放大成 5）
+const tight = ecLineChart({
+  points: [
+    { label: "12-01", values: [96, 12, 5], tips: ["a", "b", "c"] },
+    { label: "12-02", values: [214, 31, 23], tips: ["d", "e", "f"] }
+  ],
+  series: [{ color: "#6366f1", area: true }, { color: "#10b981" }, { color: "#f59e0b" }],
+  gridColor: "#e4eaf3",
+  labelColor: "#94a3b8"
+});
+const axisLabels = [...tight.matchAll(/text-anchor="end">([^<]+)</g)].map((m) => m[1]);
+assert.deepEqual(axisLabels, ["0", "50", "100", "150", "200", "250"], "刻度必须是整数且贴合数据");
+assert.ok(!axisLabels.some((label) => label.includes(".")), "刻度不能带小数点");
 
 console.log("ECORE 折线生成回归：全部通过");

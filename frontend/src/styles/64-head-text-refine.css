@@ -1,0 +1,244 @@
+/* 64-head-text-refine · 原 index.html <style> 块 36（id=head-text-refine） · 顺序由 styles/index.css 维系 */
+
+    /* ==================================================================
+       页头「右上方文字」统一精致化 · 2026-10-14
+       ------------------------------------------------------------------
+       体检结论：各视图右上角的统计/说明文字此前是 20 多套各自为政的样式——
+         字号 9 / 10 / 10.5 / 11 / 11.5 / 12 / 16 / 17 / 18 / 19 / 20 /
+              22 / 23 / 24px 共 14 档；
+         字重 400 / 500 / 600 / 700 / 800 / 900 六档混用（含 16px+900 的
+              「处理中 15」和 10px+900 的提成标签）；
+         灰色 5 套（绿灰 #6a7975、蓝灰 #728099、暖棕 #9b937f…），
+              prospect-list 甚至直接用 rgba(0,0,0,.6) 脱离主题；
+         products / shipments 还压着暖米黄径向底 + 琥珀色数字。
+       统一规范（冷调板岩 + 品牌靛蓝）：
+         标签 label 11px / 500 / #6b7d94 / letter-spacing .02em
+         数值 value 20px / 700 / #131c2e / tabular-nums / ls -.015em
+         说明 note  11px / 400 / #94a3b6
+         状态色只用于有意义的差异（异常/风险），0 值一律不着色。
+       ================================================================== */
+    :root {
+      --ht-label: #6b7d94;
+      --ht-value: #131c2e;
+      --ht-note: #94a3b6;
+      --ht-line: #e7ecf4;
+    }
+
+    /* ---------- 1. 标签（统计块上方的说明词） ---------- */
+    #customer-pool .customer-pool-summary span,
+    #pipeline .pipeline-summary-item span,
+    #pipeline .pipeline-summary-item small,
+    #outreach-journey .oj-summary span,
+    #outreach-journey .oj-summary small,
+    #plan-growth .plan-task-stats span,
+    #approval-center .approval-metric span,
+    #maintenance-center .mt-summary span,
+    #knowledge .file-center-metrics span,
+    #exam .exam-metric-strip span,
+    #agent-skills .agent-skills-summary span,
+    #commission .commission-kpi span,
+    #products .pc-stat-label,
+    #shipments .sh-stat-label,
+    #daily-reports .dy-stat span,
+    #prospect-list .lead-command-item span,
+    #prospect-list .lead-command-item small,
+    #lead-finder .lead-pool-summary .lead-command-item span,
+    #kb-training .kb-metrics span,
+    .dense-card span {
+      color: var(--ht-label);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .02em;
+      line-height: 1.35;
+      text-transform: none;
+      font-family: inherit;
+    }
+
+    /* ---------- 2. 数值（统计块的大数字） ---------- */
+    #customer-pool .customer-pool-summary b,
+    #pipeline .pipeline-summary-item b,
+    #outreach-journey .oj-summary b,
+    #plan-growth .plan-task-stats b,
+    #approval-center .approval-metric strong,
+    #maintenance-center .mt-summary b,
+    #knowledge .file-center-metrics b,
+    #exam .exam-metric-strip b,
+    #agent-skills .agent-skills-summary b,
+    #commission .commission-kpi b,
+    #products .pc-stat-num,
+    #shipments .sh-stat-num,
+    #daily-reports .dy-stat b,
+    #prospect-list .lead-command-item b,
+    #lead-finder .lead-pool-summary .lead-command-item b,
+    #kb-training .kb-metrics b,
+    .dense-card b {
+      color: var(--ht-value);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -.015em;
+      line-height: 1.15;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    /* ---------- 3. 辅助说明（数值下方的小字） ---------- */
+    #customer-pool .customer-pool-summary small,
+    #kb-training .kb-metrics small,
+    #approval-center .approval-metric small {
+      color: var(--ht-note);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0;
+      line-height: 1.35;
+    }
+    /* .dense-card 右上角的状态词（可复用 / 待完善）保留语义色，只统一字号字重 */
+    .dense-card small { font-size: 11px; font-weight: 600; letter-spacing: .01em; line-height: 1.3; }
+
+    /* ---------- 4. 统计卡容器：统一内边距与描边 ---------- */
+    #customer-pool .customer-pool-summary > div,
+    #maintenance-center .mt-summary > div,
+    #knowledge .file-center-metrics > div,
+    #kb-training .kb-metrics > div,
+    #agent-skills .agent-skills-summary > div { padding: 13px 16px; }
+    .dense-card { border-color: var(--ht-line); }
+    #maintenance-center .mt-summary,
+    #knowledge .file-center-metrics,
+    #kb-training .kb-metrics,
+    #agent-skills .agent-skills-summary { border-color: var(--ht-line); }
+
+    /* ---------- 5. 产品维护 / 发货跟踪：暖米黄 → 冷调石板 ---------- */
+    #products, #shipments {
+      --pc-paper: #f6f8fc;
+      --pc-paper-2: #ffffff;
+      --pc-line: #e7ecf4;
+      --pc-line-2: #eff3f9;
+      --pc-muted: #6b7d94;
+      --pc-amber: var(--brand);
+      --pc-amber-soft: var(--brand-tint);
+    }
+    .pc-head, .sh-head {
+      background: radial-gradient(120% 130% at 100% 0%, #ffffff 0%, #f7f9fd 55%, #eef3fa 100%);
+      border-bottom-color: var(--ht-line);
+    }
+    .pc-head::after, .sh-head::after { background: radial-gradient(circle, rgba(99,102,241,.10), transparent 70%); }
+    .pc-stat, .sh-stat {
+      min-width: 88px;
+      padding: 11px 15px;
+      border-color: var(--ht-line);
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: none;
+    }
+    .pc-stat-amber { background: linear-gradient(160deg, #f4f6ff, #eaeeff); border-color: #d8defb; }
+    .pc-stat-amber .pc-stat-num { color: var(--brand-strong); }
+    .sh-stat-blue .sh-stat-num { color: #2f6fd0; }
+    .sh-stat-green .sh-stat-num { color: #1a8f5a; }
+    .sh-stat-red .sh-stat-num { color: #c0392b; }
+    .pc-badge { color: var(--brand-strong); background: var(--brand-tint); border-color: #d8defb; }
+    #daily-reports .dy-stat { border-color: var(--ht-line); }
+
+    /* ---------- 6. 报表页脚注（深底上的浅蓝粗体水印 → 轻量小字） ---------- */
+    #reports .report-hero small {
+      color: rgba(226, 233, 245, .62);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .06em;
+      line-height: 1.4;
+      text-transform: none;
+    }
+
+    /* ---------- 7. 开发信回流页：荧光黄 + 重复文案 ---------- */
+    #email-return-flow .deck-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: #8f9aab;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .05em;
+    }
+    #email-return-flow .deck-live b { color: #d3dbe8; font-weight: 600; }
+    #email-return-flow .deck-crumb { color: #6b7789; letter-spacing: .18em; }
+    #email-return-flow .deck-crumb b { color: #d3dbe8; }
+
+    /* ---------- 8. 线索页「处理中 / 垃圾箱」分段控件 ---------- */
+    #leads .lead-workspace-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--ht-line);
+      border-radius: 10px;
+      background: #f5f7fb;
+    }
+    #leads .lead-workspace-tabs button {
+      height: 28px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 7px;
+      color: var(--ht-label);
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0;
+      cursor: pointer;
+      transition: color .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    #leads .lead-workspace-tabs button:hover { color: var(--ht-value); background: rgba(255, 255, 255, .8); }
+    #leads .lead-workspace-tabs button.active {
+      color: var(--brand-strong);
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(19, 28, 46, .12);
+    }
+    #leads .lead-workspace-tabs b {
+      margin-left: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      opacity: .9;
+    }
+    #leads .lead-workspace-tabs button.active b { color: var(--brand); opacity: 1; }
+
+    /* ---------- 9. 零散「右上角小字」收口 ---------- */
+    /* 待办中心「实时同步」胶囊：10px/800 → 11px/600，冷底 + 语义绿点 */
+    #todo.todo-view .todo-live-state {
+      min-height: 28px;
+      padding: 0 10px;
+      border-color: var(--ht-line);
+      border-radius: 999px;
+      color: var(--ht-label);
+      background: #f6f8fc;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    #todo.todo-view .todo-live-state i { width: 6px; height: 6px; background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, .14); }
+    #todo.todo-view.todo-style-night .todo-live-state { border-color: #2b3f5c; color: #b6c6dc; background: #16223a; }
+
+    /* 对接中心页头右侧说明 */
+    #integration-center .integration-launcher-head p { color: var(--ht-label); font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+    #integration-center .integration-launcher-head > span { color: var(--ht-note); font-size: 11px; }
+
+    /* 技能中心 / 技能库 / 销售蒸馏 的小字 */
+    .ssc-card-head small { font-size: 11px; color: var(--ht-note); letter-spacing: .01em; }
+    #sales-distillation .sales-training-quality-empty { font-size: 11px; color: var(--ht-note); }
+
+    /* 工具箱徽章：10.5px/700 → 11px/600（保留各自的 --tc 语义色） */
+    .tool-card-badge { font-size: 11px; font-weight: 600; letter-spacing: .01em; padding: 2px 9px; }
+    .tool-card-desc { color: var(--ht-label); }
+    .view-sub { color: var(--ht-label); font-size: 12.5px; }
+
+    /* ---------- 10. 全局顶栏右上：账号 / 角色 ---------- */
+    .topbar .user-identity b { font-size: 13px; font-weight: 600; color: var(--ht-value); letter-spacing: .01em; }
+    .topbar .user-identity span { font-size: 11px; color: var(--ht-note); letter-spacing: .02em; }
+    /* 待办按钮的文字颜色由主规则 .top-pill 决定（跟主题色走），这里不再收敛成灰字 */
+
+    /* ---------- 11. 其余零散右上小字 ---------- */
+    #sales-skill-center .ssc-card-head small { font-size: 11px; color: var(--ht-note); letter-spacing: .01em; }
+    #lead-finder .lead-verification-kicker { color: var(--brand); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+    #problems .problem-result-count { color: var(--ht-label); font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+    #daily-reports .dy-date { color: var(--ht-label); font-size: 11px; font-weight: 500; }
+    #daily-reports .dy-date input { border-color: var(--ht-line); }
+  

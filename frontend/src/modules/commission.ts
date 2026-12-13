@@ -4,7 +4,7 @@
  * 由 prototype-api.ts 拆分而来：代码逐字迁移。本模块只包含函数、类型和字面量初始化的状态，
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
-import * as XLSX from "xlsx";
+import { loadXlsx } from "./xlsx-loader";
 import { closeModal, openModal, state } from "../prototype-api";
 import {
   type CommissionCalculation, type CommissionItem, type CommissionProduct, type CommissionRule,
@@ -683,6 +683,7 @@ async function toggleCommissionRule(id: string) {
 }
 
 async function exportCommission() {
+  const XLSX = await loadXlsx();
   const result = await api<{ exportJob: { id: string; rows: number }; rows: Record<string, unknown>[]; summaryRows: Record<string, unknown>[] }>("/api/commission/export", {
     method: "POST",
     body: JSON.stringify({

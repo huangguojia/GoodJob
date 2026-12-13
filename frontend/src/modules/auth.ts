@@ -5,6 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { activateNavView, closeModal, openModal, state, syncWorkspaceAccess } from "../prototype-api";
+import { startWaNavUnreadPolling } from "./whatsapp";
 import { type User } from "./models";
 import { refreshAll } from "./dashboard";
 import { escapeHtml, qs, qsa, roleLabel, storage } from "./shared";
@@ -19,6 +20,7 @@ export async function completeLogin(user: User) {
   applyAuthedUser(user);
   document.body.classList.add("is-authenticated");
   await refreshAll(user);
+  startWaNavUnreadPolling(true);
   activateNavView(state.iamCapabilities?.source === "platform" ? "platform-operations" : rememberedWorkspaceView(user));
   void recordLog({ level: "info", category: "auth", action: "login", message: `用户 ${user.name} 登录系统`, meta: { role: user.role } });
 }
@@ -90,15 +92,46 @@ export async function loginWithLocalAdmin() {
   await applyLoginResponse(result, result.email || "");
 }
 
+/** 桌面单机版：登录页预填出厂默认管理员，并提示账号密码 */
+async function applyDesktopDefaultLogin() {
+  type VersionInfo = { edition?: string; defaultLogin?: { email?: string; password?: string } };
+  let info: VersionInfo = {};
+  try {
+    info = await api<VersionInfo>("/api/system/version");
+  } catch {
+    return;
+  }
+  const login = info.defaultLogin;
+  if (!login?.email) return;
+  const emailEl = qs<HTMLInputElement>("#loginEmail");
+  const passEl = qs<HTMLInputElement>("#loginPassword");
+  if (emailEl) emailEl.value = login.email;
+  if (passEl && login.password) passEl.value = login.password;
+  const hint = qs<HTMLElement>("#localLoginHint");
+  if (hint) {
+    hint.textContent = `默认管理员：${login.email}　密码：${login.password || "见安装说明"}（登录后请在「设置」里修改密码）`;
+    hint.hidden = false;
+  }
+}
+
 /**
  * 登录页初始化：服务端说能用就显示「一键登录」；地址栏带 ?autologin=1 时直接进（单机版双击直达）。
+ * 地址栏带 ?login=1 时强制停在登录页（自动登录开着也能看登录页与内置账号）。
  */
 export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
+  if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+    const emailEl = qs<HTMLInputElement>("#loginEmail");
+    const passEl = qs<HTMLInputElement>("#loginPassword");
+    if (emailEl && !emailEl.value) emailEl.value = "admin@goodjob.com";
+    if (passEl && !passEl.value) passEl.value = "goodjob123";
+  }
+  await applyDesktopDefaultLogin();
   const button = qs<HTMLButtonElement>("#localLoginButton");
   if (!button) return;
-  let info: { enabled?: boolean; email?: string; autoLogin?: boolean } = {};
+  type LocalLoginInfo = { enabled?: boolean; email?: string; autoLogin?: boolean };
+  let info: LocalLoginInfo = {};
   try {
-    info = await api<{ enabled?: boolean; email?: string; autoLogin?: boolean }>("/api/auth/local-login");
+    info = await api<LocalLoginInfo>("/api/auth/local-login");
   } catch {
     return;
   }
@@ -118,7 +151,8 @@ export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
     document.body.classList.add("is-local-login");
   }
   const emailInput = qs<HTMLInputElement>("#loginEmail");
-  if (emailInput && !emailInput.value.trim() && info.email) emailInput.value = info.email;
+  // 只填账号：口令只在服务器文件里，接口不再下发，前端也永远不预填密码框。
+  if (emailInput && info.email) emailInput.value = info.email;
 
   const idleLabel = button.textContent || "一键登录";
   button.onclick = () => {
@@ -133,8 +167,10 @@ export async function initLocalOneClickLogin(options: { auto?: boolean } = {}) {
       });
   };
 
+  const params = new URLSearchParams(window.location.search);
   const wantsAuto = options.auto !== false
-    && (new URLSearchParams(window.location.search).get("autologin") === "1" || info.autoLogin === true);
+    && params.get("login") !== "1"
+    && (params.get("autologin") === "1" || info.autoLogin === true);
   if (wantsAuto) {
     // 自动登录只跑一次：清掉地址栏参数，退出登录后停留在登录页而不是又被踢回工作台。
     window.history.replaceState(null, "", window.location.pathname);
@@ -266,6 +302,7 @@ export const viewPermissionRequirements: Record<string, string> = {
   inbox: "message.read",
   knowledge: "training.read",
   "mail-center": "communication.read",
+  "social-douyin": "social.douyin.read",
   "kb-training": "training.read",
   exam: "training.read",
   "question-bank": "training.manage",
@@ -293,8 +330,12 @@ export function isPlatformOperator(user = state.user) {
   return Boolean(user && (user.role === "super_admin" || state.iamCapabilities?.source === "platform" || user.iamSource === "platform"));
 }
 
+/** 暂时下线的入口：侧栏不显示、也不能跳转进入（后端功能不受影响）。恢复时从这里删掉即可。 */
+const HIDDEN_WORKSPACE_VIEWS = new Set<string>(["auto-reply"]);
+
 export function canAccessWorkspaceView(view: string, user = state.user) {
   if (!user) return false;
+  if (HIDDEN_WORKSPACE_VIEWS.has(view)) return false;
   if (isPlatformOperator(user)) {
     return view === "platform-operations"
       && (!state.iamCapabilities || hasIamCapability("platform.dashboard.read"));

@@ -23,6 +23,8 @@ import { type CrmStore, getStore } from "../store.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import { assertCrmOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { twilioManager, whatsappWebManager } from "../whatsapp-service.js";
+import { registerGoldenGainWhatsAppRoutes } from "./whatsapp-gg.js";
+import { inferTargetLangByCountry, isMostlyChinese, translateWhatsappText } from "../whatsapp-translate.js";
 import { asyncRoute, createLeadFromSource, getAiConfig, ownedCustomersFor, sendProspectQualificationError, twilioWebhookUrl } from "../server-core.js";
 
 const weComCallbackLimiter = rateLimit({
@@ -730,7 +732,7 @@ export function registerCommunicationRoutes(app: Express) {
     } else if (body.direction === "outbound" && binding?.bindingMode === "web-scan") {
       try {
         delivered = binding.connectionStatus === "connected" && Boolean(binding.sessionData && binding.phoneNumber)
-          && await whatsappWebManager.sendMessage(binding.sessionData || "", binding.phoneNumber, body.content);
+          && (await whatsappWebManager.sendMessage(binding.sessionData || "", binding.phoneNumber, body.content)).ok;
       } catch {
         delivered = false;
       }
@@ -770,7 +772,7 @@ export function registerCommunicationRoutes(app: Express) {
     res.json({ ok: true });
   }));
 
-  // 对已有消息重新翻译(用户点击“翻译”按钮)
+  // 对已有消息重新翻译(用户点击“翻译”按钮，支持双引擎：AI 模型优先 + 免 Key 公共翻译兜底)
   app.post("/api/whatsapp/messages/:id/translate", requireAuth, asyncRoute(async (req, res) => {
     const store = getStore();
     const message = store.whatsappMessages.find((m) => m.id === req.params.id);
@@ -783,18 +785,17 @@ export function registerCommunicationRoutes(app: Express) {
       res.status(403).json({ message: "无权访问该消息" });
       return;
     }
-    if (isChineseText(message.content)) {
-      res.json({ message, skipped: true, reason: "中文无需翻译" });
+    const targetLang = isMostlyChinese(message.content)
+      ? inferTargetLangByCountry(customer.country || "")
+      : "zh-CN";
+    const result = await translateWhatsappText(req.user!, message.content, targetLang);
+    if (!result.translated) {
+      res.status(400).json({ message: "翻译失败，请检查网络连接或 AI 模型配置" });
       return;
     }
-    const translated = await translateToChinese(req.user!, message.content);
-    if (!translated) {
-      res.status(400).json({ message: "翻译失败，请检查是否已配置并启用 AI 模型" });
-      return;
-    }
-    message.contentTranslated = translated;
+    message.contentTranslated = result.translated;
     await store.persist();
-    res.json({ message });
+    res.json({ message, engine: result.engine, targetLang: result.targetLang });
   }));
 
   // 删除一条对话记录
@@ -944,7 +945,7 @@ export function registerCommunicationRoutes(app: Express) {
     }
     const status = whatsappWebManager.getClientStatus(clientId);
     if (binding.connectionStatus !== status) {
-      binding.connectionStatus = status;
+      binding.connectionStatus = status === "authenticating" ? "qr-pending" : status;
       if (status === "connected") binding.lastConnectedAt = new Date().toISOString();
       void getStore().persist();
     }
@@ -1049,6 +1050,15 @@ export function registerCommunicationRoutes(app: Express) {
         company: customer.company,
         whatsapp: customer.whatsapp || "",
         whatsappPhone: customer.whatsapp || store.whatsappBindings.find((binding) => binding.customerId === customer.id)?.phoneNumber || ""
+      })),
+      // 号码已在 CRM 线索里（用户手动加的）时，预演要说「追加跟进」而不是「新建线索」。
+      leadsOf: (user) => store.leads.filter((lead) => lead.ownerId === user.id).map((lead) => ({
+        id: lead.id,
+        phone: lead.phone || "",
+        whatsapp: "",
+        externalId: lead.externalId || "",
+        convertedCustomerId: lead.convertedCustomerId || "",
+        ownerId: lead.ownerId
       }))
     });
     res.json({ runDate: payload.runDate, items });
@@ -1090,6 +1100,15 @@ export function registerCommunicationRoutes(app: Express) {
         id: customer.id,
         whatsapp: customer.whatsapp || "",
         whatsappPhone: customer.whatsapp || store.whatsappBindings.find((binding) => binding.customerId === customer.id)?.phoneNumber || ""
+      })),
+      // 号码已在线索里（用户手动加的）→ 走追加线索跟进，绝不新建线索 / 写客户跟进。
+      leadsOf: (user) => store.leads.filter((lead) => lead.ownerId === user.id).map((lead) => ({
+        id: lead.id,
+        phone: lead.phone || "",
+        whatsapp: "",
+        externalId: lead.externalId || "",
+        convertedCustomerId: lead.convertedCustomerId || "",
+        ownerId: lead.ownerId
       })),
       aiConfig: (user) => getAiConfig(user),
       createLead: (user, input) => createLeadFromSource(user, input as Parameters<typeof createLeadFromSource>[1])
@@ -1296,4 +1315,6 @@ export function registerCommunicationRoutes(app: Express) {
     await store.persist();
     res.json({ message });
   }));
+
+  registerGoldenGainWhatsAppRoutes(app);
 }

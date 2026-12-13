@@ -25,11 +25,31 @@ assert.equal(update.statusSource, "carrier");
 assert.equal(update.syncError, "");
 assert.equal(update.trackingEvents.length, snapshot.events.length);
 
+// 生产档位但未配置 Token：自动回退本地轨迹，保证「有运单号即可查」。
 process.env.NODE_ENV = "production";
-const realProvider = getTrackingProvider("dhl");
+delete process.env.TRACKING_17TRACK_TOKEN;
+delete process.env.TRACKING_PROVIDER;
+const fallbackProvider = getTrackingProvider("dhl");
+assert.equal(fallbackProvider.name, "mock-carrier");
+const fallbackSnapshot = await fallbackProvider.query({
+  courier: "dhl",
+  trackingCode: "TEST-TRACKING-001"
+});
+assert.match(fallbackSnapshot.provider, /^mock:/u);
+
+// 显式强制真实 API 时才报 Token 缺失，便于排障。
+process.env.TRACKING_PROVIDER = "real";
+const forcedProvider = getTrackingProvider("dhl");
+assert.equal(forcedProvider.name, "17track");
 await assert.rejects(
-  () => realProvider.query({ courier: "dhl", trackingCode: "TEST-TRACKING-001" }),
+  () => forcedProvider.query({ courier: "dhl", trackingCode: "TEST-TRACKING-001" }),
   /未配置真实物流查询 Token/u
 );
+delete process.env.TRACKING_PROVIDER;
+
+// 配置 Token 后走真实 API。
+process.env.TRACKING_17TRACK_TOKEN = "test-token";
+assert.equal(getTrackingProvider("dhl").name, "17track");
+delete process.env.TRACKING_17TRACK_TOKEN;
 
 console.log("tracking provider tests: OK");

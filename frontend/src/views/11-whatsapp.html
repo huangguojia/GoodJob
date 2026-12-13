@@ -1,0 +1,260 @@
+        <div class="view" id="whatsapp">
+
+          <div class="gg-wa-shell">
+            <div class="gg-wa-topbar" role="note">
+              <div class="gg-wa-topbar-left">
+                <button class="gg-wa-navfold" id="ggWaNavFoldBtn" type="button" aria-pressed="false" title="收起左侧导航，给会话列表腾地方">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3" stroke-width="1.8"/>
+                    <path d="M9.4 5.4v13.2" stroke-width="1.6" opacity=".5"/>
+                    <rect class="gg-wa-navfold-col" x="4.7" y="6.1" width="3.6" height="11.8" rx="1.5" fill="currentColor" stroke="none" opacity=".34"/>
+                  </svg>
+                  <span class="gg-wa-navfold-txt">收起导航</span>
+                </button>
+                <span class="gg-wa-brand">
+                  <span class="gg-wa-brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4.1A8 8 0 1 1 20 11.5z"/></svg>
+                  </span>
+                  <strong class="gg-wa-brand-name">WhatsApp</strong>
+                </span>
+                <span class="gg-wa-status-chip">
+                  <span id="ggWaDot" class="gg-wa-dot"></span>
+                  <span id="ggWaStatusText">正在检测连接状态…</span>
+                </span>
+                <span id="ggWaHealthBadge" class="badge blue">内存检测中</span>
+              </div>
+              <div class="gg-wa-topbar-right">
+                <button class="gg-wa-pill-btn primary" id="ggWaTopRecoverBtn" type="button" hidden title="登录态还在，免扫码接回会话">立即恢复</button>
+                <details class="gg-wa-more" id="ggWaDetailMenu" hidden>
+                  <summary class="gg-wa-pill-btn">详情</summary>
+                  <div class="gg-wa-more-menu" style="width:300px;gap:6px;">
+                    <div id="ggWaDiscHint" style="font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;white-space:normal;line-height:1.55;"></div>
+                  </div>
+                </details>
+                <button class="gg-wa-pill-btn" id="ggWaNewChatBtn" type="button" title="给一个还没在 CRM 里的号码发起聊天">新聊天</button>
+                <button class="gg-wa-pill-btn" id="ggWaSyncChatsBtn" type="button" title="立即从手机同步最近的对话">同步对话</button>
+                <button class="gg-wa-pill-btn" id="ggWaSyncHistoryBtn" type="button" title="从手机/服务器补拉最近一周的全部对话，修复测试开发期间漏同步的消息">全量同步一周</button>
+                <button class="gg-wa-pill-btn" id="ggWaFollowupSyncAllBtn" type="button" title="按翻译插件逻辑批量汇总 WhatsApp 对话写入客户跟进 / 自动建线索">同步跟进</button>
+                <details class="gg-wa-more" id="ggWaMoreMenu">
+                  <summary class="gg-wa-pill-btn">连接设置</summary>
+                  <div class="gg-wa-more-menu">
+                    <div style="font-size:11.5px;font-weight:600;color:#64748b;">网络代理（可选）</div>
+                    <input id="ggWaProxyInput" type="text" placeholder="如 http://127.0.0.1:7890" style="width:100%;font-size:12px;padding:6px 9px;border-radius:8px;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+                      <button class="gg-wa-pill-btn primary" id="ggWaStartScanBtn" type="button" style="justify-content:center;">扫码绑定</button>
+                      <button class="gg-wa-pill-btn primary" id="ggWaRecoverBtn" type="button" hidden style="justify-content:center;">↻ 免扫码恢复</button>
+                      <button class="gg-wa-pill-btn" id="ggWaDisconnectBtn" type="button" hidden style="justify-content:center;color:#dc2626;border-color:#fecaca;">断开绑定</button>
+                      <button class="gg-wa-pill-btn" id="waKnowledgeToggleBtn" type="button" style="justify-content:center;">知识库素材</button>
+                    </div>
+                    <a class="gg-wa-pill-btn" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="justify-content:center;width:100%;">↗ 打开 WhatsApp 官方网页版</a>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div id="ggWaWakeBar" class="gg-wa-wakebar" hidden aria-live="polite"></div>
+
+            <section id="ggWaQrBox" hidden class="gg-wa-card" style="display:none;flex-direction:row;padding:16px 20px;align-items:center;gap:20px;flex-wrap:wrap;flex-shrink:0;">
+              <div id="ggWaQrImgWrap" style="width:210px;height:210px;border-radius:12px;border:1px solid #e5e7eb;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                <span style="font-size:12px;color:#64748b;">正在生成二维码…</span>
+              </div>
+              <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;">
+                <h3 style="margin:0;font-size:15px;">手机 WhatsApp 扫码登录（独立浏览器会话）</h3>
+                <p id="ggWaQrHint" style="margin:0;font-size:12.5px;color:#64748b;">打开手机 WhatsApp → 设置 → 已关联的设备 → 关联新设备，扫描左侧二维码。</p>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn" id="ggWaCancelScanBtn" type="button">取消扫码</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="instant-communication-state" id="instantCommunicationState" hidden aria-live="polite">
+              <div class="instant-communication-state-card">
+                <h2 id="instantCommunicationStateTitle">WhatsApp 原生工作台就绪</h2>
+                <p id="instantCommunicationStateMessage">已采用浏览器桥接扫码模式，登录期间保持常连，掉线自动重连。</p>
+                <div class="instant-communication-state-actions" id="instantCommunicationStateActions" hidden>
+                  <button class="btn primary" id="instantCommunicationRetry" type="button">重新连接</button>
+                </div>
+              </div>
+            </section>
+
+            <div id="ggWaChatGrid" class="gg-wa-grid">
+              <!-- 左栏：WhatsApp 会话（外观见 styles/75-whatsapp-telegram.css） -->
+              <aside class="gg-wa-card gg-wa-left">
+                <div class="gg-wa-left-head">
+                  <strong class="gg-wa-left-title">WhatsApp 会话</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" id="ggWaUnreadFilterBtn" class="gg-wa-filter-chip">仅看未读</button>
+                    <span id="ggWaThreadCount" class="gg-wa-left-count">0 个会话</span>
+                  </div>
+                </div>
+                <div class="gg-wa-tabs gg-wa-folder-tabs">
+                  <button type="button" class="gg-wa-tab active" data-gg-list-mode="chats">我的会话</button>
+                  <button type="button" class="gg-wa-tab" data-gg-list-mode="customers">CRM 客户</button>
+                </div>
+                <input id="ggWaThreadSearch" class="gg-wa-search" type="search" placeholder="搜索联系人、消息或号码">
+                <div id="ggWaThreadList" class="gg-wa-thread-list"></div>
+              </aside>
+
+              <!-- 中栏：对话消息流与发送区 -->
+              <section class="gg-wa-card gg-wa-center" id="ggWaChatPanel">
+                <div id="ggWaChatHead" class="gg-wa-chat-head">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                    <span id="ggWaActiveAvatar" class="gg-wa-avatar" style="background:#8ba7c4;color:#fff;width:42px;height:42px;font-size:15px;">W</span>
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;">
+                        <strong id="ggWaActiveTitle" class="gg-wa-chat-title">请选择左侧客户会话</strong>
+                        <span id="ggWaActiveStage" class="badge blue" style="font-size:11px;flex-shrink:0;" hidden></span>
+                      </div>
+                      <div id="ggWaActiveMeta" class="gg-wa-chat-meta">支持文字、图片、语音、视频、文件双向收发</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;flex-wrap:nowrap;">
+                    <label class="gg-wa-switch" title="收到客户外语消息自动翻译成中文">
+                      <input id="ggWaAutoTransIn" type="checkbox" checked style="margin:0;">
+                      <span>自动译中</span>
+                    </label>
+                    <button class="gg-wa-ghost-btn" id="ggWaTransAllBtn" type="button" style="height:28px;">译本会话</button>
+                    <a class="gg-wa-ghost-btn" id="ggWaOpenWebLink" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="height:28px;text-decoration:none;" hidden>官方直达</a>
+                  </div>
+                </div>
+
+                <div id="ggWaMessagesList" class="gg-wa-canvas">
+                  <div class="todo-history-empty">从左侧选择客户，或点击顶部「同步对话」拉取手机聊天记录</div>
+                </div>
+
+                <!-- 主流一体化聊天输入区（WeCom / Intercom / Slack 风格） -->
+                <div class="gg-wa-composer">
+                  <div id="ggWaEmojiPopover" class="gg-wa-emoji-pop" hidden>
+                    <div class="gg-wa-emoji-tabs" id="ggWaEmojiTabs">
+                      <button type="button" class="gg-wa-emoji-tab active" data-emoji-cat="frequent">常用</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="faces">表情</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="business">外贸商务</button>
+                      <button type="button" class="gg-wa-emoji-tab" data-emoji-cat="gestures">手势符号</button>
+                    </div>
+                    <div class="gg-wa-emoji-grid" id="ggWaEmojiGrid"></div>
+                  </div>
+                  <div class="gg-wa-toolbar">
+                    <div class="gg-wa-tool-group">
+                      <button class="gg-wa-icon-btn" id="ggWaEmojiBtn" type="button" title="插入表情" aria-label="插入表情">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickImageBtn" type="button" title="发送图片（单个 ≤30MB，也可直接拖进来）" aria-label="发送图片">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickFileBtn" type="button" title="发送文件（PDF / Excel / Word / ZIP，单个 ≤30MB）" aria-label="发送文件">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickVideoBtn" type="button" title="发送视频（≤30MB，超 16MB 自动压缩后发出）" aria-label="发送视频">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2.5"/><path d="m17 10 5-3v10l-5-3z"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaPickAudioBtn" type="button" title="发送语音文件（单个 ≤30MB）" aria-label="发送语音文件">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                      </button>
+                      <button class="gg-wa-icon-btn" id="ggWaRecordVoiceBtn" type="button" title="按住/点击录音" aria-label="录音">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                      </button>
+                      <input id="ggWaImageInput" type="file" accept="image/*" multiple hidden>
+                      <input id="ggWaAudioInput" type="file" accept="audio/*" hidden>
+                      <input id="ggWaVideoInput" type="file" accept="video/*" multiple hidden>
+                      <input id="ggWaFileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.csv" multiple hidden>
+                    </div>
+                    <div class="gg-wa-trans-group">
+                      <label title="输入中文直接发送时，自动翻译成目标外语发给客户" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#475569;cursor:pointer;">
+                        <input id="ggWaAutoTransOut" type="checkbox" style="margin:0;accent-color:#4f46e5;">
+                        <span>自动译外语</span>
+                      </label>
+                      <select id="ggWaTargetLang" class="gg-wa-lang-select">
+                        <option value="auto">目标语：自动</option>
+                        <option value="en">English (英语)</option>
+                        <option value="es">Español (西语)</option>
+                        <option value="fr">Français (法语)</option>
+                        <option value="de">Deutsch (德语)</option>
+                        <option value="ar">العربية (阿语)</option>
+                        <option value="ru">Русский (俄语)</option>
+                        <option value="ja">日本語 (日语)</option>
+                        <option value="pt">Português (葡语)</option>
+                      </select>
+                      <button class="gg-wa-ghost-btn" id="ggWaPreviewTransBtn" type="button">译成外语</button>
+                    </div>
+                    <button class="gg-wa-send-btn" id="ggWaSendBtn" type="button" title="发送（Enter）" aria-label="发送">
+                      <span>发送</span>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    </button>
+                  </div>
+                  <div id="ggWaBotDraftBar" class="gg-wa-bot-draft" hidden>
+                    <div class="gg-wa-bot-draft-head"><span>🤖 Bot 草稿</span><em id="ggWaBotDraftMeta"></em></div>
+                    <div id="ggWaBotDraftText" class="gg-wa-bot-draft-text"></div>
+                    <div class="gg-wa-bot-draft-actions">
+                      <button type="button" class="gg-wa-ghost-btn" data-gg-bot-draft="edit">填入输入框修改</button>
+                      <button type="button" class="gg-wa-ghost-btn is-primary" data-gg-bot-draft="send">直接发送</button>
+                      <button type="button" class="gg-wa-ghost-btn" data-gg-bot-draft="dismiss">忽略</button>
+                    </div>
+                  </div>
+                  <div id="ggWaQuoteBar" class="gg-wa-quote-bar" hidden style="display:none;margin-top:6px;">
+                    <div style="min-width:0;flex:1;">
+                      <strong id="ggWaQuoteSender" style="display:block;font-size:11px;color:#047857;">引用回复</strong>
+                      <div id="ggWaQuoteText" style="font-size:12px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+                    </div>
+                    <button type="button" id="ggWaQuoteCancelBtn" title="取消引用" style="border:none;background:none;color:#64748b;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;">✕</button>
+                  </div>
+                  <textarea id="ggWaComposerInput" class="gg-wa-textarea" rows="2" placeholder="输入消息，或粘贴图片 / 拖入文件发送…" title="Enter 发送 · Shift+Enter 换行 · 可直接拖入文件"></textarea>
+                </div>
+
+                <!-- 拖拽投放层：整个会话面板都是投放区，松手即发（样式在 styles/51-whatsapp.css） -->
+                <div id="ggWaDropMask" class="gg-wa-drop" hidden><div class="gg-wa-drop-card"><span class="gg-wa-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong id="ggWaDropTitle">松开即可发送</strong><span id="ggWaDropSub">图片 / 视频 / PDF / Office / ZIP · 单个 ≤30MB · 可一次拖多个</span></div></div>
+              </section>
+
+              <!-- 右栏：客户信息 / 推荐回复 / 知识库素材 / 快捷话术 -->
+              <aside class="gg-wa-card gg-wa-right gg-wa-panel" id="waKnowledgeDrawer">
+                <div class="gg-wa-panel-head">
+                  <strong class="gg-wa-panel-title">客户信息 &amp; 智能助手</strong>
+                  <button class="btn" id="waKnowledgeCloseBtn" type="button" style="display:none;">收起</button>
+                </div>
+                <div class="gg-wa-tabs gg-wa-tabs-4" id="ggWaSideTabs">
+                  <button type="button" class="gg-wa-tab active" data-gg-side-tab="reply">推荐回复</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="crm">客户信息</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="kb">素材库</button>
+                  <button type="button" class="gg-wa-tab" data-gg-side-tab="tpl">话术</button>
+                </div>
+
+                <div id="ggWaSideReply" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto;padding-right:2px;scrollbar-gutter:stable;">
+                  <div class="gg-wa-reply-head">
+                    <span class="gg-wa-ai-title">✨ AI 话术</span>
+                    <span id="ggWaAiSpeedBadge" class="gg-wa-ai-status" hidden></span>
+                    <span class="gg-wa-ai-spacer"></span>
+                    <button type="button" id="ggWaAiRefreshBtn" class="gg-wa-ai-refresh">↻ AI 精修</button>
+                  </div>
+                  <div id="ggWaSuggestStats" class="gg-wa-suggest-stats" hidden></div>
+                  <div id="ggWaAiChips" class="gg-wa-reply-list">
+                    <div class="todo-history-empty" style="padding:12px 0;font-size:11.5px;">选中左侧会话后，自动匹配知识库并生成 3 条话术…</div>
+                  </div>
+                </div>
+
+                <div id="ggWaSideCrm" hidden style="display:none;flex-direction:column;gap:8px;overflow:auto;flex:1;padding-right:2px;scrollbar-gutter:stable;">
+                  <div class="todo-history-empty" style="padding:14px 0;">选择左侧客户会话查看完整客户档案与跟进记录</div>
+                </div>
+
+                <div id="ggWaSideKb" hidden style="display:none;flex-direction:column;gap:8px;flex:1;min-height:0;">
+                  <input id="waKnowledgeSearchInput" type="search" placeholder="按型号、优势或关键词检索素材" style="font-size:12px;padding:6px 10px;border-radius:8px;">
+                  <div id="waKnowledgeList" style="display:flex;flex-direction:column;gap:8px;overflow:auto;flex:1;padding-right:2px;"></div>
+                </div>
+
+                <div id="ggWaSideTpl" hidden style="display:none;flex-direction:column;gap:8px;overflow:auto;flex:1;">
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>首次破冰 & 索要规格</strong><button class="btn" type="button" data-gg-tpl-fill="Hi, thanks for your inquiry! Could you share your target capacity, voltage/frequency, and destination port so we can send the exact configuration & quotation?">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">确认产能、电压频率与目的港，快速出精准配置方案。</div>
+                  </div>
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>发送试机视频 & 优势</strong><button class="btn" type="button" data-gg-tpl-fill="I am sharing our factory running video and key technical advantages for your review. We also provide 24h remote video support and 48h spare parts dispatch.">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">配合实拍视频打消质量与售后顾虑。</div>
+                  </div>
+                  <div class="gg-wa-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>竞品比价 · 拉齐配置</strong><button class="btn" type="button" data-gg-tpl-fill="Totally understand you are comparing options. Let us align the exact component list (motor, PLC, warranty) and 3-year operating cost (ROI) side by side for your team.">填入</button></div>
+                    <div style="color:#64748b;font-size:11.5px;">不贬低竞品，用配置口径与 3 年 TCO/ROI 稳住价格。</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+

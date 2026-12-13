@@ -10,7 +10,8 @@ import {
   type SalesTrainingMaturity, type SalesTrainingRun, type SalesTrainingSampleLabel, type SalesTrainingStatus
 } from "./models";
 import { amount, escapeHtml, qs, qsa, roleLabel } from "./shared";
-import { renderAgent, salesDistillationMetricLabel } from "./agent";
+import { salesDistillationMetricLabel } from "./agent-labels";
+import { withAgent } from "./view-chunks";
 import { api, toast } from "./ui";
 import { hasIamCapability } from "./auth";
 import { formatDateTime } from "./deals";
@@ -243,7 +244,7 @@ export async function activateSalesPlaybookFromUi(id: string, button: HTMLButton
     const result = await api<{ activation: SalesPlaybookActivation; activations: SalesPlaybookActivation[] }>(`/api/agent/sales-distillation/${encodeURIComponent(id)}/activate`, { method: "POST" });
     state.salesPlaybookActivations = result.activations || [result.activation];
     renderSalesDistillation();
-    renderAgent(state.agentRun);
+    withAgent((m) => m.renderAgent(state.agentRun));
     toast("已应用到你的 Agent 和客户守护");
   } catch (error) {
     toast(error instanceof Error ? error.message : "应用打法失败", "error");
@@ -258,7 +259,7 @@ export async function pauseSalesPlaybookFromUi(id: string, button: HTMLButtonEle
     const result = await api<{ activation: SalesPlaybookActivation; activations: SalesPlaybookActivation[] }>(`/api/agent/sales-distillation/activations/${encodeURIComponent(id)}/pause`, { method: "POST" });
     state.salesPlaybookActivations = result.activations || [result.activation];
     renderSalesDistillation();
-    renderAgent(state.agentRun);
+    withAgent((m) => m.renderAgent(state.agentRun));
     toast("当前蒸馏打法已停用");
   } catch (error) {
     toast(error instanceof Error ? error.message : "停用打法失败", "error");

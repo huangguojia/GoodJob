@@ -1,0 +1,106 @@
+/* 68-lead-world-clock · 线索「当地时刻」列 · 顺序由 styles/index.css 维系 */
+
+    /* ===== 诉求与口径 =====
+       客户那边现在几点、能不能打扰，要在列表上一眼看见，不用心算时差。
+       时区先按电话号码国家码定（最准、夏令时自动对），没号码才退回国家名；
+       作息口径与 KevinSaler / Lstarttalk 的跟进节奏一致：当地 08:00-20:00、周日不打扰。
+       表达：大字是当地时刻（等宽数字，逐分钟自己走字），小字是状态 ——
+             上班中（绿）可以直接发；已下班（灰）；深夜（更淡）；休息日（琥珀，别发）。
+       数字不跟着变绿：绿色留给状态词，颜色一多表格就吵。 */
+
+    /* 表格多出一列（10 列），列宽在这里统一收口，67 里那份 9 列的已作废。
+       总和 87% + 操作列 120px。挤出来的是「公司 21→20」「来源 10→8」「添加 9→8」，
+       这三列本来就是「能扫一眼就够」，而时刻/跟进两列必须完整不被省略号吃掉。 */
+    #leads .lead-desktop-table th:nth-child(1) { width: 20%; }
+    #leads .lead-desktop-table th:nth-child(2) { width: 9%; }
+    #leads .lead-desktop-table th:nth-child(3) { width: 8%; }
+    #leads .lead-desktop-table th:nth-child(4) { width: 7%; }
+    #leads .lead-desktop-table th:nth-child(5) { width: 12%; }
+    #leads .lead-desktop-table th:nth-child(6) { width: 8%; }
+    #leads .lead-desktop-table th:nth-child(7) { width: 8%; }
+    #leads .lead-desktop-table th:nth-child(8) { width: 11%; }
+    #leads .lead-desktop-table th:nth-child(9) { width: 4%; }
+    #leads .lead-desktop-table th:nth-child(10) { width: 120px; }
+
+    /* 公司列允许省略号：flex 子项不加 min-width:0 会把列顶穿，长邮箱会压到隔壁「下次跟进」上
+       （1280 这类中间宽度最容易出现；1600 时列宽够，看不出问题，所以以前没被发现）。 */
+    #leads .lead-desktop-table .company,
+    #leads .lead-desktop-table .company > div { min-width: 0; }
+    #leads .lead-desktop-table .company > div > span {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    /* 窄屏（601-1180）：10 列装进 800 多像素必然打架。试过强行 min-width 让它横滚，
+       结果「操作」列被推出视野，要横拖才能删线索，不如就地压缩。 */
+    @media (min-width: 601px) and (max-width: 1180px) {
+      #leads .lead-desktop-table td, #leads .lead-desktop-table th { padding-left: 7px; padding-right: 7px; }
+      #leads .lead-clock-cell b { font-size: 12px; }
+      #leads .lead-clock-cell span { font-size: 10px; }
+    }
+
+    /* 表头「当地时刻」四个字在 1180-1400 之间会被拆成两行（列宽 7% 刚好卡在中间），
+       单行更整齐；四个字比「下次跟进」短，不该先换行。 */
+    #leads .lead-desktop-table th:nth-child(4) { white-space: nowrap; }
+
+    #leads .lead-clock-cell { display: grid; gap: 3px; min-width: 0; }
+    #leads .lead-clock-cell b {
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .01em;
+      line-height: 1.05;
+    }
+    #leads .lead-clock-cell span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    /* 状态点：实心 = 可以发，空心 = 别发。比再多一行小字省地方，也更适合扫。 */
+    #leads .lead-clock-cell span::before {
+      content: "";
+      flex: 0 0 5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: .38;
+      box-shadow: inset 0 0 0 1px currentColor;
+    }
+    #leads .lead-clock-cell.is-work span { color: var(--green); font-weight: 600; }
+    #leads .lead-clock-cell.is-work span::before {
+      background: var(--green);
+      opacity: 1;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 14%, transparent);
+    }
+    #leads .lead-clock-cell.is-rest span { color: var(--amber); font-weight: 600; }
+    #leads .lead-clock-cell.is-rest span::before { background: transparent; opacity: 1; box-shadow: inset 0 0 0 1.5px currentColor; }
+    /* 下班/深夜：把时刻往后退一档，扫列表时「亮着的」就是现在能发的那些行 */
+    #leads .lead-clock-cell.is-off b { color: color-mix(in srgb, var(--ink) 62%, var(--muted)); }
+    #leads .lead-clock-cell.is-night b { color: color-mix(in srgb, var(--ink) 46%, var(--muted)); }
+    #leads .lead-clock-cell.is-night span { color: color-mix(in srgb, var(--muted) 82%, var(--surface)); }
+    #leads .lead-clock-cell.is-unknown b { color: color-mix(in srgb, var(--muted) 55%, var(--surface)); }
+    #leads .lead-clock-cell.is-unknown span { color: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
+    #leads .lead-clock-cell.is-unknown span::before { display: none; }
+
+    /* ===== 抽屉「联系与需求」里的那格。状态色只染值，标签保持灰，跟旁边 6 格排得齐 ===== */
+    #leadDrawer .info.info-clock b { font-variant-numeric: tabular-nums; }
+    #leadDrawer .info.info-clock.is-work b { color: var(--green); }
+    #leadDrawer .info.info-clock.is-rest b { color: var(--amber); }
+    #leadDrawer .info.info-clock.is-off b,
+    #leadDrawer .info.info-clock.is-night b { color: var(--muted); }
+    #leadDrawer .info.info-clock.is-unknown b { color: color-mix(in srgb, var(--muted) 62%, var(--surface)); }
+
+    /* ===== 移动卡片 meta ===== */
+    #leads .lead-mobile-meta i.lead-clock-meta { font-variant-numeric: tabular-nums; }
+    #leads .lead-mobile-meta i.lead-clock-meta.is-work { color: var(--green); background: var(--green-tint); font-weight: 600; }
+    #leads .lead-mobile-meta i.lead-clock-meta.is-rest { color: var(--amber); background: var(--amber-tint); font-weight: 600; }

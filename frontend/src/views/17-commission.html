@@ -1,0 +1,128 @@
+        <div class="view" id="commission">
+          <div class="page-head">
+            <div><h1>提成试算与对账</h1></div>
+            <div class="head-actions"><button class="btn" id="commissionProductButton" data-permission="commission.manage">产品维护</button><button class="btn" id="commissionExportButton" data-permission="commission.manage">导出对账</button><button class="btn primary" id="commissionRecalculateButton" data-permission="commission.manage">重新计算</button></div>
+          </div>
+          <div class="commission-shell">
+            <section class="commission-hero">
+              <div class="commission-month">
+                <span>对账月份</span>
+                <input id="commissionMonthInput" type="month">
+              </div>
+              <div class="commission-owner">
+                <span>查看人员</span>
+                <select id="commissionOwnerInput"></select>
+              </div>
+              <div class="commission-kpis" id="commissionKpis"></div>
+              <div class="commission-actions">
+                <button class="btn" id="commissionSyncDealsButton" data-permission="commission.manage">同步待核成交</button>
+                <button class="btn" id="commissionAddRecordButton" data-permission="commission.manage">新增计提记录</button>
+                <button class="btn" id="commissionAddManualItemButton" data-permission="commission.manage">提成调整</button>
+              </div>
+            </section>
+            <div class="commission-grid">
+              <section class="panel commission-record-panel">
+                <div class="commission-section-head">
+                  <div><h2>月度计提记录</h2></div>
+                  <div class="segmented" id="commissionRecordTabs"><button class="active" data-commission-filter="all">全部</button><button data-commission-filter="draft">待确认</button><button data-commission-filter="confirmed">已确认</button></div>
+                </div>
+                <div class="table-wrap commission-table-wrap">
+                  <table class="commission-table">
+                    <thead><tr><th>客户 / 产品</th><th>原币金额</th><th>结算金额</th><th>提成额</th><th>状态 / 来源</th><th>操作</th></tr></thead>
+                    <tbody id="commissionRecordRows"></tbody>
+                  </table>
+                </div>
+                <div id="commissionRecordCards" class="commission-record-cards"></div>
+              </section>
+              <aside class="commission-side">
+                <section class="panel commission-card">
+                  <div class="commission-section-head"><div><h2>计算结果</h2></div></div>
+                  <div id="commissionCalculationRows" class="commission-calc-list"></div>
+                </section>
+                <section class="panel commission-card">
+                  <div class="commission-section-head"><div><h2>产品规则</h2></div></div>
+                  <div id="commissionRuleRows" class="commission-rule-list"></div>
+                </section>
+              </aside>
+            </div>
+          </div>
+        </div>
+
+        <div class="view" id="leaderboard"></div>
+
+        <div class="view" id="reports">
+          <div class="page-head">
+            <div><h1>经营汇报</h1></div>
+            <div class="head-actions"><button class="btn" id="reportRefreshButton">刷新数据</button><button class="btn" id="reportNoteButton">汇报备注</button><button class="btn primary" id="reportExportButton">导出文本报告</button></div>
+          </div>
+
+          <div class="report-deck">
+            <section class="panel report-hero">
+              <div class="report-hero-top">
+                <small id="reportPeriod">正在读取统计期间</small>
+                <small id="reportGeneratedAt">GoodJob CRM · 正在生成</small>
+              </div>
+              <h2 id="reportHeadline">正在加载实时经营快照...</h2>
+              <p id="reportHeroNote"></p>
+              <div class="report-meta-line">
+                <span id="reportScope">范围：读取中</span>
+                <span id="reportAmountBasis">金额口径：读取中</span>
+                <span id="reportDataStatus">数据状态：读取中</span>
+              </div>
+              <div class="report-hero-metrics">
+                <div class="report-hero-metric"><span>阶段加权预测</span><div class="report-money-list" id="reportWeightedForecast"><b>--</b></div></div>
+                <div class="report-hero-metric"><span>本月预计成交</span><div class="report-money-list" id="reportExpectedAmount"><b>--</b></div></div>
+                <div class="report-hero-metric"><span>风险商机金额</span><div class="report-money-list" id="reportRiskAmount"><b>--</b></div></div>
+                <div class="report-hero-metric"><span>本月赢单率</span><div class="report-money-list" id="reportWinRate"><b>--</b></div></div>
+              </div>
+            </section>
+
+            <div class="report-summary" id="reportConclusions"><div class="summary-card"><strong>正在生成经营结论</strong><p>请稍候。</p></div></div>
+
+            <div class="ppt-grid">
+              <section class="ppt-panel">
+                <h2>销售漏斗实时分布</h2>
+                <div class="funnel-slide" id="reportFunnel"></div>
+              </section>
+
+              <section class="ppt-panel dark">
+                <h2>管理层关注事项</h2>
+                <div class="insight-list" id="reportActions"></div>
+                <button class="btn" id="reportRiskDetailButton" type="button">查看风险明细</button>
+              </section>
+            </div>
+
+            <div class="ppt-grid">
+              <section class="ppt-panel">
+                <h2>市场结构</h2>
+                <div class="donut-wrap">
+                  <div class="donut"></div>
+                  <div class="legend" id="reportMarket"></div>
+                </div>
+              </section>
+
+              <section class="ppt-panel">
+                <h2>阶段加权预测拆解</h2>
+                <div class="waterfall" id="reportForecast"></div>
+              </section>
+            </div>
+
+            <div class="ppt-grid">
+              <section class="ppt-panel">
+                <h2 id="reportPerformanceTitle">成员经营对比</h2>
+                <table class="executive-table" id="reportPerformanceTable">
+                  <thead><tr><th>业务员</th><th>客户</th><th>本月跟进</th><th>活跃商机</th><th>加权预测</th><th>风险</th></tr></thead>
+                  <tbody id="reportPerformanceRows"></tbody>
+                </table>
+                <div class="report-performance-cards" id="reportPerformanceCards"></div>
+              </section>
+
+              <section class="ppt-panel">
+                <h2>下周行动计划</h2>
+                <span class="subline">统计定义与使用边界</span>
+                <ol class="report-definition-list" id="reportDefinitions"></ol>
+              </section>
+            </div>
+          </div>
+        </div>
+

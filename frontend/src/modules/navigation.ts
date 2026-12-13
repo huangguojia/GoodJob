@@ -235,6 +235,8 @@ export function resolveTopbarSearchView(rawValue: string) {
     ["销售能力训练", "sales-distillation"],
     ["销售训练", "sales-distillation"],
     ["业务员蒸馏", "sales-distillation"],
+    ["算力", "ai-compute"],
+    ["算力中心", "ai-compute"],
     ["ai", "ai-config"],
     ["gpt", "ai-config"],
     ["模型", "ai-config"],
@@ -324,7 +326,7 @@ export async function restoreSession() {
   let user: User;
   try {
     ({ user } = await api<{ user: User }>("/api/auth/me"));
-  } catch {
+  } catch (error) {
     localStorage.removeItem(storage.user);
     return;
   }

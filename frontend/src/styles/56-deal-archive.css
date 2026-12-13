@@ -1,0 +1,29 @@
+/* 56-deal-archive · 原 index.html <style> 块 28 · 顺序由 styles/index.css 维系 */
+
+          /* ===== 归档商机（#deal-archive）：独立界面，检索 + 拉回 ===== */
+          #deal-archive .page-head-actions { display: flex; align-items: center; gap: 8px; }
+          #deal-archive .deal-archive-summary { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+          #deal-archive .deal-archive-summary > div { min-height: 76px; display: grid; align-content: center; gap: 4px; padding: 12px 16px; border-right: 1px solid var(--line-soft); }
+          #deal-archive .deal-archive-summary > div:last-child { border-right: 0; }
+          #deal-archive .deal-archive-summary .stat-label { color: #6b7d94; font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+          #deal-archive .deal-archive-summary .stat-value { color: #131c2e; font-size: 20px; font-weight: 700; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+          #deal-archive .deal-archive-summary .stat-note { color: #94a3b6; font-size: 11px; font-weight: 400; }
+          #deal-archive .deal-archive-toolbar { display: grid; grid-template-columns: minmax(220px, 1fr) 150px 170px auto; gap: 8px; margin-bottom: 10px; }
+          #deal-archive .deal-archive-toolbar input,
+          #deal-archive .deal-archive-toolbar select { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); outline: 0; font: inherit; }
+          #deal-archive .deal-archive-toolbar input:focus,
+          #deal-archive .deal-archive-toolbar select:focus { border-color: var(--brand); box-shadow: var(--brand-ring); }
+          #deal-archive .deal-archive-list { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+          #deal-archive .deal-archive-list table { min-width: 820px; }
+          #deal-archive .deal-archive-deal b { display: block; color: var(--ink); font-size: 13px; }
+          #deal-archive .deal-archive-deal span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+          #deal-archive .deal-archive-actions { display: flex; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+          #deal-archive .deal-archive-review { max-width: 320px; color: #536176; font-size: 12px; line-height: 1.5; }
+          @media (max-width: 760px) {
+            #deal-archive .deal-archive-summary { grid-template-columns: 1fr; }
+            #deal-archive .deal-archive-summary > div { min-height: 58px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+            #deal-archive .deal-archive-summary > div:last-child { border-bottom: 0; }
+            #deal-archive .deal-archive-toolbar { grid-template-columns: 1fr; }
+            #deal-archive .deal-archive-list { overflow-x: auto; }
+          }
+        

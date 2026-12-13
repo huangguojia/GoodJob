@@ -8,11 +8,12 @@ import { activateNavView, closeModal, confirmAction, openModal, state } from "..
 import {
   type CommissionCalculation, type CommissionItem, type CommissionOwner, type CommissionProduct, type CommissionRule,
   type Customer, type CustomsDocument, type CustomsGenerationSource, type Deal, type DealEvent, type DealItem,
-  type DealRecommendation, type DocumentLetterhead, type MonthlySalesRecord, type TradeDocument,
+  type DealRecommendation, type DocumentLetterhead, type MonthlySalesRecord, type Product, type TradeDocument,
   type TradeDocumentItem
 } from "./models";
 import { refreshDashboardOnly } from "./dashboard";
 import { badge, cookieValue, currencyAmount, escapeHtml, qs, qsa } from "./shared";
+import { documentImageSrc, productImageSrc } from "./product-image";
 import { loadProspectFeedback } from "./lead-finder";
 import { dealItemsOf, dealItemsSummary, dealProductsText } from "./customer-detail";
 import { api, setButtonPending, toast } from "./ui";
@@ -159,9 +160,12 @@ function renderPipelineStageTabs(stages: string[], deals: Deal[]) {
   });
 }
 
+/**
+ * 单据里能用的产品图：策略在 `product-image.ts` 的 `documentImageSrc`（只认站内 /uploads 的
+ * png/jpeg，导出栅格化要求）。保留这个导出名，是因为单据模块一直按它取图。
+ */
 export function controlledDocumentImageUrl(value: string | undefined) {
-  const imageUrl = value?.trim() || "";
-  return /^\/uploads\/[A-Za-z0-9._-]+\.(?:png|jpe?g)$/i.test(imageUrl) ? imageUrl : "";
+  return documentImageSrc(value);
 }
 
 function sellerProfileMatchScore(profile: DocumentLetterhead, customer: Customer | undefined, currency: string, type: TradeDocument["type"]) {
@@ -1586,9 +1590,6 @@ export function openDealModal(
     expectedCloseAt: recommendation?.expectedCloseAt || "",
     stageChangedAt: ""
   });
-  const productOptions = state.products.flatMap((product) => [product.nameZh, product.nameEn, product.model].filter(Boolean))
-    .filter((value, index, list) => list.indexOf(value) === index)
-    .map((value) => `<option value="${escapeHtml(value)}"></option>`).join("");
   openModal(editing ? "编辑商机" : "新增商机", `
     <div class="form-grid">
       <input id="dealIdInput" type="hidden" value="${escapeHtml(editing?.id || "")}">
@@ -1604,7 +1605,6 @@ export function openDealModal(
       <div class="form-field"><label>币种</label><select id="dealCurrencyInput">${["USD", "EUR", "GBP", "CNY", "JPY", "AED"].map((currency) => `<option ${currency === (editing?.currency || recommendation?.currency || "USD") ? "selected" : ""}>${currency}</option>`).join("")}</select></div>
       <div class="form-field full deal-items-field">
         <div class="deal-items-heading"><label>产品明细（至少一项）</label><button class="btn" id="addDealItemButton" type="button">+ 添加产品</button></div>
-        <datalist id="dealProductCatalogOptions">${productOptions}</datalist>
         <div class="deal-items-list" id="dealItemsList">${existingItems.map((item) => renderDealItemEditorRow(item)).join("")}</div>
         <div class="deal-items-total"><span>商机总金额</span><b id="dealAmountDisplay">0.00</b></div>
       </div>
@@ -1660,9 +1660,47 @@ function bindDealPackagingPlanField() {
   void ensurePackagingPlansLoaded().then(sync);
 }
 
+/* ===== 商机选产品：带缩略图的自定义下拉 =====
+ *
+ * 原先用的是原生 <datalist>，浏览器的候选项只能是一行纯文本，产品图根本没有地方放。
+ * 这里换成自己画的下拉：输入框左侧常驻缩略图，候选项也是「小图 + 名称 + 型号/价格」，
+ * 选完把图切到选中那张。输入框仍然可以纯手打（老数据里没建档的产品照样能录）。
+ */
+
+/** 缩略图内容：相框图标常驻打底，有图时铺一张绝对定位的 <img> 盖上去；图挂了就 onerror 移除自己，图标露出来。 */
+function dealProductThumbInner(imageUrl?: string): string {
+  const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></svg>`;
+  const url = productImageSrc(imageUrl);
+  if (!url) return icon;
+  return `${icon}<img src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.remove()">`;
+}
+
+/** 按输入值反查产品：名称 / 英文名 / 型号 / 货号，都做去空白与大小写归一。 */
+function findDealProduct(value: string): Product | undefined {
+  const normalized = value.trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  if (!normalized) return undefined;
+  return state.products.find((product) => [product.nameZh, product.nameEn, product.model, product.sku || ""]
+    .some((field) => field.trim().toLowerCase().replace(/[\s_-]+/g, " ") === normalized));
+}
+
+/** 下拉候选：空关键词给前 8 个，有关键词按名称/型号/货号包含匹配，最多 12 条。 */
+function filteredDealProducts(keyword = ""): Product[] {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized) return state.products.slice(0, 8);
+  return state.products
+    .filter((product) => `${product.nameZh} ${product.nameEn} ${product.model} ${product.sku || ""}`.toLowerCase().includes(normalized))
+    .slice(0, 12);
+}
+
 function renderDealItemEditorRow(item: DealItem) {
-  return `<div class="deal-item-row" data-deal-item-id="${escapeHtml(item.id)}" data-product-id="${escapeHtml(item.productId || "")}">
-    <label class="deal-item-product"><span>产品</span><input data-deal-item-product list="dealProductCatalogOptions" value="${escapeHtml(item.product)}" placeholder="产品名称" autocomplete="off"></label>
+  // 老数据可能只存了品名没存 productId，按名字也能把图找回来
+  const matched = state.products.find((product) => product.id === item.productId) || findDealProduct(item.product || "");
+  return `<div class="deal-item-row" data-deal-item-id="${escapeHtml(item.id)}" data-product-id="${escapeHtml(item.productId || matched?.id || "")}">
+    <label class="deal-item-product"><span>产品</span><span class="deal-item-picker">
+      <span class="deal-item-thumb" data-deal-item-thumb aria-hidden="true">${dealProductThumbInner(matched?.imageUrl)}</span>
+      <input data-deal-item-product value="${escapeHtml(item.product)}" placeholder="输入产品名称" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list">
+      <span class="deal-product-options" data-deal-product-options role="listbox" aria-label="产品候选"></span>
+    </span></label>
     <label><span>型号</span><input data-deal-item-model value="${escapeHtml(item.model || "")}" placeholder="可选"></label>
     <label><span>数量</span><input data-deal-item-quantity type="number" min="1" step="1" value="${Number(item.quantity || 1)}"></label>
     <label><span>单价</span><input data-deal-item-price type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0)}"></label>
@@ -1686,17 +1724,127 @@ function bindDealItemsEditor() {
     });
     total.textContent = amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
+  const setThumb = (row: HTMLElement, imageUrl?: string) => {
+    const thumb = qs<HTMLElement>("[data-deal-item-thumb]", row);
+    if (thumb) thumb.innerHTML = dealProductThumbInner(imageUrl);
+  };
+  const closeOptions = (row: HTMLElement) => {
+    const panel = qs<HTMLElement>("[data-deal-product-options]", row);
+    const input = qs<HTMLInputElement>("[data-deal-item-product]", row);
+    if (panel) {
+      panel.classList.remove("active", "drop-up");
+      panel.innerHTML = "";
+    }
+    input?.setAttribute("aria-expanded", "false");
+    qs<HTMLElement>(".deal-item-picker", row)?.classList.remove("is-open");
+  };
+  /** 选中候选：回填品名 + 型号 + 单价（单价只补空值，不覆盖人已经改过的报价） */
+  const applyProduct = (row: HTMLElement, product: Product) => {
+    const input = qs<HTMLInputElement>("[data-deal-item-product]", row);
+    if (input) input.value = product.nameZh || product.nameEn || product.model;
+    row.dataset.productId = product.id;
+    const model = qs<HTMLInputElement>("[data-deal-item-model]", row);
+    const price = qs<HTMLInputElement>("[data-deal-item-price]", row);
+    if (model && product.model) model.value = product.model;
+    if (price && !Number(price.value)) price.value = String(product.price || 0);
+    setThumb(row, product.imageUrl);
+    update();
+  };
+  const renderOptions = (row: HTMLElement, keyword: string) => {
+    const panel = qs<HTMLElement>("[data-deal-product-options]", row);
+    const input = qs<HTMLInputElement>("[data-deal-item-product]", row);
+    if (!panel) return;
+    const products = filteredDealProducts(keyword);
+    panel.innerHTML = products.length
+      ? products.map((product) => {
+        const title = [product.nameZh, product.nameEn, product.model].filter(Boolean).join(" / ");
+        const subtitle = [product.model, product.nameEn, product.price ? `${product.price} ${product.currency || ""}`.trim() : ""]
+          .filter(Boolean).join(" · ");
+        return `<button type="button" role="option" data-deal-product-id="${escapeHtml(product.id)}" title="${escapeHtml(title)}">
+          <span class="deal-product-option-thumb">${dealProductThumbInner(product.imageUrl)}</span>
+          <span class="deal-product-option-text"><b>${escapeHtml(product.nameZh || product.nameEn || product.model)}</b><small>${escapeHtml(subtitle || "未填型号")}</small></span>
+        </button>`;
+      }).join("")
+      : `<div class="deal-product-empty">没有匹配产品，可继续手动输入，或先去产品维护建档</div>`;
+    panel.classList.add("active");
+    qs<HTMLElement>(".deal-item-picker", row)?.classList.add("is-open");
+    input?.setAttribute("aria-expanded", "true");
+    // 弹窗主体是滚动容器，靠底部的行往下展开会被裁掉 —— 空间不够就朝上翻
+    panel.classList.remove("drop-up");
+    const scroller = panel.closest(".modal-body");
+    const limit = (scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight) - 10;
+    if (panel.getBoundingClientRect().bottom > limit) panel.classList.add("drop-up");
+    qsa<HTMLButtonElement>("[data-deal-product-id]", panel).forEach((button) => {
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => {
+        const product = state.products.find((item) => item.id === button.dataset.dealProductId);
+        if (!product) return;
+        applyProduct(row, product);
+        closeOptions(row);
+      });
+    });
+  };
+  const moveActive = (row: HTMLElement, step: number) => {
+    const panel = qs<HTMLElement>("[data-deal-product-options]", row);
+    if (!panel) return;
+    const buttons = qsa<HTMLButtonElement>("[data-deal-product-id]", panel);
+    if (!buttons.length) return;
+    const current = buttons.findIndex((button) => button.classList.contains("active"));
+    const next = current < 0 ? (step > 0 ? 0 : buttons.length - 1) : (current + step + buttons.length) % buttons.length;
+    buttons.forEach((button) => button.classList.remove("active"));
+    buttons[next].classList.add("active");
+    buttons[next].scrollIntoView({ block: "nearest" });
+  };
   const bindRow = (row: HTMLElement) => {
     qsa<HTMLInputElement>("input", row).forEach((input) => input.addEventListener("input", update));
-    qs<HTMLInputElement>("[data-deal-item-product]", row)?.addEventListener("change", (event) => {
-      const value = (event.currentTarget as HTMLInputElement).value.trim().toLowerCase();
-      const product = state.products.find((item) => [item.nameZh, item.nameEn, item.model].some((field) => field.trim().toLowerCase() === value));
+    const input = qs<HTMLInputElement>("[data-deal-item-product]", row);
+    if (input) {
+      input.addEventListener("focus", () => renderOptions(row, ""));
+      input.addEventListener("input", () => {
+        renderOptions(row, input.value);
+        const exact = findDealProduct(input.value);
+        if (exact) {
+          row.dataset.productId = exact.id;
+          setThumb(row, exact.imageUrl);
+        } else {
+          row.dataset.productId = "";
+          setThumb(row, "");
+        }
+      });
+      input.addEventListener("keydown", (event) => {
+        const panel = qs<HTMLElement>("[data-deal-product-options]", row);
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!panel?.classList.contains("active")) renderOptions(row, input.value.trim() ? input.value : "");
+          else moveActive(row, event.key === "ArrowDown" ? 1 : -1);
+          return;
+        }
+        if (event.key === "Enter" && panel?.classList.contains("active")) {
+          const buttons = qsa<HTMLButtonElement>("[data-deal-product-id]", panel);
+          const target = buttons.find((button) => button.classList.contains("active")) || buttons[0];
+          if (target) {
+            event.preventDefault();
+            const product = state.products.find((item) => item.id === target.dataset.dealProductId);
+            if (product) {
+              applyProduct(row, product);
+              closeOptions(row);
+            }
+          }
+          return;
+        }
+        if (event.key === "Escape") closeOptions(row);
+      });
+      input.addEventListener("blur", () => closeOptions(row));
+    }
+    input?.addEventListener("change", () => {
+      const product = findDealProduct(input.value);
       if (!product) return;
       row.dataset.productId = product.id;
       const model = qs<HTMLInputElement>("[data-deal-item-model]", row);
       const price = qs<HTMLInputElement>("[data-deal-item-price]", row);
       if (model && !model.value) model.value = product.model;
       if (price && !Number(price.value)) price.value = String(product.price || 0);
+      setThumb(row, product.imageUrl);
       update();
     });
     qs<HTMLButtonElement>("[data-remove-deal-item]", row)?.addEventListener("click", () => {
@@ -1720,6 +1868,7 @@ function bindDealItemsEditor() {
   });
   update();
 }
+
 
 function filteredDealCustomers(keyword: string) {
   const normalized = keyword.trim().toLowerCase();

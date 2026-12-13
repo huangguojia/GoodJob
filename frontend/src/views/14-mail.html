@@ -1,0 +1,87 @@
+        <div class="view" id="mail-center">
+          <!-- 二级导航：收件箱 / 自动发信 / 发信明细 / 客户速查 / 交互旅程 / 工具箱 / 邮箱设置
+               由 renderMailSectionNav() 渲染，四个视图共用同一份条目 -->
+          <div class="mail-section-nav"></div>
+          <div id="mailCenterPage" class="mc-page"></div>
+        </div>
+
+        <!-- 邮箱设置：原来散在「个人设置 → 账号资料 / 收信监听 / 发件邮箱池 / 已读追踪」里的
+             所有邮箱相关配置，统一搬到邮件中心。字段 id 全部沿用 profile*，渲染与保存逻辑无需分叉。 -->
+        <div class="view" id="mail-settings">
+          <div class="mail-section-nav"></div>
+          <div class="page-head">
+            <div>
+              <h1>邮箱设置</h1>
+              <p class="ms-sub">发件身份、SMTP 授权码、发件邮箱池、收信监听与已读追踪。这里配一次，收件箱、自动发信、开发信都走这套身份。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn" id="profileDomainAuthButton">域名检测</button>
+              <button class="btn" id="profileTestSmtpButton">发送测试邮件</button>
+              <button class="btn danger" id="profileClearEmailButton">清空邮箱绑定</button>
+              <button class="btn primary" id="mailSettingsSaveButton">保存邮箱设置</button>
+            </div>
+          </div>
+
+          <div class="ms-stack">
+            <div class="ms-status">
+              <div><span>绑定状态</span><b id="profileEmailStatus">未绑定</b></div>
+              <div><span>签名状态</span><b id="profileSignatureStatus">待完善</b></div>
+              <div><span>SMTP状态</span><b id="profileSmtpStatus">未配置</b></div>
+            </div>
+
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 6.4 12 13l8.4-6.6"/></svg></span><div><h2>发件邮箱（SMTP）</h2><small>CRM 就是用这个账号把开发信真实投递出去的</small></div></div></div>
+              <div class="profile-form-grid" style="margin-top:12px">
+                <div class="form-field"><label>发件邮箱</label><input id="profileOutboundEmail" placeholder="例如 sales@your-company.com"></div>
+                <div class="form-field"><label>发件人名称</label><input id="profileSenderName" placeholder="例如 Sales Team"></div>
+                <div class="form-field"><label>SMTP服务器</label><input id="profileSmtpHost" placeholder="例如 smtp.exmail.qq.com"></div>
+                <div class="form-field"><label>SMTP端口</label><input id="profileSmtpPort" type="number" min="1" max="65535" placeholder="465 或 587"></div>
+                <div class="form-field"><label>SMTP账号</label><input id="profileSmtpUser" placeholder="通常与发件邮箱一致"></div>
+                <div class="form-field"><label>SMTP授权码/密码</label><input id="profileSmtpPassword" type="password" placeholder="输入后覆盖保存；留空则保留"><small id="profileSmtpPasswordHint">保存后不会明文回显。</small></div>
+                <div class="form-field"><label>加密方式</label><select id="profileSmtpSecure"><option value="true">SSL/TLS（465）</option><option value="false">STARTTLS/普通（587）</option></select><small id="profileSmtpConfigHint">465 通常选 SSL/TLS，587 通常选 STARTTLS/普通。</small></div>
+                <div class="form-field"><label>测试收件邮箱</label><input id="profileTestEmailTo" placeholder="可留空，默认发给发件邮箱"></div>
+                <div class="form-field full"><label>邮件签名（通用尾缀）</label><textarea id="profileEmailSignature" placeholder="Best regards,&#10;Your Name&#10;Your Company"></textarea><small>没有单独设置尾缀的发件邮箱用这一份；在下方「发件邮箱池」里可以给某个邮箱配专属尾缀。</small></div>
+                <div class="form-field"><label>DKIM 域名（可选）</label><input id="profileDkimDomain" placeholder="例如 mail.your-company.com，留空 = 不签名"></div>
+                <div class="form-field"><label>DKIM Selector（可选）</label><input id="profileDkimSelector" placeholder="例如 s1（与 DNS 的 s1._domainkey 记录对应）"></div>
+                <div class="form-field full"><label>DKIM 私钥（可选）</label><textarea id="profileDkimPrivateKey" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"></textarea><small id="profileDkimPrivateKeyHint">配置后该邮箱发出的开发信由系统自动完成 DKIM 签名，显著提升进箱率。私钥加密落库、不会明文回显；DNS 侧需同步添加 &lt;selector&gt;._domainkey 的 TXT 公钥记录。</small></div>
+              </div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head"><div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><div><h2>收信监听（开发信回流）</h2><small>开启后自动轮询收件箱，识别客户回信与退信，回流到触达记录</small></div></div></div>
+              <div class="profile-form-grid" style="margin-top:12px">
+                <div class="form-field full"><label class="checkbox-inline"><input type="checkbox" id="profileImapEnabled"> 启用 IMAP 收信监听</label></div>
+                <div class="form-field"><label>IMAP服务器</label><input id="profileImapHost" placeholder="例如 imap.exmail.qq.com"></div>
+                <div class="form-field"><label>IMAP端口</label><input id="profileImapPort" type="number" min="1" max="65535" placeholder="993"></div>
+                <div class="form-field"><label>IMAP账号</label><input id="profileImapUser" placeholder="通常与发件邮箱一致"></div>
+                <div class="form-field"><label>IMAP授权码/密码</label><input id="profileImapPassword" type="password" placeholder="输入后覆盖保存；留空则保留"><small>保存后不会明文回显。</small></div>
+                <div class="form-field"><label>加密方式</label><select id="profileImapSecure"><option value="true">SSL/TLS（993）</option><option value="false">STARTTLS/普通（143）</option></select></div>
+                <div class="form-field"><label>最近同步</label><b id="profileImapSyncStatus" class="field-value">尚未同步</b></div>
+                <div class="form-field full"><div class="row-actions"><button class="btn" id="profileTestImapButton" type="button">测试 IMAP</button><button class="btn" id="profileClearImapButton" type="button">清除 IMAP 密码</button></div></div>
+              </div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/></svg></span><div><h2>发件邮箱池（轮换发信）</h2><small>登记多个 SMTP 发件邮箱后，自动发信方案可按「每 N 封」轮流使用，降低单个邮箱的发信压力；每个邮箱可配自己的署名尾缀</small></div></div>
+                <div class="head-actions"><button class="btn primary" id="mailboxPoolAddButton" type="button">＋ 登记发件邮箱</button></div>
+              </div>
+              <div id="mailboxPoolList" class="mailbox-pool-list"><div class="mailbox-pool-empty">加载中…</div></div>
+            </section>
+
+            <section class="panel section">
+              <div class="section-head">
+                <div class="section-title"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg></span><div><h2>已读追踪（客户是否看了邮件）</h2><small>填写本系统对收件人<strong>公网可达</strong>的访问地址后，发出的开发信会自动附带追踪信号：客户打开邮件（加载像素）或点击链接，都会回流到「开发信 → 回流」台账</small></div></div>
+                <div class="head-actions"><button class="btn primary" id="trackingSaveButton" type="button">保存</button></div>
+              </div>
+              <div class="form-grid">
+                <div class="form-field full"><label>追踪回传地址（留空 = 关闭追踪）</label><input id="trackingBaseUrlInput" placeholder="例如 https://crm.your-company.com"><small>要求：收件人的邮件客户端必须能访问这个地址（公网域名或公网 IP）。本机 localhost / 内网地址对客户不可达，填了也不会有信号。</small></div>
+                <div class="form-field full"><label>当前状态</label><div id="trackingConfigStatus" class="field-value">加载中…</div></div>
+                <div class="form-field full"><small style="color:#8a94a6;line-height:1.8">判读口径：打开信号 = 客户端加载了 1×1 像素，属「参考信号」而非铁证——部分客户端默认拦远程图片、Apple 邮件隐私保护会代为预取，可能高估；点击信号需客户真实点击链接，更可靠。两者都只是信号，客户回信才是确证。</small></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        
+

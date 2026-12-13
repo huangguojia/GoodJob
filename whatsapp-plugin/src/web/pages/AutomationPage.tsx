@@ -9,7 +9,7 @@ import type { FollowupSyncEngine, FollowupSyncItemStatus, FollowupSyncRun } from
 function formatTime(value?: string | null) { return value ? new Date(value).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "尚未安排"; }
 
 const FOLLOWUP_ENGINE_LABEL: Record<FollowupSyncEngine, string> = { cli: "CLI 整理", ai: "AI 整理", none: "未配置引擎" };
-const FOLLOWUP_ITEM_STATUS: Record<FollowupSyncItemStatus, string> = { written: "已写入", existing: "已有跟进", skipped: "跳过", failed: "失败" };
+const FOLLOWUP_ITEM_STATUS: Record<FollowupSyncItemStatus, string> = { written: "已写入", existing: "已有跟进", appended: "追加跟进", skipped: "跳过", failed: "失败" };
 const FOLLOWUP_KIND_LABEL: Record<string, string> = { customer: "客户", lead: "新线索", skipped: "未匹配" };
 
 /** 展开某一轮同步记录时显示的逐条明细：谁、写成了什么、失败原因。 */

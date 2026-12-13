@@ -1,0 +1,23 @@
+/* 48-sales-skill-center · 原 index.html <style> 块 20 · 顺序由 styles/index.css 维系 */
+
+            #sales-skill-center .ssc-block { margin-bottom: 18px; }
+            #sales-skill-center .ssc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+            #sales-skill-center .ssc-card { border: 1px solid #e4eaf3; border-radius: 10px; background: #fff; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+            #sales-skill-center .ssc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+            #sales-skill-center .ssc-card-head h3 { margin: 0; font-size: 13px; color: #17233d; }
+            #sales-skill-center .ssc-card-head small { color: #98a2b3; font-size: 10px; }
+            #sales-skill-center .ssc-card p { margin: 0; color: #475467; font-size: 12px; line-height: 1.6; }
+            #sales-skill-center .ssc-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+            #sales-skill-center .ssc-tag { padding: 1px 8px; border-radius: 999px; background: #eef2f8; color: #3d4d6b; font-size: 10px; }
+            #sales-skill-center .ssc-card details > summary { cursor: pointer; color: #1570ef; font-size: 11px; font-weight: 700; }
+            #sales-skill-center .ssc-card details section { margin-top: 8px; }
+            #sales-skill-center .ssc-card details h4 { margin: 0 0 4px; font-size: 11px; color: #17233d; }
+            #sales-skill-center .ssc-card details ol, #sales-skill-center .ssc-card details ul { margin: 0; padding-left: 18px; color: #475467; font-size: 11px; line-height: 1.7; }
+            #sales-skill-center .ssc-sales-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1px; margin-bottom: 14px; border: 1px solid #e4eaf3; border-radius: 10px; overflow: hidden; background: #e4eaf3; }
+            #sales-skill-center .ssc-sales-metrics > div { padding: 12px 15px; background: #fff; }
+            #sales-skill-center .ssc-sales-metrics span { display: block; color: #728099; font-size: 10px; }
+            #sales-skill-center .ssc-sales-metrics b { display: block; margin-top: 5px; color: #17233d; font-size: 17px; }
+            #sales-skill-center .ssc-playbook-row { display: flex; gap: 8px; align-items: baseline; }
+            #sales-skill-center .ssc-playbook-row b { flex: 0 0 auto; color: #17233d; font-size: 11px; }
+            #sales-skill-center .ssc-playbook-row p { margin: 0; font-size: 11px; }
+          

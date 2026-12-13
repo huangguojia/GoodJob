@@ -1,0 +1,56 @@
+    <main class="main">
+      <header class="topbar">
+        <div class="top-core">
+          <div class="command" id="topSearchWrap">
+            <button class="command-toggle" id="topSearchToggle" type="button" aria-label="全局搜索" aria-expanded="false" title="全局搜索（⌘K）">
+              <svg width="17" height="17" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></svg>
+            </button>
+            <input id="topSearchInput" list="topSearchHints" aria-label="全局搜索" autocomplete="off" placeholder="搜索模块，回车直达" tabindex="-1" />
+            <kbd class="command-esc" aria-hidden="true">esc</kbd>
+            <datalist id="topSearchHints">
+              <option value="客户"></option>
+              <option value="搜客"></option>
+              <option value="AI配置"></option>
+              <option value="商机"></option>
+              <option value="提成对账"></option>
+              <option value="待办"></option>
+              <option value="考试"></option>
+              <option value="资料"></option>
+              <option value="报表"></option>
+              <option value="备忘录"></option>
+            </datalist>
+          </div>
+          <div class="top-tabs" id="topOpenTabs" aria-label="已打开页面"></div>
+        </div>
+        <div class="top-actions">
+          <div class="top-status" aria-label="待办">
+            <button class="top-pill" id="topTodoPill" type="button" title="打开待办中心" aria-label="打开待办中心">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 6.5 1.4 1.4L6.8 5.5M3 12l1.4 1.4L6.8 11M3 17.5l1.4 1.4L6.8 16.5"/></svg>
+              <span>待办</span><b id="topTodoCount">--</b>
+            </button>
+          </div>
+          <div class="top-action-context is-hidden" id="topActionContext">
+          <button class="btn primary" id="topPrimaryAction" data-permission="customer.create" type="button"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg><span>新增客户</span></button>
+          </div>
+          <button class="top-pill trial-chip" id="trialChip" type="button" hidden title="内测账号 24 小时到期">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 7.5V12l3 2"/></svg>
+            <span id="trialChipText">内测剩余 --</span>
+          </button>
+          <a class="btn source-code-button" id="sourceCodeButton" href="https://github.com/huangguojia/GoodJob" target="_blank" rel="noopener noreferrer" title="获取源码（GitHub：huangguojia/GoodJob）" aria-label="获取源码">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            <span class="source-code-label">获取源码</span>
+          </a>
+          <button class="btn icon-only notification-bell" id="notificationBellButton" type="button" title="消息通知" aria-label="消息通知">
+            <svg width="17" height="17" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 21h4"/></svg>
+            <b class="notification-bell-badge" id="notificationBellBadge" hidden>0</b>
+          </button>
+          <div class="user-menu">
+            <button class="profile-entry" id="profileEntryButton" type="button" title="个人主页">
+              <span class="avatar" id="currentAvatar">--</span>
+              <span class="user-identity"><b id="topUserName">账号加载中</b><span id="topUserRole">请先登录</span></span>
+            </button>
+            <button class="btn" id="logoutButton">退出</button>
+          </div>
+        </div>
+      </header>
+

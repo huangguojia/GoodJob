@@ -1,0 +1,183 @@
+/* 47-outreach-journey · 原 index.html <style> 块 19 · 顺序由 styles/index.css 维系 */
+
+          /* ===== 发信明细 & 客户开发信过程档案 ===== */
+          #outreach-journey, #outreach-customer-journey { --oj-line: var(--line); --oj-ink: var(--ink); --oj-muted: var(--muted); }
+          .oj-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+          .oj-head h1 { margin: 0; font-size: 19px; }
+          .oj-head p { margin: 5px 0 0; max-width: 940px; color: var(--oj-muted); font-size: 12px; line-height: 1.75; }
+          .oj-head .head-actions { display: flex; gap: 8px; }
+          .oj-head select { height: 34px; padding: 0 10px; border: 1px solid var(--oj-line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+          .oj-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin-bottom: 14px; }
+          .oj-summary > button { display: grid; gap: 3px; padding: 11px 13px; border: 1px solid var(--oj-line); border-radius: 9px; background: var(--surface); text-align: left; cursor: pointer; font: inherit; }
+          .oj-summary > button:hover { border-color: #9db4d8; }
+          .oj-summary > button.is-active { border-color: var(--brand); background: var(--brand-tint); }
+          .oj-summary span { color: var(--oj-muted); font-size: 10px; }
+          .oj-summary b { color: var(--oj-ink); font-size: 19px; }
+          .oj-summary small { color: var(--oj-muted); font-size: 10px; }
+          .oj-toolbar { display: grid; grid-template-columns: minmax(220px, 1fr) 176px auto; gap: 8px; margin-bottom: 10px; }
+          .oj-toolbar input, .oj-toolbar select { width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--oj-line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; outline: 0; }
+          .oj-toolbar input:focus, .oj-toolbar select:focus { border-color: var(--brand); }
+          .oj-list { overflow: hidden; border: 1px solid var(--oj-line); border-radius: 9px; background: var(--surface); }
+          .oj-list table { width: 100%; border-collapse: collapse; }
+          .oj-list th { height: 36px; padding: 0 13px; color: var(--oj-muted); background: var(--surface-2); font-size: 10px; font-weight: 600; text-align: left; }
+          .oj-list td { padding: 11px 13px; border-top: 1px solid var(--oj-line); color: var(--ink); font-size: 11px; vertical-align: middle; }
+          .oj-row { cursor: pointer; }
+          .oj-row:hover td { background: var(--surface-2); }
+          .oj-company { display: grid; gap: 2px; }
+          .oj-company b { color: var(--ink); font-size: 12px; }
+          .oj-company span { color: var(--oj-muted); font-size: 10px; }
+          .oj-progress { display: inline-flex; align-items: center; gap: 4px; }
+          .oj-progress .oj-dot { width: 7px; height: 7px; border-radius: 50%; background: #d5dbe5; }
+          .oj-progress .oj-dot.on { background: #1f9d6c; }
+          .oj-progress .oj-dot.reply { background: var(--brand); }
+          .oj-progress small { margin-left: 3px; color: var(--oj-muted); font-size: 10px; }
+          .oj-empty { padding: 34px 18px; text-align: center; }
+          .oj-empty b { display: block; margin-bottom: 8px; color: var(--oj-ink); font-size: 14px; }
+          .oj-empty span { display: block; margin: 0 auto 14px; max-width: 620px; color: var(--oj-muted); font-size: 12px; line-height: 1.8; }
+          .oj-mobile { display: none; }
+          .oj-card { display: grid; gap: 8px; padding: 13px; border-bottom: 1px solid var(--oj-line); cursor: pointer; }
+          .oj-card:last-child { border-bottom: 0; }
+          .oj-card:hover { background: var(--surface-2); }
+          .oj-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+          .oj-card-head b { color: var(--oj-ink); font-size: 13px; }
+          .oj-card-meta { display: flex; flex-wrap: wrap; gap: 8px; color: var(--oj-muted); font-size: 11px; }
+
+          /* —— 发信明细 / 客户档案：错峰进场与轻反馈（复用 obNumFlash 与同一套缓动令牌） —— */
+          @keyframes ojRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+          @keyframes ojRowIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+          @keyframes ojDotIn { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+          #outreach-journey [data-ob-num], #outreach-customer-journey [data-ob-num] { font-variant-numeric: tabular-nums; display: inline-block; }
+          #outreach-journey [data-ob-num].is-flash, #outreach-customer-journey [data-ob-num].is-flash { animation: obNumFlash .9s var(--ease-out); }
+          /* 顶部阶段统计卡：错峰进场 + 悬停抬升 + 按下回弹 */
+          #outreach-journey .oj-summary > button { transition: border-color .18s var(--ease-out), background .18s var(--ease-out), transform .16s var(--ease-out), box-shadow .18s var(--ease-out); animation: ojRise .36s var(--ease-expo) backwards; animation-delay: calc(min(var(--oj-i, 0), 6) * 48ms); }
+          #outreach-journey .oj-summary > button:hover { transform: translateY(-2px); box-shadow: 0 10px 20px -14px rgba(23,35,61,.5); }
+          #outreach-journey .oj-summary > button:active { transform: translateY(0) scale(.985); }
+          /* 明细表格行：错峰进场；悬停时公司名轻微前移。
+             动画挂在 td 上而非 tr 上：table-row 的 transform 各引擎行为不一致，td 更稳 */
+          #outreach-journey .oj-list tbody .oj-row > td { animation: ojRowIn .3s var(--ease-out) backwards; animation-delay: calc(min(var(--oj-i, 0), 12) * 34ms); }
+          #outreach-journey .oj-list tbody .oj-row .oj-company { transition: transform .18s var(--ease-out); }
+          #outreach-journey .oj-list tbody .oj-row:hover .oj-company { transform: translateX(2px); }
+          /* 进度点：已点亮的点依次弹出 */
+          #outreach-journey .oj-progress .oj-dot.on { animation: ojDotIn .34s var(--ease-expo) backwards; animation-delay: calc(140ms + min(var(--oj-dot, 0), 5) * 90ms); }
+          /* 窄屏卡片列表 */
+          #outreach-journey .oj-card { animation: ojRise .32s var(--ease-out) backwards; animation-delay: calc(min(var(--oj-i, 0), 8) * 40ms); }
+          /* 页头 / 筛选栏 / 表格外壳：整块轻入场 */
+          #outreach-journey .oj-head, #outreach-journey .oj-toolbar, #outreach-customer-journey .ojc-head { animation: ojRise .38s var(--ease-expo) backwards; }
+          #outreach-journey .oj-list { animation: ojRise .42s var(--ease-expo) 60ms backwards; }
+          #outreach-journey .oj-empty, #outreach-customer-journey .ojc-empty { animation: ojRise .34s var(--ease-out) backwards; }
+          /* 客户档案页：阶段条 / 指标卡 / 事件时间线 */
+          #outreach-customer-journey .ojc-stage { animation: ojRise .4s var(--ease-expo) backwards; }
+          #outreach-customer-journey .ojc-stats > div { animation: ojRise .34s var(--ease-out) backwards; animation-delay: calc(min(var(--oj-i, 0), 8) * 45ms); transition: transform .16s var(--ease-out), border-color .18s var(--ease-out); }
+          #outreach-customer-journey .ojc-stats > div:hover { transform: translateY(-2px); border-color: #9db4d8; }
+          #outreach-customer-journey .ojc-event { animation: ojRise .34s var(--ease-out) backwards; animation-delay: calc(min(var(--oj-i, 0), 12) * 42ms); }
+          @media (prefers-reduced-motion: reduce) {
+            #outreach-journey [data-ob-num].is-flash,
+            #outreach-journey .oj-summary > button,
+            #outreach-journey .oj-list tbody .oj-row > td,
+            #outreach-journey .oj-progress .oj-dot.on,
+            #outreach-journey .oj-card,
+            #outreach-journey .oj-head,
+            #outreach-journey .oj-toolbar,
+            #outreach-journey .oj-list,
+            #outreach-journey .oj-empty,
+            #outreach-customer-journey .ojc-head,
+            #outreach-customer-journey .ojc-empty,
+            #outreach-customer-journey .ojc-stage,
+            #outreach-customer-journey .ojc-stats > div,
+            #outreach-customer-journey .ojc-event,
+            #outreach-customer-journey .ojc-link-card { animation: none; }
+            #outreach-journey .oj-summary > button:hover,
+            #outreach-journey .oj-summary > button:active,
+            #outreach-customer-journey .ojc-stats > div:hover { transform: none; }
+          }
+
+          .ojc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+          .ojc-identity { display: flex; gap: 12px; align-items: flex-start; }
+          .ojc-identity h1 { margin: 0; font-size: 19px; }
+          .ojc-identity p { margin: 5px 0 0; color: var(--oj-muted); font-size: 12px; }
+          .ojc-head .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+          .ojc-stage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--oj-line); border-left: 4px solid #c3ccda; border-radius: 10px; background: var(--surface); }
+          .ojc-stage.is-amber { border-left-color: var(--amber); }
+          .ojc-stage.is-green { border-left-color: var(--green); }
+          .ojc-stage.is-red { border-left-color: var(--rose); }
+          .ojc-stage.is-blue { border-left-color: var(--brand); }
+          .ojc-stage-main { display: grid; gap: 5px; }
+          .ojc-stage-main h2 { margin: 0; font-size: 15px; }
+          .ojc-stage-main p { margin: 0; color: var(--oj-muted); font-size: 12px; line-height: 1.7; }
+          .ojc-stage-main em { font-style: normal; color: var(--ink); font-weight: 600; }
+          .ojc-stage-side { display: grid; gap: 6px; justify-items: end; }
+          .ojc-stage-side small { color: var(--oj-muted); font-size: 10px; text-align: right; }
+          .ojc-block-note { padding: 9px 12px; margin-bottom: 12px; border: 1px solid #f0d5b4; border-left: 3px solid #c9812a; border-radius: 8px; background: #fff8ee; color: #8a5a1b; font-size: 11px; line-height: 1.7; }
+          .ojc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 9px; margin-bottom: 14px; }
+          .ojc-stats > div { display: grid; gap: 3px; padding: 11px 13px; border: 1px solid var(--oj-line); border-radius: 9px; background: var(--surface); }
+          .ojc-stats span { color: var(--oj-muted); font-size: 10px; }
+          .ojc-stats b { color: var(--oj-ink); font-size: 18px; }
+          .ojc-stats small { color: var(--oj-muted); font-size: 10px; }
+          .ojc-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+          .ojc-section { border: 1px solid var(--oj-line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+          .ojc-section + .ojc-section { margin-top: 14px; }
+          .ojc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 15px; border-bottom: 1px solid var(--oj-line); background: var(--surface-2); }
+          .ojc-section-head h2 { margin: 0; font-size: 13px; }
+          .ojc-section-head small { display: block; margin-top: 3px; color: var(--oj-muted); font-size: 10px; font-weight: 400; }
+          .ojc-section-body { padding: 14px 15px; }
+          .ojc-timeline { display: grid; }
+          .ojc-event { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; padding-bottom: 15px; }
+          .ojc-event:last-child { padding-bottom: 0; }
+          .ojc-event::before { content: ""; position: absolute; left: 6px; top: 17px; bottom: 0; width: 1px; background: var(--oj-line); }
+          .ojc-event:last-child::before { display: none; }
+          .ojc-event > i { z-index: 1; width: 13px; height: 13px; margin-top: 3px; border: 2px solid var(--oj-line); border-radius: 50%; background: var(--surface); }
+          .ojc-event.is-green > i { border-color: var(--green); }
+          .ojc-event.is-amber > i { border-color: var(--amber); }
+          .ojc-event.is-red > i { border-color: var(--rose); }
+          .ojc-event.is-blue > i { border-color: var(--brand); }
+          .ojc-event-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+          .ojc-event-head b { color: var(--oj-ink); font-size: 12px; }
+          .ojc-event-head time { flex: 0 0 auto; color: var(--oj-muted); font-size: 10px; }
+          .ojc-event p { margin: 4px 0 0; color: var(--oj-muted); font-size: 11px; line-height: 1.7; white-space: pre-wrap; }
+          .ojc-email { border: 1px solid var(--oj-line); border-radius: 8px; padding: 11px 12px; margin-bottom: 8px; }
+          .ojc-email:last-child { margin-bottom: 0; }
+          .ojc-email-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+          .ojc-email-head b { color: var(--oj-ink); font-size: 12px; }
+          .ojc-email-head small { color: var(--oj-muted); font-size: 10px; }
+          .ojc-email p { margin: 7px 0 0; color: var(--oj-muted); font-size: 11px; line-height: 1.75; }
+          .ojc-email details { margin-top: 7px; }
+          .ojc-email summary { color: var(--brand); font-size: 11px; cursor: pointer; }
+          .ojc-email pre { margin: 8px 0 0; padding: 10px; max-height: 260px; overflow: auto; border-radius: 7px; background: var(--surface-2); color: var(--ink); font: 11px/1.7 var(--font-mono, monospace); white-space: pre-wrap; }
+          .ojc-research { display: grid; gap: 10px; }
+          .ojc-research-card { padding: 11px 12px; border: 1px solid var(--oj-line); border-radius: 8px; }
+          .ojc-research-card.is-latest { border-color: var(--brand); background: var(--brand-tint); }
+          .ojc-research-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+          .ojc-research-head b { font-size: 12px; color: var(--oj-ink); }
+          .ojc-research-head small { color: var(--oj-muted); font-size: 10px; }
+          .ojc-research-card p { margin: 0; color: var(--oj-muted); font-size: 11px; line-height: 1.75; }
+          /* 背调 × 开发信关联（.ojc-link-*） */
+          .ojc-link-list { display: grid; gap: 8px; }
+          .ojc-link-card { display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--oj-line); border-radius: 8px; animation: ojRowIn .4s var(--ease-out) backwards; animation-delay: calc(min(var(--oj-i, 0), 8) * 45ms); }
+          .ojc-link-card.is-verified { border-color: #bfe0c8; background: #f4faf5; }
+          .ojc-link-card.is-unlinked { opacity: .72; }
+          .ojc-link-mail { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+          .ojc-link-mail b { font-size: 12px; color: var(--oj-ink); }
+          .ojc-link-mail small { color: var(--oj-muted); font-size: 10px; }
+          .ojc-link-basis { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+          .ojc-link-basis small { color: var(--oj-muted); font-size: 10px; }
+          .ojc-link-none { font-size: 11px; color: var(--oj-muted); }
+          .ojc-link-stale { font-size: 10px; color: #a2701f; background: var(--amber-tint, #fdf4e3); border: 1px solid #ecd9b0; border-radius: 999px; padding: 1px 8px; }
+          .ojc-link-angles { display: flex; gap: 6px; flex-wrap: wrap; }
+          .ojc-link-angle { font-size: 10px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--oj-line); color: var(--oj-muted); background: #fbfcfe; }
+          .ojc-link-angle.is-used { border-color: #bfe0c8; color: #1e7a3c; background: #eef8f0; }
+          .ojc-link-detail summary { font-size: 10px; color: var(--brand); cursor: pointer; }
+          .ojc-link-detail p { margin: 5px 0 0; font-size: 11px; color: var(--oj-muted); line-height: 1.7; }
+          .ojc-empty { padding: 18px; color: var(--oj-muted); font-size: 11px; text-align: center; line-height: 1.8; }
+          @media (max-width: 1080px) {
+            .ojc-grid { grid-template-columns: minmax(0, 1fr); }
+          }
+          @media (max-width: 860px) {
+            .oj-toolbar { grid-template-columns: 1fr; }
+            .oj-list table { display: none; }
+            .oj-mobile { display: grid; }
+            .ojc-stage { grid-template-columns: minmax(0, 1fr); }
+            .ojc-stage-side { justify-items: start; }
+            .ojc-stage-side small { text-align: left; }
+            .ojc-head .head-actions .btn { flex: 1; }
+          }
+        

@@ -226,9 +226,21 @@ class SeventeenTrackGateway implements TrackingProvider {
 const REAL_PROVIDER = new SeventeenTrackGateway();
 const MOCK_PROVIDER = new MockCarrierGateway();
 
+/**
+ * 物流轨迹 provider 选择：
+ * - 显式 TRACKING_PROVIDER=mock 或测试环境 → 本地确定性轨迹（无需 Token）；
+ * - 显式 TRACKING_PROVIDER=real → 强制真实 API（缺 Token 时报错，便于排障）；
+ * - 未配置 17TRACK Token（本地/个人档位常见）→ 自动回退本地轨迹，保证「有运单号即可查」；
+ * - 配置了 Token → 走 17TRACK 真实 API。
+ *
+ * 历史：r23 曾改为「非测试环境一律走真实 API」，导致本机没配 Token 时
+ * 「查询真实轨迹」直接报 Token 错误。这里恢复无 Token 时的可查询性。
+ */
 export function getTrackingProvider(courier: string): TrackingProvider {
-  if (process.env.TRACKING_PROVIDER === "mock" || process.env.NODE_ENV === "test") return MOCK_PROVIDER;
-  return REAL_PROVIDER;
+  const forced = process.env.TRACKING_PROVIDER?.trim().toLowerCase();
+  if (forced === "mock" || process.env.NODE_ENV === "test") return MOCK_PROVIDER;
+  if (forced === "real") return REAL_PROVIDER;
+  return REAL_PROVIDER.supports() ? REAL_PROVIDER : MOCK_PROVIDER;
 }
 
 /** 有运单号即可查询；已签收单不再被外部结果回退。 */

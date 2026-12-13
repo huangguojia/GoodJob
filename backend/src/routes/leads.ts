@@ -39,6 +39,9 @@ import {
   sendProspectQualificationError,
   websiteLeadLimiter
 } from "../server-core.js";
+import { getBackgroundResearchRepository } from "../outreach-journey.js";
+import { buildLeadIndexes, getLeadReplyRepository, matchLeadByPhone } from "../lead-reply.js";
+import { getLeadTouchRepository } from "../lead-touch.js";
 
 const WEBSITE_LEAD_SIGNATURE_WINDOW_SECONDS = 5 * 60;
 
@@ -63,6 +66,48 @@ function pruneWebsiteLeadReplayCache(nowSeconds: number) {
     if (!oldest) break;
     websiteLeadReplayCache.delete(oldest);
   }
+}
+
+/** 跟进汇总：线索 id → 触达次数 / 最近一次触达时间与渠道 */
+export interface LeadFollowUpSummary {
+  count: number;
+  lastAt: string;
+  lastType: string;
+  /** 最近一次是哪位员工经手的（回调「是谁跟进的」） */
+  lastBy: string;
+}
+
+/**
+ * 触达型活动类型白名单。
+ *
+ * 与 POST /api/leads/:id/activities 的可选 enum 保持一致：只有真正联系过客户的记录
+ * 才算跟进。`system`（线索创建）、`stage`（阶段变更）、指派/转化留痕都是系统副作用，
+ * 计入会让新线索一进来就是「已跟进」，这条列就失去意义。
+ */
+const LEAD_FOLLOW_UP_TYPES = new Set(["call", "wechat", "whatsapp", "linkedin", "email", "meeting", "note"]);
+
+function aggregateLeadFollowUps(activities: Array<{ leadId: string; type?: string; operatorId?: string; createdAt: string }>) {
+  const summary = new Map<string, LeadFollowUpSummary>();
+  for (const activity of activities) {
+    if (!LEAD_FOLLOW_UP_TYPES.has(activity.type || "")) continue;
+    const current = summary.get(activity.leadId);
+    if (!current) {
+      summary.set(activity.leadId, {
+        count: 1,
+        lastAt: activity.createdAt || "",
+        lastType: activity.type || "",
+        lastBy: activity.operatorId || ""
+      });
+      continue;
+    }
+    current.count += 1;
+    if ((activity.createdAt || "") > current.lastAt) {
+      current.lastAt = activity.createdAt || "";
+      current.lastType = activity.type || "";
+      current.lastBy = activity.operatorId || "";
+    }
+  }
+  return summary;
 }
 
 function websiteLeadSignatureStatus(req: Request): WebsiteLeadSignatureStatus {
@@ -146,12 +191,96 @@ function findCustomerMatches(user: SessionUser, lead: Lead) {
 }
 
 export function registerLeadsRoutes(app: Express) {
-  app.get("/api/leads", requireAuth, (req, res) => {
-    const { leads } = getStore();
+  app.get("/api/leads", requireAuth, asyncRoute(async (req, res) => {
+    const { leads, leadActivities } = getStore();
     const trash = req.query.trash === "true";
     const scoped = leads.filter((lead) => canSeeOwner(req.user!, lead.ownerId, lead.teamId) && (trash ? Boolean(lead.deletedAt) : !lead.deletedAt));
-    res.json({ leads: scoped });
-  });
+    // 列表要能直接看出「这条线索背调过没有、结论如何」：一次批量取回最新记录，
+    // 不做逐条查询（N+1）。没有 MySQL 持久化档位时 repository 为空，字段就不出现。
+    const researchRepository = getBackgroundResearchRepository();
+    const latestResearch = researchRepository
+      ? await researchRepository.latestForEntities(req.user!.teamId, "lead", scoped.map((lead) => lead.id)).catch(() => new Map())
+      : new Map();
+    // 「跟进状态」列：一次遍历活动流按线索聚合，同样不做 N+1。
+    // 只认触达型记录（电话/微信/WhatsApp/LinkedIn/邮件/会面/备注）；线索创建、阶段变更、
+    // 指派这类 system/stage 留痕不算跟进，否则新建线索会被误标成「已跟进」。
+    const followUps = aggregateLeadFollowUps(leadActivities);
+    // 「已回复」标记：回复监测把客户回信记在 lead_replies，一次批量 GROUP BY 取回最近时间与渠道
+    const replyRepository = getLeadReplyRepository();
+    const replySummary = replyRepository
+      ? await replyRepository.summaryForLeads(scoped.map((lead) => lead.id)).catch(() => new Map())
+      : new Map();
+    // 「已触达 / 未触达」：一键触达真正发成功过的线索。与「已跟进」是两条口径——
+    // 跟进看活动流（人工记录），触达看触达任务的发送明细，所以两个筛选项各自独立。
+    const touchRepository = getLeadTouchRepository();
+    const touchSummary = touchRepository
+      ? await touchRepository.summaryForLeads(scoped.map((lead) => lead.id)).catch(() => new Map())
+      : new Map();
+    res.json({
+      leads: scoped.map((lead) => {
+        const record = latestResearch.get(lead.id);
+        const followUp = followUps.get(lead.id);
+        const reply = replySummary.get(lead.id);
+        const touch = touchSummary.get(lead.id);
+        if (!record && !followUp && !reply && !touch) return lead;
+        return {
+          ...lead,
+          ...(followUp ? { followUp } : {}),
+          ...(touch ? { touch } : {}),
+          ...(reply ? {
+            lastReplyAt: reply.lastAt,
+            lastReplyChannel: reply.channel,
+            replyCount: reply.count
+          } : {}),
+          ...(record ? {
+            research: {
+              score: record.score,
+              verdict: record.verdict,
+              summary: record.summary,
+              engine: record.engine,
+              at: record.createdAt,
+              createdBy: record.createdBy
+            }
+          } : {})
+        };
+      })
+    });
+  }));
+
+  /**
+   * 线索最近一次背调（含完整报告）。
+   *
+   * 列表里的「背调」列只带摘要；点开要看评分依据、风险、来源，就靠这个读口取回
+   * 留档 payload。没有它，背调结果只在当次执行页面里可见，重开就找不回来。
+   */
+  app.get("/api/leads/:id/background-research", requireAuth, asyncRoute(async (req, res) => {
+    const lead = getStore().leads.find((item) => item.id === req.params.id);
+    if (!lead || !canSeeOwner(req.user!, lead.ownerId, lead.teamId)) {
+      res.status(404).json({ message: "线索不存在或无权访问" });
+      return;
+    }
+    const repository = getBackgroundResearchRepository();
+    const records = repository
+      ? await repository.list(req.user!.teamId, "lead", lead.id, 1).catch(() => [])
+      : [];
+    const record = records[0] || null;
+    let research: unknown = null;
+    if (record) {
+      try {
+        const payload = JSON.parse(record.payloadJson || "null") as Record<string, unknown> | null;
+        // 留档 payload 就是 research 内层对象（persistBackgroundResearchRecord 直存 research）
+        research = (payload?.research as unknown) ?? payload;
+      } catch {
+        research = null;
+      }
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      research,
+      completedAt: record?.createdAt || null,
+      engine: record?.engine || ""
+    });
+  }));
 
   // ── 线索指派 ────────────────────────────────────────────────────────────
   // ⚠️ 这三个 GET 必须放在 `/api/leads/:id` 之前，否则 "assignable-members" /
@@ -281,6 +410,94 @@ export function registerLeadsRoutes(app: Express) {
     });
   }));
 
+  /**
+   * 按 WhatsApp 对话校准线索状态（列表页的「按聊天校准状态」按钮）。
+   *
+   * 两条口径，都只看真实发生过的消息，不看人工记录：
+   * - 我方发过消息（direction=outbound）→ 已联系（contacted）
+   * - 客户回过消息（direction=inbound）→ 已触达（reached），优先级高于已联系
+   *
+   * 不降级：已触达不会退回已联系；人工推进过的「跟进中」也不会因为只发过消息被拉回已联系。
+   * 已转化/无效是终态，一律跳过并在响应里说明原因。
+   */
+  app.post("/api/leads/sync-whatsapp-status", requireAuth, asyncRoute(async (req, res) => {
+    const user = req.user!;
+    // dryRun 只算不改，用来先看会动多少条（CLI / 排查时用；界面上直接真跑）
+    const dryRun = Boolean((req.body as { dryRun?: boolean } | undefined)?.dryRun);
+    const store = getStore();
+    const visibleLeads = store.leads.filter((lead) => !lead.deletedAt && canSeeOwner(user, lead.ownerId, lead.teamId));
+    const index = buildLeadIndexes(visibleLeads);
+    const customerById = new Map(store.customers.map((customer) => [customer.id, customer]));
+
+    // 一次遍历消息表，按「客户号码 → 线索」归类出「发过」和「有回复」两个集合
+    const outboundLeadIds = new Set<string>();
+    const inboundLeadIds = new Set<string>();
+    let matchedMessages = 0;
+    for (const message of store.whatsappMessages) {
+      if (!message.customerId) continue;
+      const customer = customerById.get(message.customerId);
+      if (!customer) continue;
+      const phone = customer.whatsapp || customer.phone || "";
+      if (!phone) continue;
+      const lead = matchLeadByPhone(index, phone);
+      if (!lead) continue;
+      matchedMessages += 1;
+      if (message.direction === "inbound") inboundLeadIds.add(lead.id);
+      else outboundLeadIds.add(lead.id);
+    }
+
+    const changed: Array<{ id: string; company: string; from: string; to: string }> = [];
+    const skipped: Array<{ id: string; company: string; reason: string }> = [];
+    let contacted = 0;
+    let reached = 0;
+    for (const lead of visibleLeads) {
+      const hasInbound = inboundLeadIds.has(lead.id);
+      const hasOutbound = outboundLeadIds.has(lead.id);
+      if (!hasInbound && !hasOutbound) continue;
+      const target = hasInbound ? "reached" : "contacted";
+      if (lead.status === target) continue;
+      if (lead.status === "converted" || lead.status === "invalid") {
+        skipped.push({ id: lead.id, company: lead.company, reason: "已转化/无效，保持原状态" });
+        continue;
+      }
+      // 只有「新线索」能被降级成已联系；人工跟进过的保持不动
+      if (target === "contacted" && lead.status !== "new") {
+        skipped.push({ id: lead.id, company: lead.company, reason: "已是人工跟进状态，不回退成已联系" });
+        continue;
+      }
+      changed.push({ id: lead.id, company: lead.company, from: lead.status, to: target });
+      if (target === "reached") reached += 1;
+      else contacted += 1;
+      if (dryRun) continue;
+      lead.status = target;
+      lead.lastActivityAt = "刚刚";
+      store.leadActivities.unshift({
+        id: `la_wa_status_${randomUUID()}`,
+        leadId: lead.id,
+        type: "system",
+        content: hasInbound
+          ? "按 WhatsApp 对话校准状态：客户已回复 → 已触达"
+          : "按 WhatsApp 对话校准状态：已发出消息 → 已联系",
+        operatorId: user.id,
+        nextFollowAt: "",
+        createdAt: new Date().toISOString()
+      });
+    }
+    if (changed.length && !dryRun) await store.persist();
+    res.json({
+      dryRun,
+      matchedMessages,
+      matchedLeads: outboundLeadIds.size + [...inboundLeadIds].filter((id) => !outboundLeadIds.has(id)).length,
+      contacted,
+      reached,
+      changed,
+      skipped,
+      message: changed.length
+        ? `${dryRun ? "预计更新" : "已更新"} ${changed.length} 条线索：已联系 ${contacted} 条 / 已触达 ${reached} 条`
+        : "没有需要改状态的线索"
+    });
+  }));
+
   app.get("/api/leads/:id", requireAuth, (req, res) => {
     const store = getStore();
     const lead = store.leads.find((item) => item.id === req.params.id);
@@ -381,7 +598,7 @@ export function registerLeadsRoutes(app: Express) {
 
   app.patch("/api/leads/:id", requireAuth, asyncRoute(async (req, res) => {
     const schema = leadWritableSchema.partial().extend({
-      status: z.enum(["new", "following", "converted", "invalid"]).optional()
+      status: z.enum(["new", "contacted", "reached", "following", "converted", "invalid"]).optional()
     });
     const body = schema.parse(req.body);
     const store = getStore();

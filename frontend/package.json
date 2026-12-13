@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5188",
     "build": "tsc -b && vite build",
-    "test": "tsx src/self-test.ts && tsx src/integrations/integration-api-test.ts",
+    "test": "tsx src/self-test.ts && tsx src/integrations/integration-api-test.ts && tsx src/email-return-chart-test.ts",
     "test:mysql-import": "tsx src/mysql-dump-import-test.ts",
     "test:e2e": "playwright test"
   },

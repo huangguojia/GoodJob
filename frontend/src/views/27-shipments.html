@@ -1,0 +1,47 @@
+      <section class="view" id="shipments">
+        <header class="sh-head">
+          <div class="sh-head-main">
+            <p class="sh-eyebrow">Logistics · 发货管理</p>
+            <h1 class="sh-h1">发货管理</h1>
+            <p class="sh-sub">录入运单号后，点击「真实查询」从承运商追踪服务获取最新扫描位置和轨迹；收货地址来自发货单或关联单据。</p>
+          </div>
+          <div class="sh-stats">
+            <div class="sh-stat"><span class="sh-stat-num" id="shipmentCount">0</span><span class="sh-stat-label">总单数</span></div>
+            <div class="sh-stat sh-stat-blue"><span class="sh-stat-num" id="shipmentInTransit">0</span><span class="sh-stat-label">运输中</span></div>
+            <div class="sh-stat sh-stat-green"><span class="sh-stat-num" id="shipmentDelivered">0</span><span class="sh-stat-label">已签收</span></div>
+            <div class="sh-stat sh-stat-red"><span class="sh-stat-num" id="shipmentException">0</span><span class="sh-stat-label">异常</span></div>
+          </div>
+        </header>
+
+        <div class="sh-boardbar">
+          <div class="sh-statuschips" id="shipmentStatusChips"></div>
+          <div class="sh-toolbar-right">
+            <label class="sh-selall"><input type="checkbox" id="shipmentSelectAll" aria-label="全选当前结果"></label>
+            <div class="field-search sh-search">
+              <input type="search" id="shipmentSearch" placeholder="搜索运单号 / 客户 / 关联商机" autocomplete="off">
+            </div>
+            <span class="selection-count" id="shipmentSelCount" hidden>已选 0 项</span>
+            <button class="btn btn-ghost danger" id="shipmentBulkDelete" type="button" disabled>删除</button>
+            <button class="btn" id="shipmentSyncAll" type="button">↻ 查询真实轨迹</button>
+            <button class="btn btn-primary" id="shipmentAddButton" data-permission="shipment.manage">+ 新增发货单</button>
+          </div>
+        </div>
+
+        <div class="sh-board">
+          <div id="shipmentBoard" class="sh-rows"></div>
+          <div class="empty-state" id="shipmentEmpty" hidden>
+            <div class="empty-illustration">
+              <svg viewBox="0 0 24 24" width="48" height="48"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>
+            </div>
+            <h3>还没有发货单</h3>
+            <p>成交后在这里建发货单，上传运单号图片让 AI 识别，点"查询"即可跳转到快递官网跟踪物流。</p>
+            <button class="btn btn-primary" id="shipmentEmptyAdd">+ 新增第一张发货单</button>
+          </div>
+        </div>
+
+        <aside class="sh-drawer" id="shipmentDrawer" aria-hidden="true">
+          <div class="sh-drawer-inner" id="shipmentDrawerInner"></div>
+        </aside>
+        <div class="sh-scrim" id="shipmentScrim" hidden></div>
+      </section>
+
