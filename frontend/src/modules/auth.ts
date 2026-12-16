@@ -285,6 +285,7 @@ export const viewPermissionRequirements: Record<string, string> = {
   "lead-ads": "lead.read",
   leads: "lead.read",
   customers: "customer.read",
+  "mio-pool": "customer.read",
   suppliers: "supplier.read",
   "packaging-plans": "packaging.read",
   "customer-pool": "customer.pool.claim",

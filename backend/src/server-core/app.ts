@@ -318,6 +318,14 @@ function iamBusinessPermission(req: Request) {
     if (method === "POST" && /^\/api\/customers\/?$/u.test(pathName)) return "customer.create";
     return "customer.update";
   }
+  // 客户池（米欧试点）：拜访 / 联系人 / 报价 / 口径 / 话术都挂在客户上，按客户权限走数据范围；
+  // 口径、话术、回收、审批这些「管理动作」在路由里再按角色收紧。
+  if (pathName.startsWith("/api/customer-pool")) {
+    if (method === "GET") return "customer.read";
+    if (pathName.startsWith("/api/customer-pool/business-card")) return "customer.create";
+    if (pathName.startsWith("/api/customer-pool/quotes")) return "deal.quote.create";
+    return "customer.update";
+  }
   if (pathName.startsWith("/api/packaging-plans")) {
     if (pathName.includes("/bulk-delete")) return "packaging.delete";
     if (method === "GET") return "packaging.read";
@@ -390,7 +398,7 @@ export async function enforceIamTenantPermission(req: Request, res: Response, ne
   next();
 }
 
-app.use(["/api/customers", "/api/leads", "/api/lead-touch", "/api/lead-replies", "/api/deals", "/api/suppliers"], requireAuth, asyncRoute(async (req, res, next) => {
+app.use(["/api/customers", "/api/customer-pool", "/api/leads", "/api/lead-touch", "/api/lead-replies", "/api/deals", "/api/suppliers"], requireAuth, asyncRoute(async (req, res, next) => {
   const permissionCode = iamBusinessPermission(req);
   if (!permissionCode) { next(); return; }
   await enforceIamTenantPermission(req, res, next, permissionCode);

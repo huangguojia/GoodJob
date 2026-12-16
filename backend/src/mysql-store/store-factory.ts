@@ -74,6 +74,7 @@ import { ensureLeadTouchSchema, MysqlLeadTouchRepository, setLeadTouchRepository
 import { ensureLeadReplySchema, MysqlLeadReplyRepository, setLeadReplyRepository } from "../lead-reply.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "../sender-mailbox.js";
 import { createMysqlSupplierRepository, ensureSupplierSchema, setSupplierRepository } from "../supplier-repository.js";
+import { ensurePoolRecordSchema, MysqlPoolRecordRepository, setPoolRecordRepository } from "../customer-pool/repository.js";
 import { createMysqlPackagingPlanRepository, ensurePackagingPlanSchema, setPackagingPlanRepository } from "../packaging-plan-repository.js";
 import { MailCenterSyncService, createMysqlMailCenterRepository, ensureMailCenterSchema, setMailCenterRepository, setMailCenterSyncService } from "../mail-center.js";
 import { MysqlFileRepository, ensureFileStorageSchema, setFileRepository } from "../file-storage.js";
@@ -192,6 +193,7 @@ export async function createMysqlStore(
   await ensureOutreachJourneySchema(pool);
   await ensureSenderMailboxSchema(pool);
   await ensureSupplierSchema(pool);
+  await ensurePoolRecordSchema(pool);
   await ensurePackagingPlanSchema(pool);
   await ensureMailCenterSchema(pool);
   await ensureFileStorageSchema(pool);
@@ -221,6 +223,7 @@ export async function createMysqlStore(
   setBackgroundResearchRepository(new MysqlBackgroundResearchRepository(pool));
   setSenderMailboxRepository(createMysqlSenderMailboxRepository(pool));
   setSupplierRepository(createMysqlSupplierRepository(pool));
+  setPoolRecordRepository(new MysqlPoolRecordRepository(pool));
   setPackagingPlanRepository(createMysqlPackagingPlanRepository(pool));
   setMailCenterRepository(createMysqlMailCenterRepository(pool));
   setFileRepository(new MysqlFileRepository(pool));
@@ -893,6 +896,7 @@ export async function createMysqlStore(
     setBackgroundResearchRepository(null);
     setSenderMailboxRepository(null);
     setSupplierRepository(null);
+    setPoolRecordRepository(null);
     setPackagingPlanRepository(null);
     setMailCenterRepository(null);
     setMailCenterSyncService(null);

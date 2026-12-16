@@ -208,6 +208,8 @@ export async function ensureSchemaPart1(pool: mysql.Pool) {
   await ensureColumn(pool, "customers", "whatsapp", "VARCHAR(32) DEFAULT ''");
   await ensureColumn(pool, "customers", "wechat", "VARCHAR(100) DEFAULT ''");
   await ensureColumn(pool, "customers", "other_notes", "VARCHAR(2000) DEFAULT ''");
+  // 客户池（米欧试点）表单字段：客户类型 / 员工人数 / 联系人职位 / 多电话 / 多邮箱 / 座机 / QQ / 名片 / 外部来源 / 延长记录
+  await ensureColumn(pool, "customers", "pool_profile_json", "JSON NULL");
   await ensureColumn(pool, "customers", "customer_grade", "VARCHAR(1) NOT NULL DEFAULT 'C'");
   await ensureColumn(pool, "customers", "customer_source", "VARCHAR(120) DEFAULT ''");
   await ensureColumn(pool, "customers", "lifecycle_status", "VARCHAR(20) NOT NULL DEFAULT 'open'");

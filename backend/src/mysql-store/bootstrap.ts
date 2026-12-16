@@ -54,6 +54,7 @@ import { ensureLeadTouchSchema } from "../lead-touch.js";
 import { ensureLeadReplySchema } from "../lead-reply.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "../sender-mailbox.js";
 import { createMysqlSupplierRepository, ensureSupplierSchema, setSupplierRepository } from "../supplier-repository.js";
+import { ensurePoolRecordSchema } from "../customer-pool/repository.js";
 import { createMysqlPackagingPlanRepository, ensurePackagingPlanSchema, setPackagingPlanRepository } from "../packaging-plan-repository.js";
 import { MailCenterSyncService, createMysqlMailCenterRepository, ensureMailCenterSchema, setMailCenterRepository, setMailCenterSyncService } from "../mail-center.js";
 import { MysqlFileRepository, ensureFileStorageSchema, setFileRepository } from "../file-storage.js";
@@ -253,6 +254,7 @@ export async function migrateMysqlSchema(input: {
     await ensureOutreachJourneySchema(pool);
     await ensureSenderMailboxSchema(pool);
     await ensureSupplierSchema(pool);
+    await ensurePoolRecordSchema(pool);
   await ensurePackagingPlanSchema(pool);
     await ensureMailCenterSchema(pool);
     await ensureFileStorageSchema(pool);

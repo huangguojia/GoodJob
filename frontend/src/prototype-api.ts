@@ -201,6 +201,9 @@ export const countryFlagAssets: Record<string, string> = Object.fromEntries(
 );
 let advancedExcelEditReturnTemplateId = "";
 
+/** 米欧客户池当前菜单页（侧栏二级入口带 data-mio-tab） */
+let mioPoolTab = "customers";
+
 export const state: AppState = {
   user: null,
   iamCapabilities: null,
@@ -3534,6 +3537,7 @@ function installEvents() {
         state.customerOutcomeFilter = button.dataset.customerOutcome === "won" ? "won" : "open";
         state.customerPage = 1;
       }
+      if (button.dataset.view === "mio-pool") mioPoolTab = button.dataset.mioTab || "customers";
       if (button.dataset.view === "suppliers") {
         // 「全部 / 合作中 / 考察中 / 已停用」是同一个视图的四种入口，和筛选器共享状态
         state.supplierStatusFilter = (button.dataset.supplierStatus || "all") as AppState["supplierStatusFilter"];
@@ -4587,6 +4591,7 @@ export function activateNavView(view: string, after?: () => void) {
     const customerOutcome = button.dataset.customerOutcome;
     const supplierStatus = button.dataset.supplierStatus;
     const active = button.dataset.view === view
+      && (view !== "mio-pool" || (button.dataset.mioTab || "customers") === mioPoolTab)
       && (view !== "customers" || customerOutcome === state.customerOutcomeFilter)
       && (view !== "suppliers" || (supplierStatus || "all") === state.supplierStatusFilter);
     button.classList.toggle("active", active);
@@ -4619,6 +4624,10 @@ export function activateNavView(view: string, after?: () => void) {
   syncLeadTaskDetailClock(view === "lead-task-detail");
   syncWhatsAppRefresh(false);
   renderTopbarForView(view);
+  if (view === "mio-pool") {
+    // 米欧客户池：侧栏每个二级入口是同一视图的一个菜单页（客户 / 公海 / 拜访记录 …）
+    void import("./modules/mio-pool.js").then((m) => m.initMioPool(mioPoolTab)).catch(() => {});
+  }
   if (view === "auto-reply") {
     void import("./modules/auto-reply.js").then((m) => m.initAutoReply()).catch(() => {});
   }

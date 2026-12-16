@@ -16,6 +16,7 @@ import { parseCustomerIntakeResult } from "../customer-intake-parse.js";
 import { OFFICE_BINARY_EXTENSIONS, officeDocumentToText, officeExtensionHint } from "../office-document-text.js";
 import { aiEngineAdapterLabel, clampAiEngineTimeout, engineCliProfile, readTeamAiEngineSettings } from "../ai-engine-settings.js";
 import { classifyEngineCliIssue, cliTaskDone, type EngineCliIssue, type EngineCliTaskSnapshot, engineRunnerOfflineIssue, engineRunnerQueueState, EngineUnavailableError, enqueueEngineCliTask, pickEngineRunner, readEngineCliTask, waitForEngineCliTask } from "../ai-engine-service.js";
+import { normalizeCustomerPoolProfile, primaryContactFields } from "../customer-pool/profile.js";
 import { getSupplierRepository, SupplierCodeConflictError, supplierDuplicateKey, type SupplierInput } from "../supplier-repository.js";
 import { getFileRepository } from "../file-storage.js";
 import { type Customer, type CustomerIntelligenceFieldKey, type SessionUser } from "../types.js";
@@ -467,6 +468,30 @@ const supplierInputSchema = z.object({
   remark: z.string().max(2000).optional()
 });
 
+
+// 客户池（米欧试点）表单字段：新建 / 编辑共用
+const customerPoolFieldSchema = {
+  customerType: z.string().trim().max(40).optional(),
+  employeeCount: z.string().trim().max(40).optional(),
+  contactTitle: z.string().trim().max(120).optional(),
+  phoneNumbers: z.array(z.object({ type: z.string().trim().max(20).optional(), number: z.string().trim().max(40) })).max(10).optional(),
+  emailAddresses: z.array(z.string().trim().max(160)).max(10).optional(),
+  landline: z.string().trim().max(40).optional(),
+  qq: z.string().trim().max(40).optional(),
+  businessCardImageId: z.string().trim().max(80).optional()
+};
+
+/** 把客户池字段归一后并进客户对象，并同步主电话 / 主邮箱 */
+function applyCustomerPoolFields(target: Record<string, unknown>, body: Record<string, unknown>) {
+  const profile = normalizeCustomerPoolProfile(body);
+  for (const key of Object.keys(customerPoolFieldSchema)) delete target[key];
+  Object.assign(target, profile);
+  const primary = primaryContactFields(profile);
+  if (primary.phone !== undefined && (primary.phone || body.phone === undefined)) target.phone = primary.phone || (target.phone as string) || "";
+  if (primary.email !== undefined && (primary.email || body.email === undefined)) target.email = primary.email || (target.email as string) || "";
+  return target;
+}
+
 function findDuplicateCustomer(store: ReturnType<typeof getStore>, teamId: string, company: string, country: string, excludeId = "") {
   const key = entityDuplicateKey(company, country);
   return store.customers.find((item) =>
@@ -519,9 +544,12 @@ export function registerCustomersRoutes(app: Express) {
       website: z.string().optional().default(""),
       defaultPortDischarge: z.string().optional().default(""),
       defaultIncoterm: z.string().optional().default(""),
-      defaultPaymentTerm: z.string().optional().default("")
+      defaultPaymentTerm: z.string().optional().default(""),
+      ...customerPoolFieldSchema,
+      /** 保存后直接放进公海（丁总的流程：名片识别 → 保存 → 进公海 → 大家认领） */
+      placeInPublicPool: z.boolean().optional().default(false)
     });
-    const body = schema.parse(req.body);
+    const { placeInPublicPool, ...body } = schema.parse(req.body);
     const store = getStore();
     if (body.company.trim()) {
       const duplicate = findDuplicateCustomer(store, req.user!.teamId, body.company, body.country);
@@ -536,7 +564,7 @@ export function registerCustomersRoutes(app: Express) {
     }
     const companyFullName = body.companyFullName || body.billingName || body.company;
     const now = new Date().toISOString();
-    const customer = {
+    const customer = applyCustomerPoolFields({
       id: `c_${Date.now()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
@@ -545,10 +573,32 @@ export function registerCustomersRoutes(app: Express) {
       wonAt: body.lifecycleStatus === "won" ? now : undefined,
       ...body,
       companyFullName,
-      billingName: body.billingName || companyFullName
-    };
+      billingName: body.billingName || companyFullName,
+      createdAt: now,
+      claimedAt: now
+    }, body) as unknown as Customer;
     store.customers.unshift(customer);
     await store.persist();
+    if (placeInPublicPool && store.mutateCustomerOwnership) {
+      // 和手动「释放到公池」走同一条路径：留归属事件、版本号 +1
+      try {
+        const result = await store.mutateCustomerOwnership({
+          action: "release",
+          customerId: customer.id,
+          actorId: req.user!.id,
+          actorRole: req.user!.role,
+          actorTeamId: req.user!.teamId,
+          reason: "新建客户直接放入公海",
+          occurredAt: now,
+          authorization: { canRelease: true, canClaim: hasIamPermission(req.user, "customer.pool.claim") }
+        });
+        res.json({ customer: customerWithPipeline(result.customer, req.user!), placedInPublicPool: true, ...customerPoolCounts(req.user!) });
+        return;
+      } catch (error) {
+        if (!sendCustomerOwnershipError(res, error)) throw error;
+        return;
+      }
+    }
     res.json({ customer: customerWithPipeline(customer, req.user!) });
   }));
 
@@ -822,13 +872,14 @@ export function registerCustomersRoutes(app: Express) {
       website: z.string().optional(),
       defaultPortDischarge: z.string().optional(),
       defaultIncoterm: z.string().optional(),
-      defaultPaymentTerm: z.string().optional()
+      defaultPaymentTerm: z.string().optional(),
+      ...customerPoolFieldSchema
     });
     const body = schema.parse(req.body);
     const store = getStore();
     const customer = findWritableCustomer(req.user!, req.params.id, res);
     if (!customer) return;
-    const normalizedBody = { ...body } as Record<string, unknown>;
+    const normalizedBody = applyCustomerPoolFields({ ...body }, body) as Record<string, unknown>;
     if (body.companyFullName !== undefined) normalizedBody.billingName = body.companyFullName || customer.billingName || customer.company;
     else if (body.billingName !== undefined) normalizedBody.companyFullName = body.billingName || customer.companyFullName || customer.company;
     // 成交痕迹与状态保持一致：手动标记成交补 wonAt；改回未成交就清掉成交痕迹（wonByDealId 是商机锚点，跟着清）。

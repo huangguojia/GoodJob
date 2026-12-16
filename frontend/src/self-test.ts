@@ -2671,6 +2671,7 @@ assert.match(
   // 因此基准从 80 降到 79；其后新增 30-bots（Bot 军团）视图，基准回到 80；
   // 再新增 31-auto-reply（自动回复 Bot）视图，基准 81。
   // 再新增 32-ai-compute（算力中心）视图，基准 82。
+  // 再新增 33-mio-pool（米欧客户池：公海 / 拜访记录 / 报价 / 加价口径）视图，基准 83。
   // 后续再增删视图，请同步改这里的常量。
   const assembled = readIndexHtml(indexHtmlUrl.pathname);
   assert.ok(!/<!--\s*@include/.test(assembled), "装配产物里不能残留未展开的 @include");
@@ -2678,7 +2679,7 @@ assert.match(
   assert.equal(new Set(viewIds).size, viewIds.length, `视图 id 不能重复：${viewIds.filter((id, i) => viewIds.indexOf(id) !== i).join(",")}`);
   // 公开版瘦身树会抽走 Bot 军团视图（30-bots），基准按装配产物里是否含 bot-workforce 推算，
   // 私库（含 82 个视图）与公开版（81 个）用同一份自检。
-  const expectedViewCount = 82 - (/id="bot-workforce"/.test(assembled) ? 0 : 1);
+  const expectedViewCount = 83 - (/id="bot-workforce"/.test(assembled) ? 0 : 1);
   assert.equal(viewIds.length, expectedViewCount, `视图数量应为 ${expectedViewCount}，实际 ${viewIds.length}`);
 
   // 3) 职责边界：弹窗只许住 modals/，视图文件里不许出现 modal-backdrop
