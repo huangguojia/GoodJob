@@ -39,7 +39,9 @@ const deniedPatterns: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /^\/api\/agent\/(?:plan|execute|runs|conversations|missions)(?:\/|$)/u, reason: "Agent 不能递归调用自身控制面" },
   { pattern: /^\/api\/agent\/api(?:\/|$)/u, reason: "Agent 不能递归调用通用 API 网关" },
   { pattern: /^\/api\/v1\//u, reason: "IAM、组织和审批控制面只能由人工用户配置和确认" },
-  { pattern: /^\/api\/platform\/v1\//u, reason: "平台运维和支持访问控制面不向租户 Agent 开放" }
+  { pattern: /^\/api\/platform\/v1\//u, reason: "平台运维和支持访问控制面不向租户 Agent 开放" },
+  { pattern: /^\/api\/customer-pool\/espocrm(?:\/|$)/u, reason: "EspoCRM 导入持有对方系统的 API Key 并会批量写入客户，只允许人工管理员执行" },
+  { pattern: /^\/api\/customer-pool\/quotes\/[^/]+\/(?:approve|reject)$/u, reason: "报价审批必须由人工主管确认后才能发给客户（试点客户明确要求），Agent 不得代批" }
 ];
 
 const externalPatterns = [
@@ -60,6 +62,7 @@ const externalPatterns = [
   /^\/api\/lead-finder\/source-config\/test$/u,
   /^\/api\/tools\/website-scrape\/preview$/u,
   /^\/api\/tools\/shipments\/ocr$/u,
+  /^\/api\/customer-pool\/business-card\/recognize$/u,
   /^\/api\/tools\/shipments\/[^/]+\/sync$/u,
   /^\/api\/tools\/shipments\/sync-all$/u,
   /^\/api\/prospect-list\/[^/]+\/identity-bootstrap$/u,
@@ -74,6 +77,8 @@ const externalPatterns = [
 ];
 
 const readOnlyPostPatterns = [
+  /^\/api\/customer-pool\/markup-rules\/preview$/u,
+  /^\/api\/customer-pool\/quotes\/preview$/u,
   /^\/api\/agent\/tuning\/inspect$/u,
   // 「测试连接」只做 SMTP verify + IMAP 只读登录，不发信、不写库
   /^\/api\/mail-center\/test-connection$/u

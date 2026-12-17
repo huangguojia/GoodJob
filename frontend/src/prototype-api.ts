@@ -156,7 +156,7 @@ import {
 } from "./modules/collaboration";
 import {
   THEME_DEFAULT, THEME_PRESETS, applyTheme, contrastRatio, getInitialTheme, loadProductConfig,
-  openSecondaryDropdownForView, renderTopbarForView, resolveTopbarSearchView, restoreSession, saveTheme,
+  openSecondaryDropdownForView, renderTopbarForView, resolveMioPoolSearchTab, resolveTopbarSearchView, restoreSession, saveTheme,
   setThemeStatus, workspaceViewStorageKey
 } from "./modules/navigation";
 import { disposeContainerLoad, renderContainerLoad } from "./modules/container-load";
@@ -200,6 +200,11 @@ export const countryFlagAssets: Record<string, string> = Object.fromEntries(
   FLAG_CODES.map((code) => [code, `/flags/${code}.svg`])
 );
 let advancedExcelEditReturnTemplateId = "";
+
+/** 米欧客户池当前菜单页（侧栏二级入口带 data-mio-tab） */
+let mioPoolTab = "customers";
+// 页内切菜单也记下来：回到米欧客户池时停在最后看的那个菜单
+document.addEventListener("mio-pool:tab", (event) => { mioPoolTab = String((event as CustomEvent<string>).detail || "customers"); });
 
 export const state: AppState = {
   user: null,
@@ -3534,6 +3539,7 @@ function installEvents() {
         state.customerOutcomeFilter = button.dataset.customerOutcome === "won" ? "won" : "open";
         state.customerPage = 1;
       }
+      if (button.dataset.view === "mio-pool") mioPoolTab = button.dataset.mioTab || "customers";
       if (button.dataset.view === "suppliers") {
         // 「全部 / 合作中 / 考察中 / 已停用」是同一个视图的四种入口，和筛选器共享状态
         state.supplierStatusFilter = (button.dataset.supplierStatus || "all") as AppState["supplierStatusFilter"];
@@ -4107,6 +4113,7 @@ function installEvents() {
       toast("没有匹配到模块，可搜索：客户、商机、考试、资料、报表、备忘", "error");
       return;
     }
+    if (nextView === "mio-pool") mioPoolTab = resolveMioPoolSearchTab(topSearchField.value);
     topSearchField.value = "";
     dismissTopSearch();
     activateNavView(nextView);
@@ -4587,6 +4594,7 @@ export function activateNavView(view: string, after?: () => void) {
     const customerOutcome = button.dataset.customerOutcome;
     const supplierStatus = button.dataset.supplierStatus;
     const active = button.dataset.view === view
+      && (view !== "mio-pool" || (button.dataset.mioTab || "customers") === mioPoolTab)
       && (view !== "customers" || customerOutcome === state.customerOutcomeFilter)
       && (view !== "suppliers" || (supplierStatus || "all") === state.supplierStatusFilter);
     button.classList.toggle("active", active);
@@ -4619,6 +4627,10 @@ export function activateNavView(view: string, after?: () => void) {
   syncLeadTaskDetailClock(view === "lead-task-detail");
   syncWhatsAppRefresh(false);
   renderTopbarForView(view);
+  if (view === "mio-pool") {
+    // 米欧客户池：侧栏每个二级入口是同一视图的一个菜单页（客户 / 公海 / 拜访记录 …）
+    void import("./modules/mio-pool.js").then((m) => m.initMioPool(mioPoolTab)).catch(() => {});
+  }
   if (view === "auto-reply") {
     void import("./modules/auto-reply.js").then((m) => m.initAutoReply()).catch(() => {});
   }

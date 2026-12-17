@@ -1,6 +1,7 @@
 // 读取：用户/客户/线索/商机/待办/日志/服务商
 import { MysqlQuerySource, mysqlIsoDate, mysqlJson, parseJsonArray } from "./trade.js";
 import { rows } from "./../schema/helpers.js";
+import { customerPoolProfileFromJson } from "../../customer-pool/profile.js";
 import mysql from "mysql2/promise";
 import {
   createCredentialRef,
@@ -270,7 +271,8 @@ export function customerFromRow(row: Record<string, any>): Customer {
     claimedAt: row.claimed_at instanceof Date
       ? row.claimed_at.toISOString()
       : row.claimed_at || "",
-    ownershipVersion: Number(row.ownership_version || 0)
+    ownershipVersion: Number(row.ownership_version || 0),
+    ...customerPoolProfileFromJson(row.pool_profile_json)
   };
 }
 

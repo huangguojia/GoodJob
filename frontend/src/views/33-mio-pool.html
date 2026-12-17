@@ -1,0 +1,75 @@
+        <div class="view" id="mio-pool">
+          <style>
+            /* 米欧客户池：菜单与字段沿用丁总 EspoCRM 的叫法（客户 / 公海 / 拜访记录 / 联系人 / 报价 / 话术模板 / 加价口径）。 */
+            .mp-shell{display:flex;flex-direction:column;gap:12px;}
+            .mp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-xs);}
+            .mp-head b{font-size:15px;color:var(--ink);}
+            .mp-head span{display:block;margin-top:3px;font-size:12px;color:var(--muted);}
+            .mp-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:3px;background:var(--surface-2);border-radius:10px;}
+            .mp-tab{border:none;background:transparent;padding:7px 12px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;}
+            .mp-tab.active{background:var(--surface);color:var(--brand);box-shadow:var(--shadow-xs);}
+            .mp-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start;}
+            .mp-panel{display:flex;flex-direction:column;gap:10px;padding:14px;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-xs);min-width:0;}
+            .mp-panel h3{margin:0;font-size:13px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;}
+            .mp-panel h3 em{font-style:normal;font-size:11px;color:var(--brand);background:var(--brand-tint);border-radius:999px;padding:1px 7px;}
+            .mp-note{font-size:11.5px;color:var(--muted);line-height:1.5;}
+            .mp-table{width:100%;min-width:0;border-collapse:collapse;font-size:12.5px;}/* 全局 table 有 min-width:900px，这里的表在右侧表单旁边，放不下 */
+            .mp-table th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;}
+            .mp-table td{padding:8px;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--text);}
+            .mp-table td.num{text-align:right;font-variant-numeric:tabular-nums;}
+            .mp-empty{padding:24px;text-align:center;color:var(--muted);font-size:12.5px;}
+            .mp-form{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+            .mp-form .full{grid-column:1 / -1;}
+            .mp-field{display:flex;flex-direction:column;gap:4px;}
+            .mp-field label{font-size:11.5px;color:var(--muted);}
+            .mp-field label i{color:var(--rose);font-style:normal;}
+            .mp-field input,.mp-field select,.mp-field textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;color:var(--text);background:var(--surface);min-width:0;}
+            .mp-field textarea{resize:vertical;min-height:60px;line-height:1.5;}
+            .mp-multi{display:flex;flex-direction:column;gap:6px;}
+            .mp-multi-row{display:flex;gap:6px;}
+            .mp-multi-row select{width:88px;flex:none;}
+            .mp-multi-row input{flex:1;}
+            .mp-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+            .mp-btn{height:31px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;}
+            .mp-btn:hover{border-color:var(--brand);color:var(--brand);}
+            .mp-btn.primary{border-color:var(--brand);background:var(--brand);color:#fff;}
+            .mp-btn.primary:hover{background:var(--brand-strong);color:#fff;}
+            .mp-btn.danger:hover{border-color:var(--rose);color:var(--rose);}
+            .mp-btn.small{height:26px;padding:0 9px;font-size:11.5px;}
+            .mp-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);}
+            .mp-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--surface);white-space:nowrap;}
+            .mp-tag.ok{color:var(--green);border-color:#bbf7d0;background:var(--green-tint);}
+            .mp-tag.warn{color:var(--amber);border-color:#fde68a;background:var(--amber-tint);}
+            .mp-tag.bad{color:var(--rose);border-color:#fecaca;background:var(--rose-tint);}
+            .mp-card{display:flex;gap:10px;align-items:center;padding:10px;border:1px dashed var(--line);border-radius:10px;background:var(--surface-2);}
+            .mp-card img{width:120px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff;}
+            .mp-card-empty{width:120px;height:72px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);background:#fff;}
+            .mp-side{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--surface-2);font-size:12px;}
+            .mp-side b{color:var(--ink);}
+            .mp-result{padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:12px;line-height:1.6;}
+            .mp-result pre{margin:6px 0 0;white-space:pre-wrap;font-family:inherit;font-size:12px;color:var(--ink);}
+            .mp-summary{font-weight:700;color:var(--ink);}
+            .mp-rule-hit{font-size:11.5px;color:var(--muted);}
+            .mp-rule-hit b{color:var(--brand);}
+            @media (max-width:1180px){.mp-grid{grid-template-columns:1fr;}}
+          </style>
+          <div class="mp-shell">
+            <div class="mp-head">
+              <div>
+                <b>米欧客户池</b>
+                <span>菜单和字段按米欧原 CRM 的叫法：公海认领、拜访记录、加价口径都在这里。加价由系统按口径套用，不靠模型算。</span>
+              </div>
+              <div class="mp-tabs" id="mpTabs" role="tablist" aria-label="米欧客户池菜单">
+                <button class="mp-tab active" type="button" data-mp-tab="customers">客户</button>
+                <button class="mp-tab" type="button" data-mp-tab="pool">公海</button>
+                <button class="mp-tab" type="button" data-mp-tab="visits">拜访记录</button>
+                <button class="mp-tab" type="button" data-mp-tab="contacts">联系人</button>
+                <button class="mp-tab" type="button" data-mp-tab="quotes">报价</button>
+                <button class="mp-tab" type="button" data-mp-tab="scripts">话术模板</button>
+                <button class="mp-tab" type="button" data-mp-tab="markup">加价口径</button>
+                <button class="mp-tab" type="button" data-mp-tab="import">导入 / 回收规则</button>
+              </div>
+            </div>
+            <div id="mpBody"></div>
+          </div>
+        </div>

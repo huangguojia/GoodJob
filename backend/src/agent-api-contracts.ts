@@ -76,7 +76,18 @@ const customerFields: Record<string, JsonSchema> = {
   website: string({ default: "" }),
   defaultPortDischarge: string({ default: "" }),
   defaultIncoterm: string({ default: "" }),
-  defaultPaymentTerm: string({ default: "" })
+  defaultPaymentTerm: string({ default: "" }),
+  // 客户池（米欧试点）表单字段
+  customerType: string({ maxLength: 40, description: "客户类型，如 直客 / 同行" }),
+  employeeCount: string({ maxLength: 40 }),
+  contactTitle: string({ maxLength: 120 }),
+  phoneNumbers: array(objectSchema(["number"], { type: oneOf("office", "mobile", "other"), number: string({ minLength: 1, maxLength: 40 }) }), { maxItems: 10 }),
+  emailAddresses: array(string({ minLength: 3, maxLength: 160 }), { maxItems: 10 }),
+  landline: string({ maxLength: 40 }),
+  qq: string({ maxLength: 40 }),
+  wechat: string({ maxLength: 100 }),
+  otherNotes: string({ maxLength: 2000, description: "其他线索，如货代协会会员号" }),
+  businessCardImageId: string({ maxLength: 80 })
 };
 
 const supplierFields: Record<string, JsonSchema> = {
@@ -252,8 +263,94 @@ const registry: Record<string, AgentApiBusinessContract> = {};
 const define = (key: string, schema: JsonSchema, guidance: string) => { registry[key] = { schema, guidance }; };
 const defineMany = (keys: string[], schema: JsonSchema, guidance: string) => keys.forEach((key) => define(key, schema, guidance));
 
-define("POST /api/customers", objectSchema(["company"], customerFields), "创建客户。用户允许补齐时只能使用明确的待维护默认值，不得编造真实联系方式；响应 customer.id 是完成证据。");
+define("POST /api/customers", objectSchema(["company"], { ...customerFields, placeInPublicPool: boolean({ description: "保存后直接放入公海" }) }), "创建客户。用户允许补齐时只能使用明确的待维护默认值，不得编造真实联系方式；响应 customer.id 是完成证据。");
 define("PATCH /api/customers/{id}", objectSchema([], customerFields), "更新当前账号有写权限的客户；只提交用户要求修改的字段。");
+// ---- 客户池（米欧试点）：加价口径 / DDP 报价 / 拜访记录 / 联系人 / 话术模板 / 名片 / 回收规则 ----
+const markupRuleFields: Record<string, JsonSchema> = {
+  feeType: oneOf("clearance", "delivery", "ocean"),
+  matchBy: oneOf("customer", "product", "customerType", "carrier"),
+  keyword: string({ maxLength: 120 }),
+  isDefault: boolean(),
+  amount: number({ minimum: 0, maximum: 1_000_000 }),
+  currency: string({ maxLength: 8 }),
+  note: string({ maxLength: 500 })
+};
+const ddpQuoteInputSchema = objectSchema(["product", "containerType", "clearanceCost", "deliveryCost", "oceanCost"], {
+  customerId: string({ maxLength: 64 }),
+  customerName: string({ maxLength: 200 }),
+  customerType: string({ maxLength: 40 }),
+  product: string({ minLength: 1, maxLength: 200 }),
+  hsCode: string({ maxLength: 40 }),
+  declaredValue: number({ minimum: 0 }),
+  declaredCurrency: string({ maxLength: 8 }),
+  containerType: string({ minLength: 1, maxLength: 10 }),
+  destinationAddress: string({ maxLength: 300 }),
+  port: string({ maxLength: 80 }),
+  carrier: string({ maxLength: 80 }),
+  clearanceCost: number({ minimum: 0, description: "清关+关税全包 成本价，必须来自用户给的采购价" }),
+  deliveryCost: number({ minimum: 0 }),
+  oceanCost: number({ minimum: 0 }),
+  accessorials: objectSchema([], {
+    chassisPerDay: number({ minimum: 0 }), prepull: number({ minimum: 0 }), storagePerDay: number({ minimum: 0 }),
+    waitingPerHour: number({ minimum: 0 }), chassisSplit: number({ minimum: 0 })
+  }),
+  remark: string({ maxLength: 1000 })
+});
+const visitFields: Record<string, JsonSchema> = {
+  customerId: string({ minLength: 1, maxLength: 64 }),
+  contactName: string({ maxLength: 120 }),
+  visitAt: string({ minLength: 1, maxLength: 40 }),
+  method: string({ maxLength: 20 }),
+  location: string({ maxLength: 200 }),
+  purpose: string({ maxLength: 200 }),
+  content: string({ maxLength: 4000 }),
+  result: string({ maxLength: 1000 }),
+  nextStep: string({ maxLength: 1000 }),
+  nextVisitAt: string({ maxLength: 40 })
+};
+const poolContactFields: Record<string, JsonSchema> = {
+  customerId: string({ minLength: 1, maxLength: 64 }),
+  name: string({ minLength: 1, maxLength: 120 }),
+  title: string({ maxLength: 120 }),
+  phoneNumbers: array(objectSchema(["number"], { type: oneOf("office", "mobile", "other"), number: string({ minLength: 1, maxLength: 40 }) }), { maxItems: 10 }),
+  emailAddresses: array(string({ minLength: 3, maxLength: 160 }), { maxItems: 10 }),
+  wechat: string({ maxLength: 100 }),
+  qq: string({ maxLength: 40 }),
+  isPrimary: boolean(),
+  remark: string({ maxLength: 1000 })
+};
+const scriptFields: Record<string, JsonSchema> = {
+  title: string({ minLength: 1, maxLength: 120 }),
+  category: string({ maxLength: 20 }),
+  content: string({ minLength: 1, maxLength: 8000 }),
+  isDefaultQuoteTemplate: boolean()
+};
+define("POST /api/customer-pool/markup-rules", objectSchema(["amount"], markupRuleFields), "新建加价口径（主管 / 管理员）。金额只能用用户明确说出的数字；响应 rule.id 是完成证据。");
+define("PATCH /api/customer-pool/markup-rules/{id}", objectSchema([], markupRuleFields), "修改加价口径金额或关键字；只提交用户要求修改的字段。");
+define("DELETE /api/customer-pool/markup-rules/{id}", emptySchema, "删除一条加价口径，需要明确确认；之后报价不再套用这条。");
+define("POST /api/customer-pool/markup-rules/import-json", objectSchema(["json"], { json: string({ minLength: 2, maxLength: 200_000, description: "rules.json 原文（含 clearance_markup_by_product）" }) }), "导入报价助手 rules.json 里的 clearance_markup_by_product；同名覆盖金额，不删除其它口径。");
+define("POST /api/customer-pool/markup-rules/preview", objectSchema([], { product: string({ maxLength: 200 }), customerName: string({ maxLength: 200 }), customerType: string({ maxLength: 40 }), carrier: string({ maxLength: 80 }) }), "只读试算：给品名 / 客户，返回会命中的加价口径和原因。");
+define("POST /api/customer-pool/quotes/preview", objectSchema(["input"], { input: ddpQuoteInputSchema, templateId: string({ maxLength: 80 }) }), "只读试算 DDP 报价：加价由服务端按口径确定性套用，不得自行计算或改写金额。");
+define("POST /api/customer-pool/quotes", objectSchema(["input"], { input: ddpQuoteInputSchema, templateId: string({ maxLength: 80 }), submit: boolean() }), "保存 DDP 报价单（草稿或提交审批）。只有主管批准后才能发给客户；响应 quote.id 是完成证据。");
+define("POST /api/customer-pool/quotes/{id}/submit", emptySchema, "把草稿报价单提交主管审批。");
+define("DELETE /api/customer-pool/quotes/{id}", emptySchema, "删除未批准的报价单，需要明确确认。");
+define("POST /api/customer-pool/visits", objectSchema(["customerId", "visitAt"], visitFields), "记录一次真实拜访（同时写入客户跟进时间线）；响应 visit.id 是完成证据。");
+define("PATCH /api/customer-pool/visits/{id}", objectSchema([], visitFields), "修改拜访记录；只提交用户要求修改的字段。");
+define("DELETE /api/customer-pool/visits/{id}", emptySchema, "删除拜访记录及其同步的跟进记录，需要明确确认。");
+define("POST /api/customer-pool/contacts", objectSchema(["customerId", "name"], poolContactFields), "给客户新增联系人；联系方式拿不到就留空，不得编造。");
+define("PATCH /api/customer-pool/contacts/{id}", objectSchema([], poolContactFields), "修改联系人；只提交用户要求修改的字段。");
+define("DELETE /api/customer-pool/contacts/{id}", emptySchema, "删除联系人，需要明确确认。");
+define("POST /api/customer-pool/scripts", objectSchema(["title", "content"], scriptFields), "新建话术模板（主管 / 管理员）。");
+define("PATCH /api/customer-pool/scripts/{id}", objectSchema([], scriptFields), "修改话术模板。");
+define("DELETE /api/customer-pool/scripts/{id}", emptySchema, "删除话术模板，需要明确确认。");
+define("POST /api/customer-pool/business-card/recognize", objectSchema(["dataUrl"], { dataUrl: string({ minLength: 30, maxLength: 4_000_000 }) }), "把用户上传的名片照片交给已配置的视觉模型识别并回填表单；不自动建客户，结果须人工核对。");
+define("PUT /api/customer-pool/recovery/settings", objectSchema(["firstContactDays", "followUpDays", "noDealDays", "extensionDays", "maxExtensions"], {
+  firstContactDays: integer({ minimum: 0, maximum: 365 }), followUpDays: integer({ minimum: 0, maximum: 365 }),
+  noDealDays: integer({ minimum: 0, maximum: 3650 }), extensionDays: integer({ minimum: 0, maximum: 365 }),
+  maxExtensions: integer({ minimum: 0, maximum: 5 }), autoRun: boolean()
+}), "修改公海回收规则（主管 / 管理员），需要明确确认。");
+define("POST /api/customer-pool/recovery/run", emptySchema, "按回收规则把到期客户收回公海，需要展示待回收清单并单独确认。");
+define("POST /api/customer-pool/customers/{id}/extend", emptySchema, "为未成交客户申请一次延长（每个客户次数有限），需要明确确认。");
 define("POST /api/customers/{id}/release", objectSchema(["reason"], { reason: string({ minLength: 2, maxLength: 500 }), expectedVersion: integer({ minimum: 0 }) }), "释放客户到公池；必须说明原因并再次确认。");
 define("POST /api/customers/{id}/claim", objectSchema([], { expectedVersion: integer({ minimum: 0 }) }), "领取公池客户；使用列表返回的真实客户 ID 和版本。");
 define("POST /api/customers/bulk-delete", idsSchema, "批量删除客户会连带清理关联数据，必须展示完整 ID 清单并单独确认。");
@@ -1384,6 +1481,11 @@ function authorizationFor(method: string, path: string, risk: AgentOperationRisk
   if (path === "/api/files/{id}/hold"
     || path === "/api/files/transfer-owner"
     || path === "/api/orders/legacy-files/adopt") return "explicit_confirmation";
+  // 公海回收会成批把客户收回公海、改规则会改变全团队的回收时点、延长会推迟回收：
+  // 和单个客户的 /release 同级，不能一句话就落地
+  if (path === "/api/customer-pool/recovery/run"
+    || path === "/api/customer-pool/recovery/settings"
+    || path === "/api/customer-pool/customers/{id}/extend") return "explicit_confirmation";
   if (method === "DELETE" || /(bulk|batch|\/merge$|\/permanent$|\/release$|\/share$|\/lost$)/u.test(path)) return "explicit_confirmation";
   return "direct_user_intent";
 }

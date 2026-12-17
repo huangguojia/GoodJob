@@ -50,7 +50,8 @@ export { PEER_RELATIONS, defaultDocumentAssetPlacement, documentLogoPlacementKey
 export type { Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerActivityType,
   CustomerGrade, CustomerIntelligenceField, CustomerIntelligenceFieldKey,
   CustomerIntelligenceStatus, CustomerIntelligenceSuggestion, CustomerLifecycleStatus,
-  CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult } from "./types/customer.js";
+  CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult,
+  CustomerPhoneNumber, CustomerPhoneType } from "./types/customer.js";
 export type { Lead, LeadActivity, LeadActivityType, LeadSourceConfig, LeadSourceEvent,
   LeadSourceTier, LeadSourceType, LeadStatus } from "./types/lead.js";
 export type { ExtractedWebsiteContact, MarketOpportunityBatch, MarketOpportunityBatchStatus,

@@ -208,6 +208,19 @@ export async function loadProductConfig() {
   }
 }
 
+/** 米欧客户池的搜索词各自落到哪个菜单（只搜到 mio-pool 不够，要直达对应菜单） */
+const MIO_POOL_SEARCH_TABS: Array<[string, string]> = [
+  ["公海", "pool"],
+  ["拜访记录", "visits"],
+  ["加价口径", "markup"],
+  ["话术模板", "scripts"]
+];
+
+export function resolveMioPoolSearchTab(rawValue: string) {
+  const value = rawValue.trim().toLowerCase();
+  return MIO_POOL_SEARCH_TABS.find(([keyword]) => value.includes(keyword))?.[1] || "customers";
+}
+
 export function resolveTopbarSearchView(rawValue: string) {
   const value = rawValue.trim().toLowerCase();
   if (!value) return null;
@@ -253,6 +266,11 @@ export function resolveTopbarSearchView(rawValue: string) {
     ["邮件追踪", "email-return-flow"],
     ["回信", "email-return-flow"],
     ["退信", "email-return-flow"],
+    ["米欧客户池", "mio-pool"],
+    ["公海", "mio-pool"],
+    ["拜访记录", "mio-pool"],
+    ["加价口径", "mio-pool"],
+    ["话术模板", "mio-pool"],
     ["客户公池", "customer-pool"],
     ["公池", "customer-pool"],
     ["客户", "customers"],
