@@ -21,7 +21,7 @@ import { MemoryPoolRecordRepository, getPoolRecordRepository } from "./customer-
 import { assertEspoBaseUrl, EspoCrmClient, espoConfigFromEnv, importFromEspoCrm, mergeableFields, type EspoCrmConfig } from "./customer-pool/espocrm.js";
 import { IAM_PERMISSION_CATALOG, legacyPermissionScope } from "./iam/iam-foundation.js";
 import { createEspoFixtureFetch, DING_RULES_JSON } from "./customer-pool/espocrm-fixture.js";
-import { classifyCardPhone } from "./routes/customer-pool.js";
+import { classifyCardPhone, nextQuoteSequence } from "./routes/customer-pool.js";
 import type { Customer, CustomerActivity } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -78,6 +78,10 @@ passed += 2;
 const withJunk = parseClearanceMarkupRules({ clearance_markup_by_product: { 螺纹条: 2000, 备注: "待定" } });
 eq(withJunk.skipped.length, 1, "非数字的值被跳过并说明");
 
+{
+  const capped = parseClearanceMarkupRules({ clearance_markup_by_product: { 超大: 2_000_000, ["长".repeat(200)]: 10 } });
+  eq([capped.rules.length, capped.rules[0].keyword.length, capped.skipped.length], [1, 120, 1], "导入口径与手动维护同一上限：金额 ≤1000000、关键词 ≤120 字");
+}
 const dingRules: MarkupRule[] = parsed.rules.map((item, index) => ruleFrom({ ...item, id: `mk_${String(index).padStart(2, "0")}` }));
 
 const expectations: Array<[string, number, string]> = [
@@ -187,6 +191,8 @@ eq(renderQuoteMessage("{{未知}} {{品名}}", { product: "螺纹条", container
 // ===========================================================================
 // 3. 公海回收规则
 // ===========================================================================
+eq(nextQuoteSequence(["DDP-20261217-002", "DDP-20261216-009", "DDP-20261217-x"], "20261217"), 3, "报价单号取当天最大号 + 1（删掉 001 后不会重用 002）");
+eq(nextQuoteSequence([], "20261217"), 1, "当天第一张从 001 开始");
 const settings = DEFAULT_POOL_RECOVERY_SETTINGS;
 const at = (iso: string) => new Date(iso);
 const base = { id: "c_x", company: "示例", ownerId: "u_sales_mia", poolStatus: "owned" as const, lifecycleStatus: "open" as const, claimedAt: "2026-12-01T00:00:00.000Z" };
@@ -206,6 +212,16 @@ eq(extended.poolExtensionCount, 1, "申请一次延长");
 eq(evaluateRecovery({ ...base, ...extended }, ["2027-02-25T00:00:00.000Z"], settings, at("2027-03-02T00:00:00.000Z")).due, false, "延长后 90 天到点不回收");
 eq(evaluateRecovery({ ...base, ...extended }, ["2027-03-25T00:00:00.000Z"], settings, at("2027-04-02T00:00:00.000Z")).rule, "no_deal", "延长期满仍未成交：回收");
 assert.throws(() => applyExtension({ ...base, ...extended }, settings, at("2027-03-01T00:00:00.000Z")), /最多申请 1 次/u);
+eq(extended.poolExtensionClaimedAt, base.claimedAt, "延长记在这一次认领名下");
+{
+  // 手动释放后别人重新认领：上一任用掉的延长不算到新跟进人头上
+  const reclaimed = { ...base, ...extended, ownerId: "u_sales_shirley", claimedAt: "2027-01-10T00:00:00.000Z" };
+  const verdict = evaluateRecovery(reclaimed, ["2027-01-11T00:00:00.000Z"], settings, at("2027-01-12T00:00:00.000Z"));
+  eq(verdict.canExtend, true, "重新认领后可以再申请延长");
+  eq(applyExtension(reclaimed, settings, at("2027-03-01T00:00:00.000Z")).poolExtensionCount, 1, "新认领从第 1 次延长算起");
+  eq(evaluateRecovery({ ...base, poolExtensionCount: 1, poolExtendedUntil: "2027-06-01T00:00:00.000Z" }, ["2027-02-25T00:00:00.000Z"], settings, at("2027-03-02T00:00:00.000Z")).canExtend, false, "没记认领起点的老数据仍按本次认领算");
+}
+passed += 1;
 passed += 1;
 eq(evaluateRecovery(base, [], { ...settings, firstContactDays: 0, followUpDays: 0, noDealDays: 0 }, at("2030-01-01T00:00:00.000Z")).due, false, "规则全关：不回收");
 
@@ -281,8 +297,8 @@ eq(espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://crm.example.com/", ESPOCRM_API
   eq([second.entities.contact.created, second.entities.visit.created, second.entities.markupRule.created], [0, 0, 0], "重复导入只更新不新增（联系人 / 拜访 / 口径）");
   eq(target.customerActivities.length, 2, "重复导入不重复写跟进时间线");
 
-  const merged = mergeableFields({ contact: "待维护", qq: "", phoneNumbers: [], emailAddresses: [], company: "示例" }, "");
-  eq(merged, { company: "示例" }, "合并时跳过「待维护」占位、空串、空列表");
+  const merged = mergeableFields({ contact: "待维护", country: "未知", qq: "", phoneNumbers: [], emailAddresses: [], company: "示例" }, { contact: false, country: false });
+  eq(merged, { company: "示例" }, "合并时跳过「待维护」「未知」占位、空串、空列表");
   const badKey = new EspoCrmClient(config, createEspoFixtureFetch("other-key").fetcher);
   await assert.rejects(() => badKey.listAll("Account"), /API Key/u);
   passed += 1;
@@ -403,8 +419,10 @@ try {
 
   // 报价：口径由服务端套用；客户类型以档案为准
   const quoteInput = { customerId, customerType: "同行", product: "螺纹条", hsCode: "7318", containerType: "20GP", port: "SAV", destinationAddress: "示例地址", carrier: "万海", clearanceCost: 3400, deliveryCost: 2700, oceanCost: 6400 };
+  const templatesBefore = (await getPoolRecordRepository().list("europe", "script_template")).length;
   const preview = await post("/api/customer-pool/quotes/preview", mia, { input: quoteInput });
   eq(preview.status, 200, "报价试算");
+  eq((await getPoolRecordRepository().list("europe", "script_template")).length, templatesBefore, "报价试算是只读：不落库默认模板");
   eq(preview.json.input.customerType, "直客", "客户类型以档案为准（直客），不用手填的同行");
   eq([preview.json.result.lines[0].markup, preview.json.result.lines[0].match.rule.keyword, preview.json.result.lines[1].markup], [2000, "螺纹条", 100], "清关命中螺纹条 +2000，送仓命中直客 +100");
   eq(preview.json.result.totalSell, 14600, "总价 = 3400+2000 + 2700+100 + 6400");
@@ -432,7 +450,7 @@ try {
   try {
     const before = store.customers.length;
     const denied = await post("/api/customers", mia, { company: "示例无权限公海有限公司", country: "中国", placeInPublicPool: true });
-    eq([denied.status, store.customers.length, String(denied.json.error || "").includes("释放客户到公池")], [403, before, true], "无释放权限时拒绝放入公海，且不落库");
+    eq([denied.status, store.customers.length, String(denied.json.message || "").includes("释放客户到公池")], [403, before, true], "无释放权限时拒绝放入公海，且不落库");
     const allowed = await post("/api/customers", mia, { company: "示例无权限私有客户有限公司", country: "中国" });
     eq(allowed.status, 200, "同一个人不放公海时照常新建");
   } finally {
@@ -463,6 +481,14 @@ try {
   // 话术模板：默认报价模板自动生成
   const scripts = await request("/api/customer-pool/scripts", mia);
   ok(scripts.json.scripts.some((item: { isDefaultQuoteTemplate: boolean }) => item.isDefaultQuoteTemplate), "首次打开自动生成默认报价话术");
+
+  // 删除客户：客户池名下的拜访 / 联系人一起清掉
+  const doomed = await post("/api/customers", mia, { company: "示例待删除有限公司", country: "中国" });
+  const doomedId = String(doomed.json.customer.id);
+  eq((await post("/api/customer-pool/visits", mia, { customerId: doomedId, visitAt: "2026-12-07 10:00", method: "电话", content: "电话沟通" })).status, 200, "待删客户写一条拜访");
+  ok((await getPoolRecordRepository().list<{ customerId?: string }>("europe", "visit_record")).some((item) => item.customerId === doomedId), "拜访已落库");
+  eq((await post("/api/customers/bulk-delete", mia, { ids: [doomedId] })).status, 200, "删除客户");
+  ok(!(await getPoolRecordRepository().list<{ customerId?: string }>("europe", "visit_record")).some((item) => item.customerId === doomedId), "删除客户后拜访记录一并清掉");
 
   // EspoCRM：未配置时如实提示
   eq((await post("/api/customer-pool/espocrm/import", manager, { dryRun: true })).status, 422, "未配置 EspoCRM 时导入返回 422");

@@ -289,11 +289,16 @@ export function parseClearanceMarkupRules(json: unknown): { rules: ImportedMarku
       skipped.push(`${key}：值不是数字，已跳过`);
       continue;
     }
+    if (amount > 1_000_000) {
+      skipped.push(`${key}：金额超过 1000000，已跳过`);
+      continue;
+    }
     const isDefault = key.trim() === "_default";
     rules.push({
       feeType: "clearance",
       matchBy: "product",
-      keyword: isDefault ? "" : key.trim(),
+      // 与手动维护同一上限（normalizeMarkupRuleInput 也截到 120 字）
+      keyword: isDefault ? "" : key.trim().slice(0, 120),
       isDefault,
       amount: roundMoney(amount)
     });

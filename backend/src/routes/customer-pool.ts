@@ -125,6 +125,27 @@ async function readRecoverySettings(teamId: string): Promise<PoolRecoverySetting
   return { ...normalizeRecoverySettings(record?.recovery), autoRun: Boolean(record?.autoRun) };
 }
 
+const quoteNumberLocks = new Map<string, Promise<unknown>>();
+
+/** 同一团队的报价单取号串行执行 */
+async function withQuoteNumberLock<T>(teamId: string, task: () => Promise<T>): Promise<T> {
+  const previous = quoteNumberLocks.get(teamId) || Promise.resolve();
+  const run = previous.catch(() => undefined).then(task);
+  quoteNumberLocks.set(teamId, run);
+  try {
+    return await run;
+  } finally {
+    if (quoteNumberLocks.get(teamId) === run) quoteNumberLocks.delete(teamId);
+  }
+}
+
+/** 当天已用的最大序号 + 1；删掉中间的草稿不会让号码回退重用 */
+export function nextQuoteSequence(numbers: string[], day: string) {
+  const prefix = `DDP-${day}-`;
+  const used = numbers.filter((number) => number.startsWith(prefix)).map((number) => Number(number.slice(prefix.length))).filter(Number.isFinite);
+  return (used.length ? Math.max(...used) : 0) + 1;
+}
+
 /** 「申请延长」写的系统备注用这个 id 前缀；它不是联系客户，不能算跟进 */
 const EXTENSION_ACTIVITY_PREFIX = "ca_ext_";
 
@@ -145,7 +166,8 @@ function recoveryFacts(customer: Customer) {
     claimedAt: customer.claimedAt,
     createdAt: customerCreatedAt(customer),
     poolExtensionCount: customer.poolExtensionCount,
-    poolExtendedUntil: customer.poolExtendedUntil
+    poolExtendedUntil: customer.poolExtendedUntil,
+    poolExtensionClaimedAt: customer.poolExtensionClaimedAt
   };
 }
 
@@ -174,6 +196,7 @@ export async function runPoolRecovery(teamId: string, now = new Date()) {
       if (fresh) {
         fresh.poolExtensionCount = 0;
         fresh.poolExtendedUntil = "";
+        fresh.poolExtensionClaimedAt = "";
       }
       recycled.push({ customerId: customer.id, company: customer.company, reason: verdict.reason });
     } catch (error) {
@@ -251,7 +274,8 @@ function resolveQuoteInput(user: SessionUser, raw: unknown): DdpQuoteInput {
   return input;
 }
 
-async function ensureDefaultQuoteTemplate(user: SessionUser) {
+/** persist=false 时只在内存里给出默认模板、不落库（报价试算是只读接口，不能顺手写数据） */
+async function ensureDefaultQuoteTemplate(user: SessionUser, persist = true) {
   const repository = getPoolRecordRepository();
   const templates = await repository.list<ScriptTemplate>(teamOf(user), "script_template");
   if (templates.length) return templates;
@@ -268,12 +292,12 @@ async function ensureDefaultQuoteTemplate(user: SessionUser) {
     createdAt: stamp,
     updatedAt: stamp
   };
-  await repository.put("script_template", template);
+  if (persist) await repository.put("script_template", template);
   return [template];
 }
 
-async function pickQuoteTemplate(user: SessionUser, templateId: string) {
-  const templates = await ensureDefaultQuoteTemplate(user);
+async function pickQuoteTemplate(user: SessionUser, templateId: string, persist = true) {
+  const templates = await ensureDefaultQuoteTemplate(user, persist);
   return templates.find((item) => item.id === templateId)
     || templates.find((item) => item.isDefaultQuoteTemplate)
     || templates.find((item) => item.category === "报价")
@@ -405,7 +429,7 @@ export function registerCustomerPoolRoutes(app: Express) {
     const user = req.user!;
     const input = resolveQuoteInput(user, req.body?.input ?? req.body);
     const result = computeDdpQuote(input, await listMarkupRules(user.teamId));
-    const template = await pickQuoteTemplate(user, String(req.body?.templateId || ""));
+    const template = await pickQuoteTemplate(user, String(req.body?.templateId || ""), false);
     res.json({ input, result, templateId: template?.id || "", message: template ? renderQuoteMessage(template.content, input, result) : "" });
   }));
 
@@ -429,31 +453,34 @@ export function registerCustomerPoolRoutes(app: Express) {
     const result = computeDdpQuote(input, await listMarkupRules(user.teamId));
     const template = await pickQuoteTemplate(user, body.templateId);
     const now = new Date();
-    const today = quoteBusinessDay(now).replace(/-/gu, "");
-    const sameDay = (await repository.list<DdpQuoteRecord>(user.teamId, "ddp_quote")).filter((quote) => quote.number.includes(today)).length;
-    const stamp = now.toISOString();
-    const quote: DdpQuoteRecord = {
-      id: newId("ddp"),
-      teamId: user.teamId,
-      number: quoteNumber(now, sameDay + 1),
-      customerId: input.customerId || "",
-      customerName: input.customerName || "",
-      ownerId: user.id,
-      createdBy: user.id,
-      input,
-      result,
-      templateId: template?.id || "",
-      message: template ? renderQuoteMessage(template.content, input, result, now) : "",
-      status: body.submit ? "pending" : "draft",
-      submittedAt: body.submit ? stamp : "",
-      reviewedBy: "",
-      reviewedAt: "",
-      reviewNote: "",
-      createdAt: stamp,
-      updatedAt: stamp
-    };
-    await repository.put("ddp_quote", quote);
-    res.json({ quote });
+    // 取号到落库之间串行：并发保存不会读到同一个最大号
+    await withQuoteNumberLock(user.teamId, async () => {
+      const today = quoteBusinessDay(now).replace(/-/gu, "");
+      const quotes = await repository.list<DdpQuoteRecord>(user.teamId, "ddp_quote");
+      const stamp = now.toISOString();
+      const quote: DdpQuoteRecord = {
+        id: newId("ddp"),
+        teamId: user.teamId,
+        number: quoteNumber(now, nextQuoteSequence(quotes.map((item) => item.number), today)),
+        customerId: input.customerId || "",
+        customerName: input.customerName || "",
+        ownerId: user.id,
+        createdBy: user.id,
+        input,
+        result,
+        templateId: template?.id || "",
+        message: template ? renderQuoteMessage(template.content, input, result, now) : "",
+        status: body.submit ? "pending" : "draft",
+        submittedAt: body.submit ? stamp : "",
+        reviewedBy: "",
+        reviewedAt: "",
+        reviewNote: "",
+        createdAt: stamp,
+        updatedAt: stamp
+      };
+      await repository.put("ddp_quote", quote);
+      res.json({ quote });
+    });
   }));
 
   const reviewQuote = (action: "submit" | "approve" | "reject") => poolRoute(async (req, res) => {

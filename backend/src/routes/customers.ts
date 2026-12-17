@@ -24,6 +24,7 @@ import { getLocalRunnerService } from "../integrations/integration-runtime.js";
 import { getStore } from "../store.js";
 import { acceptCustomerIntelligence, rejectCustomerIntelligence } from "../customer-intelligence.js";
 import { CustomerOwnershipError, isPublicCustomer } from "../customer-public-pool.js";
+import { getPoolRecordRepository } from "../customer-pool/repository.js";
 import {
   alibabaLeadExternalId,
   getAlibabaBuyerLinkMap,
@@ -551,7 +552,7 @@ export function registerCustomersRoutes(app: Express) {
     });
     const { placeInPublicPool, ...body } = schema.parse(req.body);
     if (placeInPublicPool && !hasIamPermission(req.user, "customer.pool.release")) {
-      res.status(403).json({ error: "没有「释放客户到公池」权限，不能保存后直接放入公海" });
+      res.status(403).json({ message: "没有「释放客户到公池」权限，不能保存后直接放入公海" });
       return;
     }
     const store = getStore();
@@ -999,6 +1000,9 @@ export function registerCustomersRoutes(app: Express) {
       return !currentUserTodo || !relatedToDeletedCustomer;
     });
     await store.persist();
+    // 客户池名下的拜访 / 联系人 / 名片跟着客户一起删（报价单作为经营记录保留）
+    const poolRecords = getPoolRecordRepository();
+    await Promise.all(deleted.map((customer) => poolRecords.removeByCustomer(customer.teamId, customer.id).catch(() => 0)));
     const customers = ownedCustomersFor(req.user!);
     res.json({ deleted, customers });
   }));

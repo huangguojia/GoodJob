@@ -123,8 +123,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       document.body.classList.remove("is-authenticated");
     }
     // 把机器码带出去：内测到期（TEAM_EXPIRED）要跳到期页而不是弹「密码错误」
-    const error = new Error(body.message || "请求失败") as Error & { code?: string; status?: number; retryAfter?: number };
+    const error = new Error(body.message || "请求失败") as Error & { code?: string; status?: number; retryAfter?: number; body?: unknown };
     error.code = body.code;
+    // 失败响应里也可能带着要用的数据（例：名片识别失败时照片已存好，返回 imageId）
+    error.body = body;
     error.status = response.status;
     if (body.retryAfter) error.retryAfter = Number(body.retryAfter);
     throw error;

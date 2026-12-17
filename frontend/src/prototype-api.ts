@@ -156,7 +156,7 @@ import {
 } from "./modules/collaboration";
 import {
   THEME_DEFAULT, THEME_PRESETS, applyTheme, contrastRatio, getInitialTheme, loadProductConfig,
-  openSecondaryDropdownForView, renderTopbarForView, resolveTopbarSearchView, restoreSession, saveTheme,
+  openSecondaryDropdownForView, renderTopbarForView, resolveMioPoolSearchTab, resolveTopbarSearchView, restoreSession, saveTheme,
   setThemeStatus, workspaceViewStorageKey
 } from "./modules/navigation";
 import { disposeContainerLoad, renderContainerLoad } from "./modules/container-load";
@@ -203,6 +203,8 @@ let advancedExcelEditReturnTemplateId = "";
 
 /** 米欧客户池当前菜单页（侧栏二级入口带 data-mio-tab） */
 let mioPoolTab = "customers";
+// 页内切菜单也记下来：回到米欧客户池时停在最后看的那个菜单
+document.addEventListener("mio-pool:tab", (event) => { mioPoolTab = String((event as CustomEvent<string>).detail || "customers"); });
 
 export const state: AppState = {
   user: null,
@@ -4111,6 +4113,7 @@ function installEvents() {
       toast("没有匹配到模块，可搜索：客户、商机、考试、资料、报表、备忘", "error");
       return;
     }
+    if (nextView === "mio-pool") mioPoolTab = resolveMioPoolSearchTab(topSearchField.value);
     topSearchField.value = "";
     dismissTopSearch();
     activateNavView(nextView);

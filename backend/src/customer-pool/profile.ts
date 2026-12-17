@@ -73,6 +73,7 @@ export function normalizeCustomerPoolProfile(input: Record<string, unknown>): Pa
   if (input.externalRef !== undefined) out.externalRef = text(input.externalRef, 200);
   if (input.poolExtensionCount !== undefined) out.poolExtensionCount = Math.max(0, Math.floor(Number(input.poolExtensionCount) || 0));
   if (input.poolExtendedUntil !== undefined) out.poolExtendedUntil = text(input.poolExtendedUntil, 40);
+  if (input.poolExtensionClaimedAt !== undefined) out.poolExtensionClaimedAt = text(input.poolExtensionClaimedAt, 40);
   if (input.createdAt !== undefined) out.createdAt = text(input.createdAt, 40);
   return out;
 }

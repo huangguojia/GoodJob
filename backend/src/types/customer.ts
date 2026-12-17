@@ -65,6 +65,8 @@ export interface Customer {
   /** 公海「未成交」延长：已申请次数 / 延长到期时间 */
   poolExtensionCount?: number;
   poolExtendedUntil?: string;
+  /** 延长是在哪一次认领里申请的（= 当时的 claimedAt）；换人认领后旧的延长不再算数 */
+  poolExtensionClaimedAt?: string;
   /** 建档时间（老数据没有，回收判定时用 id 里的时间戳兜底） */
   createdAt?: string;
 }
@@ -89,6 +91,7 @@ export const CUSTOMER_POOL_PROFILE_KEYS = [
   "externalRef",
   "poolExtensionCount",
   "poolExtendedUntil",
+  "poolExtensionClaimedAt",
   "createdAt"
 ] as const;
 

@@ -59,6 +59,7 @@ export interface RecoveryCustomerFacts {
   /** 延长记录 */
   poolExtensionCount?: number;
   poolExtendedUntil?: string;
+  poolExtensionClaimedAt?: string;
 }
 
 export type RecoveryRuleCode = "first_contact" | "follow_up" | "no_deal";
@@ -77,6 +78,22 @@ export interface RecoveryVerdict {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** 本次认领的起点（claimedAt，老数据退回 createdAt） */
+function claimBasis(customer: RecoveryCustomerFacts) {
+  return customer.claimedAt || customer.createdAt || "";
+}
+
+/**
+ * 当前认领名下的延长。延长按「哪一次认领」记：手动释放 / 重新认领后 claimedAt 变了，
+ * 上一任用掉的次数和延长期都不再算到新跟进人头上。没记过认领起点的老数据视为本次认领。
+ */
+function currentExtension(customer: RecoveryCustomerFacts) {
+  const sameClaim = !customer.poolExtensionClaimedAt || customer.poolExtensionClaimedAt === claimBasis(customer);
+  return sameClaim
+    ? { count: Math.max(0, Number(customer.poolExtensionCount || 0)), until: customer.poolExtendedUntil }
+    : { count: 0, until: undefined };
+}
 
 function time(value: string | undefined) {
   if (!value) return NaN;
@@ -116,7 +133,8 @@ export function evaluateRecovery(
   }
   const contacts = followUps.map(time).filter((ms) => Number.isFinite(ms) && ms >= claimedMs).sort((a, b) => b - a);
   const lastContact = contacts[0];
-  const extensionCount = Math.max(0, Number(customer.poolExtensionCount || 0));
+  const extension = currentExtension(customer);
+  const extensionCount = extension.count;
   const canExtend = extensionCount < settings.maxExtensions;
   const candidates: Array<{ rule: RecoveryRuleCode; deadline: number; reason: string }> = [];
 
@@ -135,7 +153,7 @@ export function evaluateRecovery(
     });
   }
   if (settings.noDealDays > 0) {
-    const extendedUntil = time(customer.poolExtendedUntil);
+    const extendedUntil = time(extension.until);
     const deadline = Number.isFinite(extendedUntil)
       ? Math.max(extendedUntil, claimedMs + settings.noDealDays * DAY)
       : claimedMs + settings.noDealDays * DAY;
@@ -173,18 +191,20 @@ export function applyExtension(
 ) {
   if (customer.poolStatus === "public") throw new Error("客户已在公海，不能申请延长");
   if (customer.lifecycleStatus === "won") throw new Error("客户已成交，不需要延长");
-  const count = Math.max(0, Number(customer.poolExtensionCount || 0));
+  const extension = currentExtension(customer);
+  const count = extension.count;
   if (count >= settings.maxExtensions) {
     throw new Error(`每个客户最多申请 ${settings.maxExtensions} 次延长，已经用完`);
   }
   const claimedMs = Number.isFinite(time(customer.claimedAt)) ? time(customer.claimedAt) : time(customer.createdAt);
   const currentDeadline = Math.max(
-    Number.isFinite(time(customer.poolExtendedUntil)) ? time(customer.poolExtendedUntil) : 0,
+    Number.isFinite(time(extension.until)) ? time(extension.until) : 0,
     Number.isFinite(claimedMs) ? claimedMs + settings.noDealDays * DAY : now.getTime(),
     now.getTime()
   );
   return {
     poolExtensionCount: count + 1,
-    poolExtendedUntil: new Date(currentDeadline + settings.extensionDays * DAY).toISOString()
+    poolExtendedUntil: new Date(currentDeadline + settings.extensionDays * DAY).toISOString(),
+    poolExtensionClaimedAt: claimBasis(customer)
   };
 }

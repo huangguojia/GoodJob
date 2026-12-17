@@ -140,6 +140,7 @@ export async function initMioPool(tab?: string) {
 
 export async function showTab(tab: Tab) {
   activeTab = tab;
+  document.dispatchEvent(new CustomEvent("mio-pool:tab", { detail: tab }));
   const seq = ++renderSeq;
   qsa<HTMLButtonElement>("#mpTabs [data-mp-tab]").forEach((b) => b.classList.toggle("active", b.dataset.mpTab === tab));
   // 页内切菜单时侧栏二级入口跟着高亮，别让侧栏停在上一个菜单
@@ -264,6 +265,9 @@ function wireCardRecognition() {
       fillFromCard(result.fields);
       if (status) status.textContent = `已识别（置信度 ${Math.round(result.confidence <= 1 ? (result.confidence || 0) * 100 : result.confidence)}%），请核对后保存`;
     } catch (error) {
+      // 识别失败但照片已存：仍把 imageId 带到保存，名片照片不丢
+      const savedImageId = (error as { body?: { imageId?: unknown } })?.body?.imageId;
+      if (typeof savedImageId === "string" && savedImageId) cardImageId = savedImageId;
       const message = error instanceof Error ? error.message : "识别失败";
       if (status) status.textContent = message;
       toast(message, "warn");

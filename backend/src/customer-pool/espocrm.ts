@@ -237,10 +237,12 @@ function emptyReport(entity: string): EspoEntityReport {
  * 合并进已有客户时只带对方真有值的字段：空串、空列表、「待维护」占位都不覆盖，
  * 否则销售在本系统手填的联系人、电话、微信会在每次重新导入时被静默清掉。
  */
-export function mergeableFields(fields: Partial<Customer>, contactName: string): Partial<Customer> {
+export function mergeableFields(fields: Partial<Customer>, supplied: { contact: boolean; country: boolean }): Partial<Customer> {
   const out: Partial<Customer> = {};
   for (const [key, value] of Object.entries(fields) as Array<[keyof Customer, unknown]>) {
-    if (key === "contact" && !contactName) continue;
+    // 「待维护」「未知」是新建时的占位，对方没给值时不拿它覆盖已有资料
+    if (key === "contact" && !supplied.contact) continue;
+    if (key === "country" && !supplied.country) continue;
     if (value === undefined || value === null) continue;
     if (typeof value === "string" && !value.trim()) continue;
     if (Array.isArray(value) && value.length === 0) continue;
@@ -308,7 +310,8 @@ export async function importFromEspoCrm(input: {
         continue;
       }
       const ref = externalRef(config.entities.account, record.id);
-      const country = str(record, ["billingAddressCountry", "shippingAddressCountry", "cCountry"], 80) || "未知";
+      const rawCountry = str(record, ["billingAddressCountry", "shippingAddressCountry", "cCountry"], 80);
+      const country = rawCountry || "未知";
       const phoneNumbers = espoPhones(record);
       const emailAddresses = espoEmails(record);
       const assigned = String(record.assignedUserId || "").trim();
@@ -338,7 +341,7 @@ export async function importFromEspoCrm(input: {
         || target.customers.find((item) => item.teamId === actor.teamId && entityDuplicateKey(item.company, item.country) === entityDuplicateKey(name, country));
       if (existing) {
         report.account.updated += 1;
-        if (!dryRun) Object.assign(existing, mergeableFields(fields, contactName));
+        if (!dryRun) Object.assign(existing, mergeableFields(fields, { contact: Boolean(contactName), country: Boolean(rawCountry) }));
         if (existing) customerByRef.set(ref, existing);
         continue;
       }
