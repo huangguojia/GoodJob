@@ -125,10 +125,13 @@ async function readRecoverySettings(teamId: string): Promise<PoolRecoverySetting
   return { ...normalizeRecoverySettings(record?.recovery), autoRun: Boolean(record?.autoRun) };
 }
 
-/** 认领之后的跟进时间：跟进记录（含拜访记录同步进来的那条） */
+/** 「申请延长」写的系统备注用这个 id 前缀；它不是联系客户，不能算跟进 */
+const EXTENSION_ACTIVITY_PREFIX = "ca_ext_";
+
+/** 认领之后的跟进时间：跟进记录（含拜访记录同步进来的那条），不含系统写的延长备注 */
 function followUpTimes(customerId: string) {
   return getStore().customerActivities
-    .filter((activity) => activity.customerId === customerId)
+    .filter((activity) => activity.customerId === customerId && !activity.id.startsWith(EXTENSION_ACTIVITY_PREFIX))
     .map((activity) => activity.createdAt);
 }
 
@@ -555,9 +558,11 @@ export function registerCustomerPoolRoutes(app: Express) {
     if (activity) {
       activity.content = visitActivitySummary(visit);
       activity.type = visitActivityType(visit.method);
+      activity.nextReminder = visit.nextVisitAt;
       activity.updatedAt = visit.updatedAt;
       activity.editedBy = user.id;
     }
+    if (visit.nextVisitAt) customer.nextReminder = visit.nextVisitAt;
     await repository.put("visit_record", visit);
     await getStore().persist();
     res.json({ visit });
@@ -814,7 +819,7 @@ export function registerCustomerPoolRoutes(app: Express) {
     Object.assign(customer, patch);
     const store = getStore();
     store.customerActivities.unshift({
-      id: newId("ca_ext"),
+      id: newId(EXTENSION_ACTIVITY_PREFIX.slice(0, -1)),
       customerId: customer.id,
       type: "note",
       content: `【公海延长】申请延长未成交期限，延至 ${patch.poolExtendedUntil.slice(0, 10)}（第 ${patch.poolExtensionCount} 次）`,

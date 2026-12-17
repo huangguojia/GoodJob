@@ -2678,7 +2678,7 @@ assert.match(
   const viewIds = [...assembled.matchAll(/<(?:div|section)\s+class="view[^"]*"[^>]*id="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(viewIds).size, viewIds.length, `视图 id 不能重复：${viewIds.filter((id, i) => viewIds.indexOf(id) !== i).join(",")}`);
   // 公开版瘦身树会抽走 Bot 军团视图（30-bots），基准按装配产物里是否含 bot-workforce 推算，
-  // 私库（含 82 个视图）与公开版（81 个）用同一份自检。
+  // 私库（含 83 个视图，33-mio-pool 米欧客户池是第 83 个）与公开版（82 个）用同一份自检。
   const expectedViewCount = 83 - (/id="bot-workforce"/.test(assembled) ? 0 : 1);
   assert.equal(viewIds.length, expectedViewCount, `视图数量应为 ${expectedViewCount}，实际 ${viewIds.length}`);
 

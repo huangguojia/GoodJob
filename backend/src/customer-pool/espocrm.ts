@@ -85,7 +85,7 @@ export type EspoFetch = (url: string, init: { headers: Record<string, string> })
 export type EspoRecord = Record<string, unknown> & { id: string };
 
 export class EspoCrmClient {
-  constructor(private readonly config: EspoCrmConfig, private readonly fetcher: EspoFetch = (url, init) => fetch(url, init)) {
+  constructor(private readonly config: EspoCrmConfig, private readonly fetcher: EspoFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })) {
     assertEspoBaseUrl(config.baseUrl);
   }
 
@@ -233,6 +233,22 @@ function emptyReport(entity: string): EspoEntityReport {
   return { entity, fetched: 0, created: 0, updated: 0, skipped: 0, missing: false };
 }
 
+/**
+ * 合并进已有客户时只带对方真有值的字段：空串、空列表、「待维护」占位都不覆盖，
+ * 否则销售在本系统手填的联系人、电话、微信会在每次重新导入时被静默清掉。
+ */
+export function mergeableFields(fields: Partial<Customer>, contactName: string): Partial<Customer> {
+  const out: Partial<Customer> = {};
+  for (const [key, value] of Object.entries(fields) as Array<[keyof Customer, unknown]>) {
+    if (key === "contact" && !contactName) continue;
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && !value.trim()) continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    (out as Record<string, unknown>)[key] = value;
+  }
+  return out;
+}
+
 function newId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -298,12 +314,13 @@ export async function importFromEspoCrm(input: {
       const assigned = String(record.assignedUserId || "").trim();
       const inPool = truthy(pick(record, ESPO_FIELD_CANDIDATES.inPublicPool)) || !assigned;
       const ownerId = inPool ? "" : ownerFor(record);
+      const contactName = str(record, ESPO_FIELD_CANDIDATES.contactName, 100);
       const fields: Partial<Customer> = {
         company: name,
         companyFullName: name,
         billingName: name,
         country,
-        contact: str(record, ESPO_FIELD_CANDIDATES.contactName, 100) || "待维护",
+        contact: contactName || "待维护",
         contactTitle: str(record, ESPO_FIELD_CANDIDATES.contactTitle, 120),
         customerType: str(record, ESPO_FIELD_CANDIDATES.customerType, 40),
         employeeCount: str(record, ESPO_FIELD_CANDIDATES.employeeCount, 40),
@@ -321,7 +338,7 @@ export async function importFromEspoCrm(input: {
         || target.customers.find((item) => item.teamId === actor.teamId && entityDuplicateKey(item.company, item.country) === entityDuplicateKey(name, country));
       if (existing) {
         report.account.updated += 1;
-        if (!dryRun) Object.assign(existing, fields);
+        if (!dryRun) Object.assign(existing, mergeableFields(fields, contactName));
         if (existing) customerByRef.set(ref, existing);
         continue;
       }

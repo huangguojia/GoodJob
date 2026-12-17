@@ -220,7 +220,7 @@ export function renderQuoteMessage(template: string, input: DdpQuoteInput, resul
     杂费: result.accessorialNotes.join("，") || "无",
     日期: quoteBusinessDay(date)
   };
-  return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/gu, (whole, key: string) => key in values ? values[key] : whole);
+  return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/gu, (whole, key: string) => Object.hasOwn(values, key) ? values[key] : whole);
 }
 
 // ---------------------------------------------------------------------------

@@ -550,6 +550,10 @@ export function registerCustomersRoutes(app: Express) {
       placeInPublicPool: z.boolean().optional().default(false)
     });
     const { placeInPublicPool, ...body } = schema.parse(req.body);
+    if (placeInPublicPool && !hasIamPermission(req.user, "customer.pool.release")) {
+      res.status(403).json({ error: "没有「释放客户到公池」权限，不能保存后直接放入公海" });
+      return;
+    }
     const store = getStore();
     if (body.company.trim()) {
       const duplicate = findDuplicateCustomer(store, req.user!.teamId, body.company, body.country);
@@ -590,7 +594,7 @@ export function registerCustomersRoutes(app: Express) {
           actorTeamId: req.user!.teamId,
           reason: "新建客户直接放入公海",
           occurredAt: now,
-          authorization: { canRelease: true, canClaim: hasIamPermission(req.user, "customer.pool.claim") }
+          authorization: { canRelease: hasIamPermission(req.user, "customer.pool.release"), canClaim: hasIamPermission(req.user, "customer.pool.claim") }
         });
         res.json({ customer: customerWithPipeline(result.customer, req.user!), placedInPublicPool: true, ...customerPoolCounts(req.user!) });
         return;

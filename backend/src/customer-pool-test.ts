@@ -18,7 +18,8 @@ import { applyExtension, DEFAULT_POOL_RECOVERY_SETTINGS, evaluateRecovery } from
 import { customerCreatedAt, customerPoolProfileFromJson, customerPoolProfileJson, normalizePhoneNumbers, primaryContactFields } from "./customer-pool/profile.js";
 import { renderQuoteMessage, quoteBusinessDay, quoteNumber, DEFAULT_QUOTE_TEMPLATE_CONTENT, normalizeVisitInput, PoolInputError } from "./customer-pool/entities.js";
 import { MemoryPoolRecordRepository, getPoolRecordRepository } from "./customer-pool/repository.js";
-import { assertEspoBaseUrl, EspoCrmClient, espoConfigFromEnv, importFromEspoCrm, type EspoCrmConfig } from "./customer-pool/espocrm.js";
+import { assertEspoBaseUrl, EspoCrmClient, espoConfigFromEnv, importFromEspoCrm, mergeableFields, type EspoCrmConfig } from "./customer-pool/espocrm.js";
+import { IAM_PERMISSION_CATALOG, legacyPermissionScope } from "./iam/iam-foundation.js";
 import { createEspoFixtureFetch, DING_RULES_JSON } from "./customer-pool/espocrm-fixture.js";
 import { classifyCardPhone } from "./routes/customer-pool.js";
 import type { Customer, CustomerActivity } from "./types.js";
@@ -271,11 +272,17 @@ eq(espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://crm.example.com/", ESPOCRM_API
   const importedRules = await repository.list<MarkupRule>("europe", "markup_rule");
   eq(exportClearanceMarkupRules(importedRules), DING_RULES_JSON, "从 EspoCRM 导入的口径与 rules.json 一致");
 
+  // 销售在本系统手填、对方没有的字段：重新导入不能清掉
+  Object.assign(peer, { qq: "10000088", wechat: "hand_wechat", website: "https://hand.example.com", landline: "0574-00000088" });
   const second = await importFromEspoCrm({ client, config, target, repository, actor });
+  eq([peer.qq, peer.wechat, peer.website, peer.landline], ["10000088", "hand_wechat", "https://hand.example.com", "0574-00000088"], "重新导入不覆盖手填、对方为空的字段");
+  eq(peer.contact, "李示例", "对方有值的字段照常更新");
   eq([second.entities.account.created, second.entities.account.updated, target.customers.length], [0, 2, 2], "重复导入只更新不新增（客户）");
   eq([second.entities.contact.created, second.entities.visit.created, second.entities.markupRule.created], [0, 0, 0], "重复导入只更新不新增（联系人 / 拜访 / 口径）");
   eq(target.customerActivities.length, 2, "重复导入不重复写跟进时间线");
 
+  const merged = mergeableFields({ contact: "待维护", qq: "", phoneNumbers: [], emailAddresses: [], company: "示例" }, "");
+  eq(merged, { company: "示例" }, "合并时跳过「待维护」占位、空串、空列表");
   const badKey = new EspoCrmClient(config, createEspoFixtureFetch("other-key").fetcher);
   await assert.rejects(() => badKey.listAll("Account"), /API Key/u);
   passed += 1;
@@ -413,13 +420,35 @@ try {
   eq((await request(`/api/customer-pool/quotes/${quoteId}`, mia, { method: "DELETE" })).status, 409, "已批准的报价单不能删");
   eq((await request("/api/customer-pool/quotes", shirley)).json.quotes.length, 0, "别人的报价单看不到");
 
+  // 没有「释放到公池」权限：不能保存后直接放入公海
+  const originalSnapshot = store.getIamCapabilitySnapshot;
+  store.getIamCapabilitySnapshot = async (user) => user.id !== "u_sales_mia" ? originalSnapshot?.call(store, user) : {
+    permissions: Object.fromEntries(IAM_PERMISSION_CATALOG
+      .filter((item) => item.code !== "customer.pool.release" && legacyPermissionScope(user.role, item.code))
+      .map((item) => [item.code, [legacyPermissionScope(user.role, item.code)!]])),
+    roleNames: ["销售（无释放权限）"],
+    source: "tenant"
+  } as Awaited<ReturnType<NonNullable<typeof originalSnapshot>>>;
+  try {
+    const before = store.customers.length;
+    const denied = await post("/api/customers", mia, { company: "示例无权限公海有限公司", country: "中国", placeInPublicPool: true });
+    eq([denied.status, store.customers.length, String(denied.json.error || "").includes("释放客户到公池")], [403, before, true], "无释放权限时拒绝放入公海，且不落库");
+    const allowed = await post("/api/customers", mia, { company: "示例无权限私有客户有限公司", country: "中国" });
+    eq(allowed.status, 200, "同一个人不放公海时照常新建");
+  } finally {
+    store.getIamCapabilitySnapshot = originalSnapshot;
+  }
+
   // 回收规则：认领后 3 天未联系 → 收回
   const stale = await post("/api/customers", shirley, { company: "示例回收测试有限公司", country: "中国", customerType: "同行" });
   const staleId = String(stale.json.customer.id);
   const staleCustomer = store.customers.find((item) => item.id === staleId)!;
   staleCustomer.claimedAt = new Date(Date.now() - 5 * 86400_000).toISOString();
+  // 申请延长会写一条系统备注；它不是联系客户，不能让「认领后 3 天未联系」失效
+  eq((await post(`/api/customer-pool/customers/${staleId}/extend`, shirley)).status, 200, "未联系的客户也能申请延长");
+  ok(store.customerActivities.some((item) => item.customerId === staleId && item.id.startsWith("ca_ext_")), "延长写了系统备注");
   const preview2 = await request("/api/customer-pool/recovery", manager);
-  ok(preview2.json.verdicts.some((item: { customerId: string; due: boolean }) => item.customerId === staleId && item.due), "回收预览列出到期客户");
+  ok(preview2.json.verdicts.some((item: { customerId: string; due: boolean; rule: string }) => item.customerId === staleId && item.due && item.rule === "first_contact"), "回收预览列出到期客户（延长备注不算联系）");
   eq((await post("/api/customer-pool/recovery/run", shirley)).status, 403, "业务员不能执行回收");
   const run = await post("/api/customer-pool/recovery/run", manager);
   ok(run.json.recycled.some((item: { customerId: string }) => item.customerId === staleId), "到期客户被收回公海");
