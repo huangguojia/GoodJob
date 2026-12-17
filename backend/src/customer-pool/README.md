@@ -36,13 +36,14 @@ Credentials live in server-side environment variables only; they are never expos
 ```
 ESPOCRM_BASE_URL=https://crm.example.com     # https; http is allowed on loopback only
 ESPOCRM_API_KEY=...                          # EspoCRM → API User → API Key
+ESPOCRM_TEAM_ID=...                          # the GoodJob team these records belong to; imports from any other team are refused
 # Optional: entity names (the defaults are below)
 ESPOCRM_ENTITY_ACCOUNT=Account
 ESPOCRM_ENTITY_CONTACT=Contact
 ESPOCRM_ENTITY_VISIT=CVisitRecord
 ESPOCRM_ENTITY_MARKUP_RULE=CMarkupRule
 ESPOCRM_ENTITY_SCRIPT_TEMPLATE=CScriptTemplate
-ESPOCRM_PAGE_SIZE=100
+ESPOCRM_PAGE_SIZE=200                         # default 200, maximum 200
 ```
 
 - Requests use `GET /api/v1/{Entity}?maxSize&offset&orderBy=createdAt&order=asc` with the header `X-Api-Key`. If an entity does not exist (404), it is skipped and reported as missing.

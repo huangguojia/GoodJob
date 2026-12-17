@@ -160,9 +160,10 @@ export async function showTab(tab: Tab) {
 
 // ---------------------------------------------------------------- 客户
 function phoneText(c: PoolCustomer) {
-  const phones = (c.phoneNumbers || []).map((p) => `${meta?.phoneTypes[p.type] || p.type} ${p.number}`);
-  if (!phones.length && c.phone) phones.push(c.phone);
-  if (c.landline) phones.push(`座机 ${c.landline}`);
+  // 号码是自由文本（手填 / EspoCRM / 名片识别都可能带来），进 innerHTML 前逐条转义
+  const phones = (c.phoneNumbers || []).map((p) => escapeHtml(`${meta?.phoneTypes[p.type] || p.type} ${p.number}`));
+  if (!phones.length && c.phone) phones.push(escapeHtml(c.phone));
+  if (c.landline) phones.push(escapeHtml(`座机 ${c.landline}`));
   return phones.join("<br>") || "—";
 }
 

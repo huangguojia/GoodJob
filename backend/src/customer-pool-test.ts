@@ -249,6 +249,7 @@ ok(assertEspoBaseUrl("https://crm.example.com"), "https 地址放行");
 ok(assertEspoBaseUrl("http://127.0.0.1:9999"), "本机 http 放行（联调）");
 eq(espoConfigFromEnv({}), null, "没配凭据时返回 null");
 eq(espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://crm.example.com/", ESPOCRM_API_KEY: "k", ESPOCRM_ENTITY_VISIT: "Meeting" })?.entities.visit, "Meeting", "实体名可配置");
+eq(espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://crm.example.com/", ESPOCRM_API_KEY: "k", ESPOCRM_TEAM_ID: " europe " })?.teamId, "europe", "导入团队可配置");
 
 {
   const config: EspoCrmConfig = { ...espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://espo.example.com", ESPOCRM_API_KEY: "fixture-key", ESPOCRM_PAGE_SIZE: "2" })! };
@@ -497,6 +498,22 @@ try {
 
   // EspoCRM：未配置时如实提示
   eq((await post("/api/customer-pool/espocrm/import", manager, { dryRun: true })).status, 422, "未配置 EspoCRM 时导入返回 422");
+  {
+    // 服务端凭据是全局的：没指定团队不导；指定了别的团队，本团队主管也不能导
+    const envBackup = { url: process.env.ESPOCRM_BASE_URL, key: process.env.ESPOCRM_API_KEY, team: process.env.ESPOCRM_TEAM_ID };
+    process.env.ESPOCRM_BASE_URL = "https://espo.example.com";
+    process.env.ESPOCRM_API_KEY = "fixture-key";
+    try {
+      delete process.env.ESPOCRM_TEAM_ID;
+      eq((await post("/api/customer-pool/espocrm/import", manager, { dryRun: true })).status, 422, "没设 ESPOCRM_TEAM_ID 时拒绝导入");
+      process.env.ESPOCRM_TEAM_ID = "some-other-team";
+      eq((await post("/api/customer-pool/espocrm/import", manager, { dryRun: true })).status, 403, "凭据指定给别的团队时拒绝导入");
+    } finally {
+      for (const [name, value] of [["ESPOCRM_BASE_URL", envBackup.url], ["ESPOCRM_API_KEY", envBackup.key], ["ESPOCRM_TEAM_ID", envBackup.team]] as const) {
+        if (value === undefined) delete process.env[name]; else process.env[name] = value;
+      }
+    }
+  }
   ok((await request("/api/customer-pool/meta", mia)).json.users.some((item: { id: string }) => item.id === "u_sales_mia"), "meta 返回团队成员（当前跟进人下拉）");
   eq(getPoolRecordRepository().mode, "memory", "测试跑在内存档位");
 } finally {

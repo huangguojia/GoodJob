@@ -36,6 +36,8 @@ export interface EspoCrmConfig {
     scriptTemplate: string;
   };
   pageSize: number;
+  /** 这套凭据只允许导入到哪个团队（服务端凭据是全局的，不能让任意团队的主管把对方 CRM 拉进自己团队） */
+  teamId: string;
 }
 
 export const DEFAULT_ESPO_ENTITIES: EspoCrmConfig["entities"] = {
@@ -61,7 +63,8 @@ export function espoConfigFromEnv(env: NodeJS.ProcessEnv = process.env): EspoCrm
       markupRule: env.ESPOCRM_ENTITY_MARKUP_RULE || DEFAULT_ESPO_ENTITIES.markupRule,
       scriptTemplate: env.ESPOCRM_ENTITY_SCRIPT_TEMPLATE || DEFAULT_ESPO_ENTITIES.scriptTemplate
     },
-    pageSize: Math.min(200, Math.max(1, Number(env.ESPOCRM_PAGE_SIZE || 200) || 200))
+    pageSize: Math.min(200, Math.max(1, Number(env.ESPOCRM_PAGE_SIZE || 200) || 200)),
+    teamId: String(env.ESPOCRM_TEAM_ID || "").trim()
   };
 }
 

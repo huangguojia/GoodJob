@@ -878,6 +878,14 @@ export function registerCustomerPoolRoutes(app: Express) {
       res.status(422).json({ message: "未配置 EspoCRM：请在服务端设置 ESPOCRM_BASE_URL 与 ESPOCRM_API_KEY 后重启" });
       return;
     }
+    if (!config.teamId) {
+      res.status(422).json({ message: "未指定导入团队：请在服务端设置 ESPOCRM_TEAM_ID（这套 EspoCRM 数据归哪个团队）后重启" });
+      return;
+    }
+    if (config.teamId !== user.teamId) {
+      res.status(403).json({ message: "这套 EspoCRM 凭据只允许导入到指定团队" });
+      return;
+    }
     const dryRun = Boolean(req.body?.dryRun);
     const store = getStore();
     let report;
