@@ -121,7 +121,10 @@ export const ESPO_FIXTURE: Record<string, EspoRecord[]> = {
     { id: "mk005", name: "WPC围栏", cAmount: 1000, createdAt: "2026-11-28 02:00:04" },
     { id: "mk006", name: "螺纹条", cAmount: 2000, createdAt: "2026-11-28 02:00:05" },
     { id: "mk007", name: "_default", cAmount: 600, cIsDefault: true, createdAt: "2026-11-28 02:00:06" },
-    { id: "mk008", name: "缺金额", createdAt: "2026-11-28 02:00:07" }
+    { id: "mk008", name: "缺金额", createdAt: "2026-11-28 02:00:07" },
+    // 送仓 / 海运口径：送仓没给匹配维度（按默认的客户类型），海运显式给了「船司」
+    { id: "mk009", name: "同行", cFeeType: "送仓", cAmount: 200, createdAt: "2026-11-28 02:00:08" },
+    { id: "mk010", name: "万海", cFeeType: "海运", cMatchBy: "船司", cAmount: 150, createdAt: "2026-11-28 02:00:09" }
   ]
   // 故意没有 CScriptTemplate：验证「对方没有这个实体」时导入不报错、只记 missing
 };

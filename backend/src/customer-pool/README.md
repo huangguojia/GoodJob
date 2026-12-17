@@ -47,7 +47,7 @@ ESPOCRM_PAGE_SIZE=200                         # default 200, maximum 200
 ```
 
 - Requests use `GET /api/v1/{Entity}?maxSize&offset&orderBy=createdAt&order=asc` with the header `X-Api-Key`. If an entity does not exist (404), it is skipped and reported as missing.
-- Imports are idempotent: records are deduplicated by `externalRef = espocrm:<Entity>:<id>`, and customers are also deduplicated by company name.
+- Imports are idempotent: records are deduplicated by `externalRef = espocrm:<Entity>:<id>`, and customers are also deduplicated by company name + country (an account with no country is imported as country 「未知」 and will not merge with a same-name customer whose country is set).
 - Customers with no assigned user, or marked as 公海, go into 公海. The owner is matched by `assignedUserName`; for a name like "Mia-销售视角", the part before "-" is used.
 - **The custom field names are guesses** (see `ESPO_FIELD_CANDIDATES`; each field has several candidates). Before connecting to the real system, check them against the field list under Administration → Entity Manager, and add any that are missing to the candidate list.
 - Run a "dry run" import first (no writes), then the real import. Only managers and admins can import, and Agent calls are denied.

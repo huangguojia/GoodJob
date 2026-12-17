@@ -304,8 +304,19 @@ async function pickQuoteTemplate(user: SessionUser, templateId: string, persist 
     || templates[0];
 }
 
-function canSeeQuote(user: SessionUser, quote: DdpQuoteRecord) {
-  return quote.teamId === user.teamId && (canReviewQuotes(user.role) || quote.ownerId === user.id || quote.createdBy === user.id);
+export function canSeeQuote(user: SessionUser, quote: DdpQuoteRecord) {
+  if (quote.teamId !== user.teamId) return false;
+  if (quote.ownerId === user.id || quote.createdBy === user.id) return true;
+  // 主管 / 管理员看下属的报价单也要走数据范围（IAM 只管自己或某个部门的主管，不能看全团队的成本和毛利）
+  return canReviewQuotes(user.role) && canSeeOwner(user, quote.ownerId, quote.teamId);
+}
+
+/**
+ * 发给客户的话术只在主管批准后给出：草稿 / 待审批 / 被退回时不返回 message，
+ * 业务员拿不到现成的客户话术，就不会绕过审批直接发出去。
+ */
+function quoteForViewer(quote: DdpQuoteRecord): DdpQuoteRecord {
+  return quote.status === "approved" ? quote : { ...quote, message: "" };
 }
 
 export function registerCustomerPoolRoutes(app: Express) {
@@ -430,14 +441,16 @@ export function registerCustomerPoolRoutes(app: Express) {
     const input = resolveQuoteInput(user, req.body?.input ?? req.body);
     const result = computeDdpQuote(input, await listMarkupRules(user.teamId));
     const template = await pickQuoteTemplate(user, String(req.body?.templateId || ""), false);
-    res.json({ input, result, templateId: template?.id || "", message: template ? renderQuoteMessage(template.content, input, result) : "" });
+    // 试算只给价格明细；发给客户的话术要等主管批准后在报价列表里复制
+    res.json({ input, result, templateId: template?.id || "", message: "" });
   }));
 
   app.get("/api/customer-pool/quotes", requireAuth, poolRoute(async (req, res) => {
     const user = req.user!;
     const customerId = String(req.query.customerId || "");
     const quotes = (await getPoolRecordRepository().list<DdpQuoteRecord>(user.teamId, "ddp_quote", customerId ? { customerId } : undefined))
-      .filter((quote) => canSeeQuote(user, quote));
+      .filter((quote) => canSeeQuote(user, quote))
+      .map(quoteForViewer);
     res.json({ quotes });
   }));
 
@@ -479,7 +492,7 @@ export function registerCustomerPoolRoutes(app: Express) {
         updatedAt: stamp
       };
       await repository.put("ddp_quote", quote);
-      res.json({ quote });
+      res.json({ quote: quoteForViewer(quote) });
     });
   }));
 
@@ -506,7 +519,7 @@ export function registerCustomerPoolRoutes(app: Express) {
     }
     quote.updatedAt = stamp;
     await repository.put("ddp_quote", quote);
-    res.json({ quote });
+    res.json({ quote: quoteForViewer(quote) });
   });
   app.post("/api/customer-pool/quotes/:id/submit", requireAuth, reviewQuote("submit"));
   app.post("/api/customer-pool/quotes/:id/approve", requireAuth, reviewQuote("approve"));

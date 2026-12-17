@@ -262,13 +262,16 @@ const mailCenterJsonParser = express.json({ ...jsonBodyOptions, limit: process.e
 // 解析上限留到 46mb，比业务上限（30MB）宽 15%，好让超限请求由业务层回友好提示。
 const waMediaJsonParser = express.json({ ...jsonBodyOptions, limit: process.env.WA_MEDIA_BODY_LIMIT || "46mb" });
 
+// 名片照片同样走 base64：业务上限 2.5MB 原图 ≈ 3.4MB 报文，路由允许 dataUrl 到 400 万字符。
+// 解析上限放到 4.5mb，超限的由路由回「请压缩到 2.5MB 以内」，而不是被这里截成通用 413。
+const businessCardJsonParser = express.json({ ...jsonBodyOptions, limit: "4.5mb" });
+
 app.use((req, res, next) => {
   const path = String(req.url || "").split("?")[0].replace(/\/+$/u, "");
-  const parser = path === "/api/whatsapp/gg/send-media"
-    ? waMediaJsonParser
-    : MAIL_CENTER_UPLOAD_PATHS.has(path)
-      ? mailCenterJsonParser
-      : defaultJsonParser;
+  let parser = defaultJsonParser;
+  if (path === "/api/whatsapp/gg/send-media") parser = waMediaJsonParser;
+  else if (path === "/api/customer-pool/business-card/recognize") parser = businessCardJsonParser;
+  else if (MAIL_CENTER_UPLOAD_PATHS.has(path)) parser = mailCenterJsonParser;
   parser(req, res, next);
 });
 

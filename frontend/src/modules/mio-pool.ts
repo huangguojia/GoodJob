@@ -506,8 +506,19 @@ function quoteResultHtml(result: QuoteResult, message: string) {
       <table class="mp-table"><thead><tr><th>费用</th><th>成本</th><th>加价</th><th>报价</th><th>命中口径</th></tr></thead><tbody>${lines}</tbody>
       <tfoot><tr><td><b>合计</b></td><td class="num">${fmt(result.totalCost)}</td><td class="num">${fmt(result.grossProfit)}</td><td class="num"><b>${fmt(result.totalSell)}</b></td><td>毛利率 ${result.grossMarginPct}%</td></tr></tfoot></table>
       ${result.accessorialNotes.length ? `<div class="mp-note">杂费实报实销：${escapeHtml(result.accessorialNotes.join("；"))}</div>` : ""}
-      ${message ? `<div class="mp-note" style="margin-top:6px;">发给客户的话术（不含成本和毛利）：</div><pre>${escapeHtml(message)}</pre>` : ""}
+      ${message ? `<div class="mp-note" style="margin-top:6px;">发给客户的话术（不含成本和毛利）：</div><pre>${escapeHtml(message)}</pre>` : `<div class="mp-note" style="margin-top:6px;">发给客户的话术在主管批准后，到左侧报价单列表点「复制话术」。</div>`}
     </div>`;
+}
+
+/** 报价单行上的操作：待审批→批准/退回（主管），草稿/被退回→提交审批，已批准→复制话术 */
+function quoteActionHtml(q: QuoteRecord) {
+  const id = escapeHtml(q.id);
+  if (meta!.canReviewQuotes && q.status === "pending") {
+    return `<button class="mp-btn small primary" type="button" data-mp-approve="${id}">批准</button> <button class="mp-btn small danger" type="button" data-mp-reject="${id}">退回</button>`;
+  }
+  if (q.status === "draft" || q.status === "rejected") return `<button class="mp-btn small" type="button" data-mp-submit="${id}">提交审批</button>`;
+  if (q.status === "approved" && q.message) return `<button class="mp-btn small primary" type="button" data-mp-copy="${id}">复制话术</button>`;
+  return "";
 }
 
 async function renderQuotes(root: HTMLElement, live: () => boolean = () => true) {
@@ -515,9 +526,7 @@ async function renderQuotes(root: HTMLElement, live: () => boolean = () => true)
   if (!live()) return;
   const rows = quotes.map((q) => {
     const [label, cls] = QUOTE_STATUS[q.status] || [q.status, ""];
-    const review = meta!.canReviewQuotes && q.status === "pending"
-      ? `<button class="mp-btn small primary" type="button" data-mp-approve="${escapeHtml(q.id)}">批准</button> <button class="mp-btn small danger" type="button" data-mp-reject="${escapeHtml(q.id)}">退回</button>`
-      : q.status === "draft" || q.status === "rejected" ? `<button class="mp-btn small" type="button" data-mp-submit="${escapeHtml(q.id)}">提交审批</button>` : "";
+    const review = quoteActionHtml(q);
     return `<tr><td>${escapeHtml(q.number)}<br><span class="mp-note">${escapeHtml(date(q.createdAt))}</span></td><td>${escapeHtml(q.customerName || "—")}</td>
       <td>${escapeHtml(String(q.input.product || ""))}</td><td class="num" title="${escapeHtml(q.result.summary)}">${fmt(q.result.totalSell)}/${escapeHtml(q.result.containerType)}</td><td class="num">${q.result.grossMarginPct}%</td>
       <td><span class="mp-tag ${cls}">${label}</span>${q.reviewNote ? `<br><span class="mp-note">${escapeHtml(q.reviewNote)}</span>` : ""}</td><td>${review}</td></tr>`;
@@ -583,6 +592,18 @@ async function renderQuotes(root: HTMLElement, live: () => boolean = () => true)
   act("data-mp-approve", "approve", false);
   act("data-mp-reject", "reject", true);
   act("data-mp-submit", "submit", false);
+  // 只有已批准的报价单服务端才返回话术，复制按钮也只出现在已批准的行上
+  qsa<HTMLButtonElement>("[data-mp-copy]", root).forEach((b) => b.addEventListener("click", async () => {
+    const quote = quotes.find((item) => item.id === b.dataset.mpCopy);
+    if (!quote?.message) return;
+    try {
+      await navigator.clipboard.writeText(quote.message);
+      toast(`${quote.number} 的话术已复制`, "success");
+    } catch {
+      qs("#mpQuoteResult")!.innerHTML = quoteResultHtml(quote.result, quote.message);
+      toast("浏览器不允许直接复制，话术已显示在下方，请手动复制", "warn");
+    }
+  }));
   void pending;
 }
 

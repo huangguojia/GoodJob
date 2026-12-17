@@ -1010,8 +1010,12 @@ export function registerCustomersRoutes(app: Express) {
     const poolRecords = getPoolRecordRepository();
     await Promise.all(deleted.map(async (customer) => {
       await poolRecords.removeByCustomer(customer.teamId, customer.id).catch(() => 0);
-      // 老数据的名片照片可能还没挂 customerId，按 id 再删一次
-      if (customer.businessCardImageId) await poolRecords.remove(customer.teamId, "card_image", customer.businessCardImageId).catch(() => false);
+      // 老数据的名片照片可能还没挂 customerId，按 id 再删一次——但只删没挂主人、或挂在这个客户名下的那张，
+      // 别人客户的名片 id 被抄到这里时不能顺手删掉
+      if (customer.businessCardImageId) {
+        const image = await poolRecords.get<{ id: string; teamId: string; createdAt: string; updatedAt: string; customerId?: string }>(customer.teamId, "card_image", customer.businessCardImageId).catch(() => null);
+        if (image && (!image.customerId || image.customerId === customer.id)) await poolRecords.remove(customer.teamId, "card_image", image.id).catch(() => false);
+      }
     }));
     const customers = ownedCustomersFor(req.user!);
     res.json({ deleted, customers });

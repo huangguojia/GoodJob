@@ -21,7 +21,7 @@ import { MemoryPoolRecordRepository, getPoolRecordRepository } from "./customer-
 import { assertEspoBaseUrl, EspoCrmClient, espoConfigFromEnv, importFromEspoCrm, mergeableFields, type EspoCrmConfig } from "./customer-pool/espocrm.js";
 import { IAM_PERMISSION_CATALOG, legacyPermissionScope } from "./iam/iam-foundation.js";
 import { createEspoFixtureFetch, DING_RULES_JSON } from "./customer-pool/espocrm-fixture.js";
-import { classifyCardPhone, nextQuoteSequence } from "./routes/customer-pool.js";
+import { canSeeQuote, classifyCardPhone, nextQuoteSequence } from "./routes/customer-pool.js";
 import type { Customer, CustomerActivity } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -193,6 +193,14 @@ eq(renderQuoteMessage("{{未知}} {{品名}}", { product: "螺纹条", container
 // ===========================================================================
 eq(nextQuoteSequence(["DDP-20261217-002", "DDP-20261216-009", "DDP-20261217-x"], "20261217"), 3, "报价单号取当天最大号 + 1（删掉 001 后不会重用 002）");
 eq(nextQuoteSequence([], "20261217"), 1, "当天第一张从 001 开始");
+{
+  // 主管看报价单也要走 IAM 数据范围
+  const quote = { teamId: "europe", ownerId: "u_sales_mia", createdBy: "u_sales_mia" } as Parameters<typeof canSeeQuote>[1];
+  const scopedManager = { id: "u_m", role: "manager", teamId: "europe", iamDataScope: { permissionCode: "customer.read", tenantWide: false, ownerIds: ["u_m", "u_sales_shirley"] } } as Parameters<typeof canSeeQuote>[0];
+  eq(canSeeQuote(scopedManager, quote), false, "只管部分下属的主管看不到范围外业务员的报价单");
+  eq(canSeeQuote({ ...scopedManager, iamDataScope: { ...scopedManager.iamDataScope!, ownerIds: ["u_m", "u_sales_mia"] } }, quote), true, "范围内的报价单照常可见");
+  eq(canSeeQuote({ ...scopedManager, iamDataScope: undefined }, quote), true, "没有 IAM 数据范围的老角色主管仍看全团队");
+}
 const settings = DEFAULT_POOL_RECOVERY_SETTINGS;
 const at = (iso: string) => new Date(iso);
 const base = { id: "c_x", company: "示例", ownerId: "u_sales_mia", poolStatus: "owned" as const, lifecycleStatus: "open" as const, claimedAt: "2026-12-01T00:00:00.000Z" };
@@ -202,7 +210,8 @@ eq([firstContact.due, firstContact.rule], [true, "first_contact"], "认领 3 天
 eq(evaluateRecovery(base, ["2026-11-30T00:00:00.000Z"], settings, at("2026-12-04T00:00:00.000Z")).rule, "first_contact", "认领之前的跟进不算");
 const contacted = evaluateRecovery(base, ["2026-12-02T00:00:00.000Z"], settings, at("2026-12-20T00:00:00.000Z"));
 eq([contacted.due, contacted.rule], [false, "follow_up"], "联系过：改看 30 天跟进时钟");
-eq(evaluateRecovery(base, ["2026-12-02T00:00:00.000Z"], settings, at("2027-01-02T00:00:00.000Z")).rule, "follow_up", "31 天没跟进：回收（规则②）");
+const stale31 = evaluateRecovery(base, ["2026-12-02T00:00:00.000Z"], settings, at("2027-01-02T00:00:00.000Z"));
+eq([stale31.due, stale31.rule], [true, "follow_up"], "31 天没跟进：回收（规则②）");
 const noDeal = evaluateRecovery(base, ["2027-02-25T00:00:00.000Z"], settings, at("2027-03-02T00:00:00.000Z"));
 eq([noDeal.due, noDeal.rule], [true, "no_deal"], "一直在跟但 90 天未成交：回收（规则③）");
 eq(evaluateRecovery({ ...base, lifecycleStatus: "won" }, [], settings, at("2027-06-01T00:00:00.000Z")).due, false, "已成交不回收");
@@ -210,7 +219,8 @@ eq(evaluateRecovery({ ...base, poolStatus: "public" }, [], settings, at("2027-06
 const extended = applyExtension(base, settings, at("2027-02-20T00:00:00.000Z"));
 eq(extended.poolExtensionCount, 1, "申请一次延长");
 eq(evaluateRecovery({ ...base, ...extended }, ["2027-02-25T00:00:00.000Z"], settings, at("2027-03-02T00:00:00.000Z")).due, false, "延长后 90 天到点不回收");
-eq(evaluateRecovery({ ...base, ...extended }, ["2027-03-25T00:00:00.000Z"], settings, at("2027-04-02T00:00:00.000Z")).rule, "no_deal", "延长期满仍未成交：回收");
+const extendedExpired = evaluateRecovery({ ...base, ...extended }, ["2027-03-25T00:00:00.000Z"], settings, at("2027-04-02T00:00:00.000Z"));
+eq([extendedExpired.due, extendedExpired.rule], [true, "no_deal"], "延长期满仍未成交：回收");
 assert.throws(() => applyExtension({ ...base, ...extended }, settings, at("2027-03-01T00:00:00.000Z")), /最多申请 1 次/u);
 eq(extended.poolExtensionClaimedAt, base.claimedAt, "延长记在这一次认领名下");
 {
@@ -221,7 +231,6 @@ eq(extended.poolExtensionClaimedAt, base.claimedAt, "延长记在这一次认领
   eq(applyExtension(reclaimed, settings, at("2027-03-01T00:00:00.000Z")).poolExtensionCount, 1, "新认领从第 1 次延长算起");
   eq(evaluateRecovery({ ...base, poolExtensionCount: 1, poolExtendedUntil: "2027-06-01T00:00:00.000Z" }, ["2027-02-25T00:00:00.000Z"], settings, at("2027-03-02T00:00:00.000Z")).canExtend, false, "没记认领起点的老数据仍按本次认领算");
 }
-passed += 1;
 passed += 1;
 eq(evaluateRecovery(base, [], { ...settings, firstContactDays: 0, followUpDays: 0, noDealDays: 0 }, at("2030-01-01T00:00:00.000Z")).due, false, "规则全关：不回收");
 
@@ -284,16 +293,25 @@ eq(espoConfigFromEnv({ ESPOCRM_BASE_URL: "https://crm.example.com/", ESPOCRM_API
   eq([first.entities.contact.created, first.entities.contact.skipped], [2, 1], "联系人：2 条挂到客户，1 条孤立跳过");
   eq([first.entities.visit.created, target.customerActivities.length], [2, 2], "拜访记录 2 条，并同步进跟进时间线");
   eq(target.customerActivities.find((item) => item.customerId === wang.id)?.type, "meeting", "上门拜访记成 meeting");
-  eq([first.entities.markupRule.created, first.entities.markupRule.skipped], [7, 1], "加价口径：7 条导入，缺金额的跳过");
+  eq([first.entities.markupRule.created, first.entities.markupRule.skipped], [9, 1], "加价口径：9 条导入，缺金额的跳过");
+  {
+    const imported = await repository.list<MarkupRule>("europe", "markup_rule");
+    const peerRule = imported.find((rule) => rule.feeType === "delivery" && rule.keyword === "同行");
+    const carrierRule = imported.find((rule) => rule.feeType === "ocean" && rule.keyword === "万海");
+    eq([peerRule?.matchBy, carrierRule?.matchBy], ["customerType", "carrier"], "送仓口径默认按客户类型、海运口径按对方给的「船司」匹配，不再一律按品名");
+    eq(matchMarkup(imported, "delivery", { customerType: "同行", product: "螺纹条" }).amount, 200, "导入的送仓「同行 +200」能命中同行客户");
+  }
+  ok(wang.claimedAt! > "2026-12-10", "认领时间记导入时刻，不用对方的建档时间（避免一导入就满足未成交回收）");
   eq(first.entities.scriptTemplate.missing, true, "对方没有话术模板实体时记 missing、不报错");
   const importedRules = await repository.list<MarkupRule>("europe", "markup_rule");
   eq(exportClearanceMarkupRules(importedRules), DING_RULES_JSON, "从 EspoCRM 导入的口径与 rules.json 一致");
 
   // 销售在本系统手填、对方没有的字段：重新导入不能清掉
-  Object.assign(peer, { qq: "10000088", wechat: "hand_wechat", website: "https://hand.example.com", landline: "0574-00000088" });
+  Object.assign(peer, { qq: "10000088", wechat: "hand_wechat", website: "https://hand.example.com", landline: "0574-00000088", billingName: "示例国际货运代理（宁波）有限公司", companyFullName: "示例国际货运代理（宁波）有限公司" });
   const second = await importFromEspoCrm({ client, config, target, repository, actor });
   eq([peer.qq, peer.wechat, peer.website, peer.landline], ["10000088", "hand_wechat", "https://hand.example.com", "0574-00000088"], "重新导入不覆盖手填、对方为空的字段");
   eq(peer.contact, "李示例", "对方有值的字段照常更新");
+  eq([peer.billingName, peer.companyFullName], ["示例国际货运代理（宁波）有限公司", "示例国际货运代理（宁波）有限公司"], "重新导入不用对方简称覆盖开票抬头 / 全称");
   eq([second.entities.account.created, second.entities.account.updated, target.customers.length], [0, 2, 2], "重复导入只更新不新增（客户）");
   eq([second.entities.contact.created, second.entities.visit.created, second.entities.markupRule.created], [0, 0, 0], "重复导入只更新不新增（联系人 / 拜访 / 口径）");
   eq(target.customerActivities.length, 2, "重复导入不重复写跟进时间线");
@@ -432,15 +450,18 @@ try {
   eq(preview.json.input.customerType, "直客", "客户类型以档案为准（直客），不用手填的同行");
   eq([preview.json.result.lines[0].markup, preview.json.result.lines[0].match.rule.keyword, preview.json.result.lines[1].markup], [2000, "螺纹条", 100], "清关命中螺纹条 +2000，送仓命中直客 +100");
   eq(preview.json.result.totalSell, 14600, "总价 = 3400+2000 + 2700+100 + 6400");
-  ok(!String(preview.json.message).includes("12500"), "给客户的话术不含成本");
+  eq(preview.json.message, "", "试算不给客户话术（要等主管批准）");
   const saved = await post("/api/customer-pool/quotes", mia, { input: quoteInput, submit: true });
   eq([saved.status, saved.json.quote.status], [200, "pending"], "提交审批");
+  eq(saved.json.quote.message, "", "待审批的报价单不返回客户话术");
   ok(/^DDP-\d{8}-\d{3}$/u.test(saved.json.quote.number), "报价单号格式 DDP-YYYYMMDD-NNN");
   const quoteId = saved.json.quote.id;
   eq((await post(`/api/customer-pool/quotes/${quoteId}/approve`, mia)).status, 403, "业务员不能自己批准");
   eq((await post(`/api/customer-pool/quotes/${quoteId}/reject`, manager, {})).status, 400, "退回必须写原因");
   const approved = await post(`/api/customer-pool/quotes/${quoteId}/approve`, manager, { note: "可以发" });
   eq([approved.status, approved.json.quote.status, approved.json.quote.reviewedBy], [200, "approved", "u_manager_alex"], "主管批准");
+  ok(String(approved.json.quote.message).includes("螺纹条") && !String(approved.json.quote.message).includes("12500"), "批准后才返回客户话术，且不含成本");
+  ok((await request("/api/customer-pool/quotes", mia)).json.quotes.some((item: { id: string; message: string }) => item.id === quoteId && item.message), "已批准的报价单在列表里带话术（前端据此显示「复制话术」）");
   eq((await request(`/api/customer-pool/quotes/${quoteId}`, mia, { method: "DELETE" })).status, 409, "已批准的报价单不能删");
   eq((await request("/api/customer-pool/quotes", shirley)).json.quotes.length, 0, "别人的报价单看不到");
 
@@ -474,6 +495,8 @@ try {
   const preview2 = await request("/api/customer-pool/recovery", manager);
   ok(preview2.json.verdicts.some((item: { customerId: string; due: boolean; rule: string }) => item.customerId === staleId && item.due && item.rule === "first_contact"), "回收预览列出到期客户（延长备注不算联系）");
   eq((await post("/api/customer-pool/recovery/run", shirley)).status, 403, "业务员不能执行回收");
+  // 让「刚拜访过」的客户也认领满 5 天：只有拜访记录真被算作联系，它才不会因「3 天未联系」被收回
+  store.customers.find((item) => item.id === customerId)!.claimedAt = new Date(Date.now() - 5 * 86400_000).toISOString();
   const run = await post("/api/customer-pool/recovery/run", manager);
   ok(run.json.recycled.some((item: { customerId: string }) => item.customerId === staleId), "到期客户被收回公海");
   ok(!run.json.recycled.some((item: { customerId: string }) => item.customerId === customerId), "刚拜访过的客户不回收");

@@ -2,7 +2,7 @@ import type { Customer, CustomerActivity, User } from "../types.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import type { PoolRecordRepository } from "./repository.js";
 import { normalizeEmailAddresses, normalizePhoneNumbers, primaryContactFields } from "./profile.js";
-import { normalizeKeyword, type MarkupRule } from "./markup.js";
+import { DEFAULT_MATCH_BY, MARKUP_MATCH_BY, normalizeKeyword, type MarkupMatchBy, type MarkupRule } from "./markup.js";
 import type { PoolContact, ScriptTemplate, VisitRecord } from "./entities.js";
 import { visitActivitySummary, visitActivityType } from "./entities.js";
 
@@ -18,8 +18,8 @@ import { visitActivitySummary, visitActivityType } from "./entities.js";
 // 自定义实体以 C 开头（录屏里「加价口径」的地址是 #CMarkupRule），自定义字段以 c 开头。
 //
 // 我们没有对方的源码，自定义字段名是按 EspoCRM 的命名习惯**猜**的候选清单，
-// 每个字段都按候选顺序取第一个有值的键；实体名和候选键都可以用配置覆盖。
-// 拿到真实字段后只需要改配置，不用改代码。
+// 每个字段都按候选顺序取第一个有值的键。实体名可以用环境变量覆盖；
+// 字段候选键是下面的 ESPO_FIELD_CANDIDATES 常量，拿到真实字段名后要把它加进候选清单再发版。
 //
 // 幂等：每条记录带 externalRef = espocrm:<Entity>:<id>，重复导入只更新不新增；
 // 客户还会按「公司名 + 国家」与已有客户合并，避免把手工建过的客户再建一遍。
@@ -144,6 +144,7 @@ export const ESPO_FIELD_CANDIDATES = {
   markupAmount: ["cAmount", "cMarkup", "cMarkupAmount", "amount"],
   markupIsDefault: ["cIsDefault", "isDefault"],
   markupFeeType: ["cFeeType", "feeType"],
+  markupMatchBy: ["cMatchBy", "matchBy"],
   markupNote: ["cNote", "description"],
   scriptContent: ["cContent", "description", "content", "body"],
   scriptCategory: ["cCategory", "category"]
@@ -240,6 +241,14 @@ function emptyReport(entity: string): EspoEntityReport {
  * 合并进已有客户时只带对方真有值的字段：空串、空列表、「待维护」占位都不覆盖，
  * 否则销售在本系统手填的联系人、电话、微信会在每次重新导入时被静默清掉。
  */
+/** 对方的匹配维度（英文键或中文名）→ 本系统的 matchBy；认不出返回 null */
+export function espoMatchBy(raw: string): MarkupMatchBy | null {
+  const value = raw.trim();
+  if ((MARKUP_MATCH_BY as string[]).includes(value)) return value as MarkupMatchBy;
+  const byLabel: Record<string, MarkupMatchBy> = { 客户: "customer", 品名: "product", 产品: "product", 客户类型: "customerType", 船司: "carrier", 船公司: "carrier" };
+  return byLabel[value] || null;
+}
+
 export function mergeableFields(fields: Partial<Customer>, supplied: { contact: boolean; country: boolean }): Partial<Customer> {
   const out: Partial<Customer> = {};
   for (const [key, value] of Object.entries(fields) as Array<[keyof Customer, unknown]>) {
@@ -344,7 +353,11 @@ export async function importFromEspoCrm(input: {
         || target.customers.find((item) => item.teamId === actor.teamId && entityDuplicateKey(item.company, item.country) === entityDuplicateKey(name, country));
       if (existing) {
         report.account.updated += 1;
-        if (!dryRun) Object.assign(existing, mergeableFields(fields, { contact: Boolean(contactName), country: Boolean(rawCountry) }));
+        // 全称 / 开票抬头是本系统维护的单据信息，对方只有简称：已有值时不覆盖
+        const merged = mergeableFields(fields, { contact: Boolean(contactName), country: Boolean(rawCountry) });
+        if (existing.companyFullName) delete merged.companyFullName;
+        if (existing.billingName) delete merged.billingName;
+        if (!dryRun) Object.assign(existing, merged);
         if (existing) customerByRef.set(ref, existing);
         continue;
       }
@@ -368,7 +381,8 @@ export async function importFromEspoCrm(input: {
         defaultIncoterm: "",
         defaultPaymentTerm: "",
         poolStatus: inPool ? "public" : "owned",
-        claimedAt: inPool ? "" : createdAt,
+        // 认领时间记导入时刻，不用对方的建档时间：否则建档超过 90 天的老客户一导入就全部满足「未成交回收」
+        claimedAt: inPool ? "" : now().toISOString(),
         ownershipVersion: 0,
         createdAt,
         ...fields
@@ -514,14 +528,17 @@ export async function importFromEspoCrm(input: {
       }
       const ref = externalRef(config.entities.markupRule, record.id);
       const keyword = isDefault ? "" : rawKeyword;
+      // 匹配维度：对方给了就用对方的，否则按费用类型的默认（清关→品名、送仓→客户类型、海运→船司）
+      const matchByRaw = str(record, ESPO_FIELD_CANDIDATES.markupMatchBy, 40);
+      const matchBy: MarkupMatchBy = espoMatchBy(matchByRaw) || DEFAULT_MATCH_BY[feeType];
       const existing = existingRules.find((rule) => rule.externalRef === ref)
-        || existingRules.find((rule) => rule.feeType === feeType && (isDefault ? rule.isDefault : !rule.isDefault && normalizeKeyword(rule.keyword) === normalizeKeyword(keyword)));
+        || existingRules.find((rule) => rule.feeType === feeType && (isDefault ? rule.isDefault : !rule.isDefault && rule.matchBy === matchBy && normalizeKeyword(rule.keyword) === normalizeKeyword(keyword)));
       const stamp = now().toISOString();
       const rule: MarkupRule = {
         id: existing?.id || newId("mk"),
         teamId: actor.teamId,
         feeType,
-        matchBy: existing?.matchBy || "product",
+        matchBy,
         keyword,
         isDefault,
         amount: Math.round(amount * 100) / 100,
