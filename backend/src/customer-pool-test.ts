@@ -313,6 +313,10 @@ eq(classifyAgentApiRequest("POST", "/api/customer-pool/business-card/recognize")
 eq(classifyAgentApiRequest("POST", "/api/customer-pool/quotes/preview"), "read", "报价试算是只读");
 ok(agentApiOperationContract("POST", "/api/customer-pool/quotes")?.executable, "保存报价有契约");
 ok(agentApiOperationContract("POST", "/api/customer-pool/visits")?.executable, "拜访记录有契约");
+for (const path of ["/api/customer-pool/recovery/run", "/api/customer-pool/customers/{id}/extend"]) {
+  eq(agentApiOperationContract("POST", path)?.authorizationPolicy, "explicit_confirmation", `${path} 需要明确确认（与单个 /release 同级）`);
+}
+eq(agentApiOperationContract("PUT", "/api/customer-pool/recovery/settings")?.authorizationPolicy, "explicit_confirmation", "改回收规则需要明确确认");
 
 // ===========================================================================
 // 7. HTTP 全流程（内存档位）
@@ -391,6 +395,7 @@ try {
   });
   eq(created.status, 200, "新建客户成功");
   const customerId = String(created.json.customer.id);
+  eq((await getPoolRecordRepository().get<{ id: string; teamId: string; createdAt: string; updatedAt: string; customerId?: string }>("europe", "card_image", card.json.imageId))?.customerId, customerId, "名片照片挂到客户名下");
   eq([created.json.customer.poolStatus, created.json.placedInPublicPool], ["public", true], "保存后直接进公海");
   eq([created.json.customer.customerType, created.json.customer.phone, created.json.customer.email], ["直客", "13800000009", "zhou@example.com"], "客户池字段落库，主电话 / 主邮箱同步");
   const publicList = await request("/api/customers?scope=public", mia);

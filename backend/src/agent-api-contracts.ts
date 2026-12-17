@@ -1481,6 +1481,11 @@ function authorizationFor(method: string, path: string, risk: AgentOperationRisk
   if (path === "/api/files/{id}/hold"
     || path === "/api/files/transfer-owner"
     || path === "/api/orders/legacy-files/adopt") return "explicit_confirmation";
+  // 公海回收会成批把客户收回公海、改规则会改变全团队的回收时点、延长会推迟回收：
+  // 和单个客户的 /release 同级，不能一句话就落地
+  if (path === "/api/customer-pool/recovery/run"
+    || path === "/api/customer-pool/recovery/settings"
+    || path === "/api/customer-pool/customers/{id}/extend") return "explicit_confirmation";
   if (method === "DELETE" || /(bulk|batch|\/merge$|\/permanent$|\/release$|\/share$|\/lost$)/u.test(path)) return "explicit_confirmation";
   return "direct_user_intent";
 }

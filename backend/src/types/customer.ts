@@ -51,7 +51,7 @@ export interface Customer {
   employeeCount?: string;
   /** 联系人职位 */
   contactTitle?: string;
-  /** 电话（多条，带类型：办公室 / 手机）；第一条同步到 phone */
+  /** 电话（多条，带类型：办公室 / 手机）；优先第一条手机同步到 phone，没有手机则取第一条 */
   phoneNumbers?: CustomerPhoneNumber[];
   /** 电子邮件（多条）；第一条同步到 email */
   emailAddresses?: string[];

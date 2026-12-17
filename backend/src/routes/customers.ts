@@ -584,6 +584,12 @@ export function registerCustomersRoutes(app: Express) {
     }, body) as unknown as Customer;
     store.customers.unshift(customer);
     await store.persist();
+    if (customer.businessCardImageId) {
+      // 名片照片挂到客户名下：删客户时按 customerId 一起清掉
+      const poolRecords = getPoolRecordRepository();
+      const image = await poolRecords.get<{ id: string; teamId: string; createdAt: string; updatedAt: string; customerId?: string }>(customer.teamId, "card_image", customer.businessCardImageId);
+      if (image && !image.customerId) await poolRecords.put("card_image", { ...image, customerId: customer.id, updatedAt: new Date().toISOString() });
+    }
     if (placeInPublicPool && store.mutateCustomerOwnership) {
       // 和手动「释放到公池」走同一条路径：留归属事件、版本号 +1
       try {
@@ -1002,7 +1008,11 @@ export function registerCustomersRoutes(app: Express) {
     await store.persist();
     // 客户池名下的拜访 / 联系人 / 名片跟着客户一起删（报价单作为经营记录保留）
     const poolRecords = getPoolRecordRepository();
-    await Promise.all(deleted.map((customer) => poolRecords.removeByCustomer(customer.teamId, customer.id).catch(() => 0)));
+    await Promise.all(deleted.map(async (customer) => {
+      await poolRecords.removeByCustomer(customer.teamId, customer.id).catch(() => 0);
+      // 老数据的名片照片可能还没挂 customerId，按 id 再删一次
+      if (customer.businessCardImageId) await poolRecords.remove(customer.teamId, "card_image", customer.businessCardImageId).catch(() => false);
+    }));
     const customers = ownedCustomersFor(req.user!);
     res.json({ deleted, customers });
   }));

@@ -249,6 +249,8 @@ function wireCardRecognition() {
     const reader = new FileReader();
     reader.onload = () => {
       dataUrl = String(reader.result || "");
+      // 换了照片：上一张识别出的 imageId 作废，免得把别家的名片存到这个客户上
+      cardImageId = "";
       const preview = qs<HTMLElement>("#mpCardPreview");
       if (preview) preview.outerHTML = `<img id="mpCardPreview" alt="名片照片" src="${escapeHtml(dataUrl)}">`;
       if (recognize) recognize.disabled = false;
